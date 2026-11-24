@@ -1,13 +1,20 @@
+import axios from 'axios';
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
-import { useGetEvent } from '../../api';
+import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { useCreateCheckout, useGetEvent, useGetEventTicketsSold } from '../../api';
 import GoogleMap from '../../components/GoogleMap';
 import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
-import { calcTimeMediumRange, formatDateLong } from '../../lib/general';
+import { formatApiError } from '../../lib/apiErrors';
+import { useAuth } from '../../lib/auth';
+import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
+
+// Mirrors MAX_TICKETS_PER_ORDER in backend/src/quickticket/routers/payments.py;
+// the backend enforces the authoritative limit.
+const MAX_TICKETS_PER_ORDER = 99;
 
 export default function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -20,14 +27,43 @@ export default function EventDetailPage() {
 
 function EventDetailView({ id }: { id: string }) {
   const { data: event, isPending, isError, refetch } = useGetEvent({ eventId: id });
-  const navigate = useNavigate();
+  const { data: sold } = useGetEventTicketsSold({ eventId: id });
+  const { user, login } = useAuth();
   const location = useLocation();
   const [noticeVisible, setNoticeVisible] = useState(true);
+  const [quantity, setQuantity] = useState(1);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const checkout = useCreateCheckout();
   // Set by EventForm when the event saved but an image upload failed.
   const uploadFailed = (location.state as { uploadFailed?: string[] } | null)?.uploadFailed;
+  // Set by Stripe's cancel redirect when the buyer backs out of checkout.
+  const checkoutCanceled = new URLSearchParams(location.search).get('checkout') === 'canceled';
 
-  const handleCheckoutClick = () => {
-    navigate(`/events/${id}/checkout`);
+  const isFree = event !== undefined && event.ticket_price.amount <= 0;
+  // The backend enforces availability (pending orders reserve capacity) and
+  // this count only reflects issued tickets, so treat it as approximate.
+  const remaining = event !== undefined && sold !== undefined ? event.max_attendees - sold.tickets_sold : undefined;
+  const maxQuantity = Math.min(MAX_TICKETS_PER_ORDER, remaining ?? MAX_TICKETS_PER_ORDER);
+
+  const handlePurchase = async () => {
+    if (event === undefined) return;
+    setPurchaseError(null);
+    try {
+      // The backend creates the order and Stripe session; fulfillment
+      // (issuing tickets) happens via its webhook once payment succeeds.
+      const created = await checkout.mutateAsync({
+        data: { event_id: event.id, quantity: Math.min(quantity, maxQuantity) },
+        params: { redirect_uri: `${window.location.origin}/` },
+      });
+      // Send the buyer to Stripe's hosted checkout page.
+      window.location.assign(created.url);
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        setPurchaseError('Please sign in to purchase tickets.');
+      } else {
+        setPurchaseError(formatApiError(err, 'Could not start checkout. Please try again.'));
+      }
+    }
   };
 
   if (isPending) {
@@ -51,6 +87,14 @@ function EventDetailView({ id }: { id: string }) {
 
   return (
     <PageLayout title={event.display_name} fallbackTitle="Event" back={{ to: '/events' }}>
+      {checkoutCanceled && noticeVisible && (
+        <div role="status" className="mt-2 alert alert-info">
+          <span>Checkout was canceled. Your tickets were not purchased.</span>
+          <button type="button" className="btn btn-sm" onClick={() => setNoticeVisible(false)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {uploadFailed?.length
         ? noticeVisible && (
             <div role="status" className="mt-2 alert alert-info alert-vertical sm:alert-horizontal">
@@ -104,15 +148,72 @@ function EventDetailView({ id }: { id: string }) {
           <p>{formatDateLong(event.starts_at)}</p>
           <p>{calcTimeMediumRange(event.starts_at, event.ends_at)}</p>
 
-          {/* Price and availability */}
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            {/* TODO: show sold-out once EventRead carries tickets_sold */}
-            <span className="badge badge-primary">
-              ${event.ticket_price.amount} {event.ticket_price.currency}
-            </span>
-            <button type="button" className="btn btn-primary" onClick={() => handleCheckoutClick()}>
-              Checkout
-            </button>
+          {/* Ticket purchase — availability comes from the event's ticket count */}
+          <div className="card mt-4 bg-base-200">
+            <div className="card-body">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="card-title">Tickets</h2>
+                {remaining !== undefined && (
+                  <span className={`badge ${remaining > 0 ? 'badge-primary' : 'badge-error'}`}>
+                    {remaining > 0 ? `${remaining} of ${event.max_attendees} left` : 'Sold out'}
+                  </span>
+                )}
+              </div>
+              <p>{isFree ? 'Free' : `${formatMoney(event.ticket_price)} per ticket`}</p>
+
+              {purchaseError && (
+                <div role="alert" className="alert alert-error">
+                  <span>{purchaseError}</span>
+                </div>
+              )}
+
+              {user === null ? (
+                <div role="alert" className="alert alert-warning">
+                  <span>You need an account to purchase tickets.</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => login(`${window.location.origin}/events/${event.id}`)}
+                  >
+                    Sign in
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-end gap-4">
+                  <label className="form-control w-full max-w-xs">
+                    <span className="label pb-1">
+                      <span className="label-text">Quantity</span>
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={maxQuantity}
+                      value={quantity}
+                      onChange={(e) => setQuantity(Math.min(maxQuantity, Math.max(1, Number(e.target.value) || 1)))}
+                      disabled={remaining === 0}
+                      className="input input-bordered w-full"
+                    />
+                  </label>
+                  <div className="card-actions justify-end">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={checkout.isPending || remaining === 0}
+                      onClick={() => void handlePurchase()}
+                    >
+                      {checkout.isPending ? <span className="loading loading-spinner" /> : null}
+                      {isFree ? 'Get free tickets' : 'Continue to payment'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!isFree && (
+                <p className="text-base-content/70 text-sm">
+                  Payment is processed securely by Stripe. You will be redirected to complete your purchase.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}
