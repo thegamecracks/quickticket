@@ -15,6 +15,7 @@ Schema changes are applied through Alembic revisions.
 from .base import *
 from .events import *
 from .money import *
+from .orders import *
 from .organizations import *
 from .storage import *
 from .tickets import *

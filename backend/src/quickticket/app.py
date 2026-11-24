@@ -41,7 +41,17 @@ from quickticket.errors import (
     UnauthorizedError,
 )
 from quickticket.logging import setup_logging
-from quickticket.routers import auth, events, notifications, organizations, profile, tickets, venues
+from quickticket.routers import (
+    auth,
+    events,
+    notifications,
+    organizations,
+    payments,
+    profile,
+    tickets,
+    venues,
+    webhooks,
+)
 from quickticket.settings import Settings
 
 __all__ = (
@@ -56,6 +66,8 @@ _CSRF_EXMEMPT_URLS = [
     # TODO: nusiance, but needs to be mitigated with confirmation page.
     # (remove id_token_hint= to let provider confirm)
     re.compile(r"^/api/auth/logout"),
+    # Authenticated by Stripe's webhook signature, not our session cookies
+    re.compile(r"^/api/webhooks/"),
 ]
 
 log = logging.getLogger(__name__)
@@ -96,13 +108,18 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
     )
     app.state.settings = settings  # dependencies/state.py
     api = APIRouter()
-    api.include_router(auth.router, prefix="/auth")
-    api.include_router(events.router, prefix="/events")
-    api.include_router(notifications.router, prefix="/notifications")
-    api.include_router(organizations.router, prefix="/organizations")
-    api.include_router(profile.router, prefix="/profile")
-    api.include_router(tickets.router, prefix="/tickets")
-    api.include_router(venues.router, prefix="/venues")
+    for router, prefix in (
+        (auth.router, "/auth"),
+        (events.router, "/events"),
+        (notifications.router, "/notifications"),
+        (organizations.router, "/organizations"),
+        (payments.router, "/payments"),
+        (profile.router, "/profile"),
+        (tickets.router, "/tickets"),
+        (venues.router, "/venues"),
+        (webhooks.router, "/webhooks"),
+    ):
+        api.include_router(router, prefix=prefix)
     app.include_router(api, prefix="/api")
 
     if settings.frontend.builtin:

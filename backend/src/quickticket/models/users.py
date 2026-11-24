@@ -25,6 +25,7 @@ from quickticket.models.types import (
 
 if TYPE_CHECKING:
     from quickticket.models.events import Ticket
+    from quickticket.models.orders import PurchaseOrder
     from quickticket.models.organizations import Organization, OrganizationMember
     from quickticket.models.storage import StorageObject
 
@@ -85,6 +86,11 @@ class User(Base, kw_only=True, repr=False):
         passive_deletes=True,
     )
     tickets: Mapped[list[Ticket]] = relationship(
+        default_factory=list,
+        back_populates="user",
+        **can_cascade_delete,
+    )
+    purchase_orders: Mapped[list[PurchaseOrder]] = relationship(
         default_factory=list,
         back_populates="user",
         **can_cascade_delete,

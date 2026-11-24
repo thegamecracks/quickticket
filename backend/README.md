@@ -67,6 +67,42 @@ You can now start the webserver and use it from the frontend:
 /backend $ uv run fastapi dev
 ```
 
+## Configuring Stripe payments
+
+Purchasing tickets uses [Stripe Checkout](https://docs.stripe.com/payments/checkout)
+with webhook-driven fulfillment: the backend creates a checkout session, and
+Stripe calls `POST /api/webhooks/stripe` when payment succeeds, which issues
+the order's tickets. The signature on that call is verified with a signing
+secret, so the webhook route is exempt from CSRF.
+
+Free events are purchased the same way, as [no-cost orders](https://docs.stripe.com/payments/checkout/no-cost-orders): the session uses a
+`unit_amount` of 0, collects no payment method, and still completes through
+the webhook so every purchase is tracked identically.
+
+Make a [.env](example.env) file containing a test mode API key:
+
+```ini
+BACKEND__STRIPE__API_KEY=sk_test_...
+```
+
+For local development, [install the Stripe CLI](https://docs.stripe.com/cli),
+log in, and forward webhooks to the backend:
+
+```sh
+$ stripe login
+$ stripe listen --forward-to 127.0.0.1:8000/api/webhooks/stripe
+```
+
+`stripe listen` prints a signing secret; add it to `.env`:
+
+```ini
+BACKEND__STRIPE__WEBHOOK_SECRET=whsec_...
+```
+
+You can then test the flow with `stripe trigger checkout.session.completed`
+(or by completing a real test checkout with a [test card](https://docs.stripe.com/testing),
+e.g. 4242 4242 4242 4242). Without a signing secret, webhooks are rejected.
+
 ## Docker
 
 Using Docker or Podman, you can run the backend with additional services including
