@@ -105,8 +105,23 @@ services:
       - s3-data:/var/lib/garage
       - ./config/garage.toml:/etc/garage.toml:ro
 
+  search:
+    image: typesense/typesense:30.2
+    restart: always
+    ports:
+      - 8108:8108 # frontend needs direct connection for UI components
+    volumes:
+      - search-data:/data
+    command:
+      - --data-dir
+      - /data
+      - --api-key
+      - "${SEARCH_ADMIN_API_KEY:-SearchAdminAPIKey}"
+      - --enable-cors
+
 volumes:
   backend-data:
   cache-data:
   db-data:
   s3-data:
+  search-data:
