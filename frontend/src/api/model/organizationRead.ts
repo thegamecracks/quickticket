@@ -9,7 +9,7 @@ import type { QuickticketRoutersOrganizationsPartialVenue } from './quickticketR
 
 export interface OrganizationRead {
   id: string;
-  created_at: Date;
+  created_at: string;
   display_name: string;
   venues: QuickticketRoutersOrganizationsPartialVenue[];
   members: PartialOrganizationMember[];

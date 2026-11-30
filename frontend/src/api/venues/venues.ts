@@ -4,49 +4,46 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+
 import type {
   DataTag,
   DefinedInitialDataOptions,
+  DefinedUseInfiniteQueryResult,
   DefinedUseQueryResult,
+  InfiniteData,
   MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseInfiniteQueryOptions,
+  UseInfiniteQueryResult,
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
-
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { specApi } from '../../lib/api';
 import type {
   BodySetVenueBannerApiVenuesEntityIdBannerPut,
   BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut,
-  DeleteVenueBannerApiVenuesEntityIdBannerDeletePathParameters,
-  DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeletePathParameters,
-  EditVenueApiVenuesVenueIdPatchPathParameters,
-  GetVenueApiVenuesVenueIdGetPathParameters,
-  GetVenueBannerApiVenuesEntityIdBannerGetPathParameters,
-  GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters,
-  GetVenuesApiVenuesGetParams,
+  DeleteVenueBannerPathParameters,
+  DeleteVenueThumbnailPathParameters,
+  EditVenuePathParameters,
+  GetVenueBannerPathParameters,
+  GetVenuePathParameters,
+  GetVenuesParams,
+  GetVenueThumbnailPathParameters,
   HTTPValidationError,
   ImageRead,
   KeysetPagedResponsePartialVenueAnnotatedDatetimeAwareDatetime,
-  SetVenueBannerApiVenuesEntityIdBannerPutPathParameters,
-  SetVenueThumbnailApiVenuesEntityIdThumbnailPutPathParameters,
+  SetVenueBannerPathParameters,
+  SetVenueThumbnailPathParameters,
   VenueCreate,
   VenueRead,
-  VenueUpdate
+  VenueUpdate,
 } from '../model';
-
-import { api } from '../../lib/api';
-
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -67,837 +64,963 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Get a list of venues.
  * @summary Get Venues
  */
-export const getVenuesApiVenuesGet = (
-    params?: GetVenuesApiVenuesGetParams,
- signal?: AbortSignal
+export const getVenues = (params?: GetVenuesParams, signal?: AbortSignal) => {
+  return specApi<KeysetPagedResponsePartialVenueAnnotatedDatetimeAwareDatetime>({
+    url: `/api/venues`,
+    method: 'GET',
+    params,
+    signal,
+  });
+};
+
+export const getGetVenuesInfiniteQueryKey = (params?: GetVenuesParams) => {
+  return ['infinite', `/api/venues`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetVenuesQueryKey = (params?: GetVenuesParams) => {
+  return [`/api/venues`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetVenuesInfiniteQueryOptions = <
+  TData = InfiniteData<Awaited<ReturnType<typeof getVenues>>, GetVenuesParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetVenuesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData, QueryKey, GetVenuesParams['next']>
+    >;
+  },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetVenuesInfiniteQueryKey(params);
 
-      return api<KeysetPagedResponsePartialVenueAnnotatedDatetimeAwareDatetime>(
-      {url: `/api/venues`, method: 'GET',
-        params, signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenues>>, QueryKey, GetVenuesParams['next']> = ({
+    signal,
+    pageParam,
+  }) => getVenues({ ...params, next: pageParam ?? params?.['next'] }, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
+    Awaited<ReturnType<typeof getVenues>>,
+    TError,
+    TData,
+    QueryKey,
+    GetVenuesParams['next']
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getGetVenuesApiVenuesGetQueryKey = (params?: GetVenuesApiVenuesGetParams,) => {
-    return [
-    `/api/venues`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetVenuesApiVenuesGetQueryOptions = <TData = Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError = HTTPValidationError>(params?: GetVenuesApiVenuesGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetVenuesApiVenuesGetQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>> = ({ signal }) => getVenuesApiVenuesGet(params, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetVenuesApiVenuesGetQueryResult = NonNullable<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>>
-export type GetVenuesApiVenuesGetQueryError = HTTPValidationError
-
+export type GetVenuesInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof getVenues>>>;
+export type GetVenuesInfiniteQueryError = HTTPValidationError;
 
 /**
  * Get a list of venues.
  * @summary Get Venues
  */
-export function useGetVenuesApiVenuesGet<TData = Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError = HTTPValidationError>(
- params: undefined |  GetVenuesApiVenuesGetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError, TData>> & Pick<
+export function useGetVenuesInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getVenues>>, GetVenuesParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params: undefined | GetVenuesParams,
+  options: {
+    query: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData, QueryKey, GetVenuesParams['next']>
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenuesApiVenuesGet>>,
+          Awaited<ReturnType<typeof getVenues>>,
           TError,
-          Awaited<ReturnType<typeof getVenuesApiVenuesGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getVenues>>,
+          QueryKey
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of venues.
  * @summary Get Venues
  */
-export function useGetVenuesApiVenuesGet<TData = Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError = HTTPValidationError>(
- params?: GetVenuesApiVenuesGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError, TData>> & Pick<
+export function useGetVenuesInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getVenues>>, GetVenuesParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetVenuesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData, QueryKey, GetVenuesParams['next']>
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenuesApiVenuesGet>>,
+          Awaited<ReturnType<typeof getVenues>>,
           TError,
-          Awaited<ReturnType<typeof getVenuesApiVenuesGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getVenues>>,
+          QueryKey
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of venues.
  * @summary Get Venues
  */
-export function useGetVenuesApiVenuesGet<TData = Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError = HTTPValidationError>(
- params?: GetVenuesApiVenuesGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVenuesInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getVenues>>, GetVenuesParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetVenuesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData, QueryKey, GetVenuesParams['next']>
+    >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of venues.
  * @summary Get Venues
  */
-export function useGetVenuesApiVenuesGet<TData = Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError = HTTPValidationError>(
- params?: GetVenuesApiVenuesGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenuesApiVenuesGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetVenuesInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getVenues>>, GetVenuesParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetVenuesParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData, QueryKey, GetVenuesParams['next']>
+    >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetVenuesInfiniteQueryOptions(params, options);
 
-  const queryOptions = getGetVenuesApiVenuesGetQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useInfiniteQuery(queryOptions, queryClient) as UseInfiniteQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getGetVenuesQueryOptions = <TData = Awaited<ReturnType<typeof getVenues>>, TError = HTTPValidationError>(
+  params?: GetVenuesParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetVenuesQueryKey(params);
 
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenues>>> = ({ signal }) => getVenues(params, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVenues>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
+export type GetVenuesQueryResult = NonNullable<Awaited<ReturnType<typeof getVenues>>>;
+export type GetVenuesQueryError = HTTPValidationError;
+
+/**
+ * Get a list of venues.
+ * @summary Get Venues
+ */
+export function useGetVenues<TData = Awaited<ReturnType<typeof getVenues>>, TError = HTTPValidationError>(
+  params: undefined | GetVenuesParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<Awaited<ReturnType<typeof getVenues>>, TError, Awaited<ReturnType<typeof getVenues>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of venues.
+ * @summary Get Venues
+ */
+export function useGetVenues<TData = Awaited<ReturnType<typeof getVenues>>, TError = HTTPValidationError>(
+  params?: GetVenuesParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVenues>>,
+          TError,
+          Awaited<ReturnType<typeof getVenues>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of venues.
+ * @summary Get Venues
+ */
+export function useGetVenues<TData = Awaited<ReturnType<typeof getVenues>>, TError = HTTPValidationError>(
+  params?: GetVenuesParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of venues.
+ * @summary Get Venues
+ */
+export function useGetVenues<TData = Awaited<ReturnType<typeof getVenues>>, TError = HTTPValidationError>(
+  params?: GetVenuesParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenues>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetVenuesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 /**
  * Create a new venue in an organization.
  * @summary Create Venue
  */
-export const createVenueApiVenuesPost = (
-    venueCreate: VenueCreate,
- signal?: AbortSignal
-) => {
+export const createVenue = (venueCreate: VenueCreate, signal?: AbortSignal) => {
+  return specApi<VenueRead>({
+    url: `/api/venues`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: venueCreate,
+    signal,
+  });
+};
 
+export const getCreateVenueMutationKey = () => ['createVenue'] as const;
 
-      return api<VenueRead>(
-      {url: `/api/venues`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: venueCreate, signal
-    },
-      );
-    }
+export const getCreateVenueMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createVenue>>,
+    TError,
+    CreateVenueMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<Awaited<ReturnType<typeof createVenue>>, TError, CreateVenueMutationVariables, TContext> => {
+  const mutationKey = getCreateVenueMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVenue>>, CreateVenueMutationVariables> = (
+    props,
+  ) => {
+    const { data } = props ?? {};
 
+    return createVenue(data);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCreateVenueApiVenuesPostMutationKey = () => ['createVenueApiVenuesPost'] as const;
+export type CreateVenueMutationResult = NonNullable<Awaited<ReturnType<typeof createVenue>>>;
+export type CreateVenueMutationBody = VenueCreate;
+export type CreateVenueMutationError = HTTPValidationError;
+export type CreateVenueMutationVariables = { data: VenueCreate };
 
-export const getCreateVenueApiVenuesPostMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVenueApiVenuesPost>>, TError,CreateVenueApiVenuesPostMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof createVenueApiVenuesPost>>, TError,CreateVenueApiVenuesPostMutationVariables, TContext> => {
-
-const mutationKey = getCreateVenueApiVenuesPostMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVenueApiVenuesPost>>, CreateVenueApiVenuesPostMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  createVenueApiVenuesPost(data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateVenueApiVenuesPostMutationResult = NonNullable<Awaited<ReturnType<typeof createVenueApiVenuesPost>>>
-    export type CreateVenueApiVenuesPostMutationBody = VenueCreate
-    export type CreateVenueApiVenuesPostMutationError = HTTPValidationError
-    export type CreateVenueApiVenuesPostMutationVariables = {data: VenueCreate}
-
-    /**
+/**
  * Create a new venue in an organization.
  * @summary Create Venue
  */
-export const useCreateVenueApiVenuesPost = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVenueApiVenuesPost>>, TError,CreateVenueApiVenuesPostMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createVenueApiVenuesPost>>,
-        TError,
-        CreateVenueApiVenuesPostMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateVenueApiVenuesPostMutationOptions(options), queryClient);
-    }
-    /**
+export const useCreateVenue = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createVenue>>,
+      TError,
+      CreateVenueMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof createVenue>>, TError, CreateVenueMutationVariables, TContext> => {
+  return useMutation(getCreateVenueMutationOptions(options), queryClient);
+};
+/**
  * Get a venue by ID.
  * @summary Get Venue
  */
-export const getVenueApiVenuesVenueIdGet = (
-    { venueId }: GetVenueApiVenuesVenueIdGetPathParameters,
- signal?: AbortSignal
+export const getVenue = ({ venueId }: GetVenuePathParameters, signal?: AbortSignal) => {
+  return specApi<VenueRead>({ url: `/api/venues/${venueId}`, method: 'GET', signal });
+};
+
+export const getGetVenueQueryKey = ({ venueId }: GetVenuePathParameters) => {
+  return [`/api/venues/${venueId}`] as const;
+};
+
+export const getGetVenueQueryOptions = <TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
+  { venueId }: GetVenuePathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenue>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetVenueQueryKey({ venueId });
 
-      return api<VenueRead>(
-      {url: `/api/venues/${venueId}`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenue>>> = ({ signal }) => getVenue({ venueId }, signal);
 
+  return { queryKey, queryFn, enabled: venueId !== null && venueId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVenue>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getGetVenueApiVenuesVenueIdGetQueryKey = ({ venueId }: GetVenueApiVenuesVenueIdGetPathParameters,) => {
-    return [
-    `/api/venues/${venueId}`
-    ] as const;
-    }
-
-
-export const getGetVenueApiVenuesVenueIdGetQueryOptions = <TData = Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError = HTTPValidationError>({ venueId }: GetVenueApiVenuesVenueIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetVenueApiVenuesVenueIdGetQueryKey({ venueId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>> = ({ signal }) => getVenueApiVenuesVenueIdGet({ venueId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: venueId !== null && venueId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetVenueApiVenuesVenueIdGetQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>>
-export type GetVenueApiVenuesVenueIdGetQueryError = HTTPValidationError
-
+export type GetVenueQueryResult = NonNullable<Awaited<ReturnType<typeof getVenue>>>;
+export type GetVenueQueryError = HTTPValidationError;
 
 /**
  * Get a venue by ID.
  * @summary Get Venue
  */
-export function useGetVenueApiVenuesVenueIdGet<TData = Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError = HTTPValidationError>(
- pathParams: GetVenueApiVenuesVenueIdGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>,
-          TError,
-          Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
+  pathParams: GetVenuePathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenue>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<Awaited<ReturnType<typeof getVenue>>, TError, Awaited<ReturnType<typeof getVenue>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a venue by ID.
  * @summary Get Venue
  */
-export function useGetVenueApiVenuesVenueIdGet<TData = Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError = HTTPValidationError>(
- pathParams: GetVenueApiVenuesVenueIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>,
-          TError,
-          Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
+  pathParams: GetVenuePathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenue>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<Awaited<ReturnType<typeof getVenue>>, TError, Awaited<ReturnType<typeof getVenue>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a venue by ID.
  * @summary Get Venue
  */
-export function useGetVenueApiVenuesVenueIdGet<TData = Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError = HTTPValidationError>(
- pathParams: GetVenueApiVenuesVenueIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
+  pathParams: GetVenuePathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenue>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a venue by ID.
  * @summary Get Venue
  */
-export function useGetVenueApiVenuesVenueIdGet<TData = Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError = HTTPValidationError>(
- { venueId }: GetVenueApiVenuesVenueIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueApiVenuesVenueIdGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
+  { venueId }: GetVenuePathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenue>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetVenueQueryOptions({ venueId }, options);
 
-  const queryOptions = getGetVenueApiVenuesVenueIdGetQueryOptions({ venueId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
 
 /**
  * Edit a venue's details.
  * @summary Edit Venue
  */
-export const editVenueApiVenuesVenueIdPatch = (
-    { venueId }: EditVenueApiVenuesVenueIdPatchPathParameters,
-    venueUpdate: VenueUpdate,
- signal?: AbortSignal
-) => {
+export const editVenue = ({ venueId }: EditVenuePathParameters, venueUpdate: VenueUpdate, signal?: AbortSignal) => {
+  return specApi<VenueRead>({
+    url: `/api/venues/${venueId}`,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    data: venueUpdate,
+    signal,
+  });
+};
 
+export const getEditVenueMutationKey = () => ['editVenue'] as const;
 
-      return api<VenueRead>(
-      {url: `/api/venues/${venueId}`, method: 'PATCH',
-      headers: {'Content-Type': 'application/json', },
-      data: venueUpdate, signal
-    },
-      );
-    }
+export const getEditVenueMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext>;
+}): UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext> => {
+  const mutationKey = getEditVenueMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof editVenue>>, EditVenueMutationVariables> = (props) => {
+    const { pathParams, data } = props ?? {};
 
+    return editVenue(pathParams, data);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getEditVenueApiVenuesVenueIdPatchMutationKey = () => ['editVenueApiVenuesVenueIdPatch'] as const;
+export type EditVenueMutationResult = NonNullable<Awaited<ReturnType<typeof editVenue>>>;
+export type EditVenueMutationBody = VenueUpdate;
+export type EditVenueMutationError = HTTPValidationError;
+export type EditVenueMutationVariables = { pathParams: EditVenuePathParameters; data: VenueUpdate };
 
-export const getEditVenueApiVenuesVenueIdPatchMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editVenueApiVenuesVenueIdPatch>>, TError,EditVenueApiVenuesVenueIdPatchMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof editVenueApiVenuesVenueIdPatch>>, TError,EditVenueApiVenuesVenueIdPatchMutationVariables, TContext> => {
-
-const mutationKey = getEditVenueApiVenuesVenueIdPatchMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editVenueApiVenuesVenueIdPatch>>, EditVenueApiVenuesVenueIdPatchMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  editVenueApiVenuesVenueIdPatch(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type EditVenueApiVenuesVenueIdPatchMutationResult = NonNullable<Awaited<ReturnType<typeof editVenueApiVenuesVenueIdPatch>>>
-    export type EditVenueApiVenuesVenueIdPatchMutationBody = VenueUpdate
-    export type EditVenueApiVenuesVenueIdPatchMutationError = HTTPValidationError
-    export type EditVenueApiVenuesVenueIdPatchMutationVariables = {pathParams: EditVenueApiVenuesVenueIdPatchPathParameters;data: VenueUpdate}
-
-    /**
+/**
  * Edit a venue's details.
  * @summary Edit Venue
  */
-export const useEditVenueApiVenuesVenueIdPatch = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editVenueApiVenuesVenueIdPatch>>, TError,EditVenueApiVenuesVenueIdPatchMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof editVenueApiVenuesVenueIdPatch>>,
-        TError,
-        EditVenueApiVenuesVenueIdPatchMutationVariables,
-        TContext
-      > => {
-      return useMutation(getEditVenueApiVenuesVenueIdPatchMutationOptions(options), queryClient);
-    }
-    /**
+export const useEditVenue = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext> => {
+  return useMutation(getEditVenueMutationOptions(options), queryClient);
+};
+/**
  * Get this entity's banner.
  * @summary Get Venue Banner
  */
-export const getVenueBannerApiVenuesEntityIdBannerGet = (
-    { entityId }: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters,
- signal?: AbortSignal
+export const getVenueBanner = ({ entityId }: GetVenueBannerPathParameters, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/venues/${entityId}/banner`, method: 'GET', signal });
+};
+
+export const getGetVenueBannerQueryKey = ({ entityId }: GetVenueBannerPathParameters) => {
+  return [`/api/venues/${entityId}/banner`] as const;
+};
+
+export const getGetVenueBannerQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVenueBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetVenueBannerPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetVenueBannerQueryKey({ entityId });
 
-      return api<unknown>(
-      {url: `/api/venues/${entityId}/banner`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenueBanner>>> = ({ signal }) =>
+    getVenueBanner({ entityId }, signal);
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: entityId !== null && entityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-
-export const getGetVenueBannerApiVenuesEntityIdBannerGetQueryKey = ({ entityId }: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters,) => {
-    return [
-    `/api/venues/${entityId}/banner`
-    ] as const;
-    }
-
-
-export const getGetVenueBannerApiVenuesEntityIdBannerGetQueryOptions = <TData = Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>({ entityId }: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetVenueBannerApiVenuesEntityIdBannerGetQueryKey({ entityId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>> = ({ signal }) => getVenueBannerApiVenuesEntityIdBannerGet({ entityId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: entityId !== null && entityId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetVenueBannerApiVenuesEntityIdBannerGetQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>>
-export type GetVenueBannerApiVenuesEntityIdBannerGetQueryError = void | unknown | HTTPValidationError
-
+export type GetVenueBannerQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueBanner>>>;
+export type GetVenueBannerQueryError = void | unknown | HTTPValidationError;
 
 /**
  * Get this entity's banner.
  * @summary Get Venue Banner
  */
-export function useGetVenueBannerApiVenuesEntityIdBannerGet<TData = Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError, TData>> & Pick<
+export function useGetVenueBanner<
+  TData = Awaited<ReturnType<typeof getVenueBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetVenueBannerPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>,
+          Awaited<ReturnType<typeof getVenueBanner>>,
           TError,
-          Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getVenueBanner>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's banner.
  * @summary Get Venue Banner
  */
-export function useGetVenueBannerApiVenuesEntityIdBannerGet<TData = Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError, TData>> & Pick<
+export function useGetVenueBanner<
+  TData = Awaited<ReturnType<typeof getVenueBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetVenueBannerPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>,
+          Awaited<ReturnType<typeof getVenueBanner>>,
           TError,
-          Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getVenueBanner>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's banner.
  * @summary Get Venue Banner
  */
-export function useGetVenueBannerApiVenuesEntityIdBannerGet<TData = Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVenueBanner<
+  TData = Awaited<ReturnType<typeof getVenueBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetVenueBannerPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's banner.
  * @summary Get Venue Banner
  */
-export function useGetVenueBannerApiVenuesEntityIdBannerGet<TData = Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- { entityId }: GetVenueBannerApiVenuesEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBannerApiVenuesEntityIdBannerGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetVenueBanner<
+  TData = Awaited<ReturnType<typeof getVenueBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetVenueBannerPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetVenueBannerQueryOptions({ entityId }, options);
 
-  const queryOptions = getGetVenueBannerApiVenuesEntityIdBannerGetQueryOptions({ entityId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
 
 /**
  * Set this entity's banner.
  * @summary Set Venue Banner
  */
-export const setVenueBannerApiVenuesEntityIdBannerPut = (
-    { entityId }: SetVenueBannerApiVenuesEntityIdBannerPutPathParameters,
-    bodySetVenueBannerApiVenuesEntityIdBannerPut: BodySetVenueBannerApiVenuesEntityIdBannerPut,
- signal?: AbortSignal
+export const setVenueBanner = (
+  { entityId }: SetVenueBannerPathParameters,
+  bodySetVenueBannerApiVenuesEntityIdBannerPut: BodySetVenueBannerApiVenuesEntityIdBannerPut,
+  signal?: AbortSignal,
 ) => {
+  const formData = new FormData();
+  formData.append(`file`, bodySetVenueBannerApiVenuesEntityIdBannerPut.file);
 
-      const formData = new FormData();
-formData.append(`file`, bodySetVenueBannerApiVenuesEntityIdBannerPut.file);
+  return specApi<ImageRead>({
+    url: `/api/venues/${entityId}/banner`,
+    method: 'PUT',
+    headers: { 'Content-Type': 'multipart/form-data' },
+    data: formData,
+    signal,
+  });
+};
 
-      return api<ImageRead>(
-      {url: `/api/venues/${entityId}/banner`, method: 'PUT',
-      headers: {'Content-Type': 'multipart/form-data', },
-       data: formData, signal
-    },
-      );
-    }
+export const getSetVenueBannerMutationKey = () => ['setVenueBanner'] as const;
 
+export const getSetVenueBannerMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setVenueBanner>>,
+    TError,
+    SetVenueBannerMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setVenueBanner>>,
+  TError,
+  SetVenueBannerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetVenueBannerMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVenueBanner>>, SetVenueBannerMutationVariables> = (
+    props,
+  ) => {
+    const { pathParams, data } = props ?? {};
 
+    return setVenueBanner(pathParams, data);
+  };
 
-export const getSetVenueBannerApiVenuesEntityIdBannerPutMutationKey = () => ['setVenueBannerApiVenuesEntityIdBannerPut'] as const;
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getSetVenueBannerApiVenuesEntityIdBannerPutMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVenueBannerApiVenuesEntityIdBannerPut>>, TError,SetVenueBannerApiVenuesEntityIdBannerPutMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof setVenueBannerApiVenuesEntityIdBannerPut>>, TError,SetVenueBannerApiVenuesEntityIdBannerPutMutationVariables, TContext> => {
+export type SetVenueBannerMutationResult = NonNullable<Awaited<ReturnType<typeof setVenueBanner>>>;
+export type SetVenueBannerMutationBody = BodySetVenueBannerApiVenuesEntityIdBannerPut;
+export type SetVenueBannerMutationError = HTTPValidationError;
+export type SetVenueBannerMutationVariables = {
+  pathParams: SetVenueBannerPathParameters;
+  data: BodySetVenueBannerApiVenuesEntityIdBannerPut;
+};
 
-const mutationKey = getSetVenueBannerApiVenuesEntityIdBannerPutMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVenueBannerApiVenuesEntityIdBannerPut>>, SetVenueBannerApiVenuesEntityIdBannerPutMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  setVenueBannerApiVenuesEntityIdBannerPut(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SetVenueBannerApiVenuesEntityIdBannerPutMutationResult = NonNullable<Awaited<ReturnType<typeof setVenueBannerApiVenuesEntityIdBannerPut>>>
-    export type SetVenueBannerApiVenuesEntityIdBannerPutMutationBody = BodySetVenueBannerApiVenuesEntityIdBannerPut
-    export type SetVenueBannerApiVenuesEntityIdBannerPutMutationError = HTTPValidationError
-    export type SetVenueBannerApiVenuesEntityIdBannerPutMutationVariables = {pathParams: SetVenueBannerApiVenuesEntityIdBannerPutPathParameters;data: BodySetVenueBannerApiVenuesEntityIdBannerPut}
-
-    /**
+/**
  * Set this entity's banner.
  * @summary Set Venue Banner
  */
-export const useSetVenueBannerApiVenuesEntityIdBannerPut = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVenueBannerApiVenuesEntityIdBannerPut>>, TError,SetVenueBannerApiVenuesEntityIdBannerPutMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof setVenueBannerApiVenuesEntityIdBannerPut>>,
-        TError,
-        SetVenueBannerApiVenuesEntityIdBannerPutMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSetVenueBannerApiVenuesEntityIdBannerPutMutationOptions(options), queryClient);
-    }
-    /**
+export const useSetVenueBanner = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setVenueBanner>>,
+      TError,
+      SetVenueBannerMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof setVenueBanner>>, TError, SetVenueBannerMutationVariables, TContext> => {
+  return useMutation(getSetVenueBannerMutationOptions(options), queryClient);
+};
+/**
  * Delete this entity's banner.
  * @summary Delete Venue Banner
  */
-export const deleteVenueBannerApiVenuesEntityIdBannerDelete = (
-    { entityId }: DeleteVenueBannerApiVenuesEntityIdBannerDeletePathParameters,
- signal?: AbortSignal
-) => {
+export const deleteVenueBanner = ({ entityId }: DeleteVenueBannerPathParameters, signal?: AbortSignal) => {
+  return specApi<void>({ url: `/api/venues/${entityId}/banner`, method: 'DELETE', signal });
+};
 
+export const getDeleteVenueBannerMutationKey = () => ['deleteVenueBanner'] as const;
 
-      return api<void>(
-      {url: `/api/venues/${entityId}/banner`, method: 'DELETE', signal
-    },
-      );
-    }
+export const getDeleteVenueBannerMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVenueBanner>>,
+    TError,
+    DeleteVenueBannerMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteVenueBanner>>,
+  TError,
+  DeleteVenueBannerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteVenueBannerMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteVenueBanner>>,
+    DeleteVenueBannerMutationVariables
+  > = (props) => {
+    const { pathParams } = props ?? {};
 
+    return deleteVenueBanner(pathParams);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getDeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationKey = () => ['deleteVenueBannerApiVenuesEntityIdBannerDelete'] as const;
+export type DeleteVenueBannerMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVenueBanner>>>;
 
-export const getDeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVenueBannerApiVenuesEntityIdBannerDelete>>, TError,DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof deleteVenueBannerApiVenuesEntityIdBannerDelete>>, TError,DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationVariables, TContext> => {
+export type DeleteVenueBannerMutationError = HTTPValidationError;
+export type DeleteVenueBannerMutationVariables = { pathParams: DeleteVenueBannerPathParameters };
 
-const mutationKey = getDeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteVenueBannerApiVenuesEntityIdBannerDelete>>, DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationVariables> = (props) => {
-          const {pathParams} = props ?? {};
-
-          return  deleteVenueBannerApiVenuesEntityIdBannerDelete(pathParams,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVenueBannerApiVenuesEntityIdBannerDelete>>>
-
-    export type DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationError = HTTPValidationError
-    export type DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationVariables = {pathParams: DeleteVenueBannerApiVenuesEntityIdBannerDeletePathParameters}
-
-    /**
+/**
  * Delete this entity's banner.
  * @summary Delete Venue Banner
  */
-export const useDeleteVenueBannerApiVenuesEntityIdBannerDelete = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVenueBannerApiVenuesEntityIdBannerDelete>>, TError,DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteVenueBannerApiVenuesEntityIdBannerDelete>>,
-        TError,
-        DeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteVenueBannerApiVenuesEntityIdBannerDeleteMutationOptions(options), queryClient);
-    }
-    /**
+export const useDeleteVenueBanner = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteVenueBanner>>,
+      TError,
+      DeleteVenueBannerMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteVenueBanner>>,
+  TError,
+  DeleteVenueBannerMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteVenueBannerMutationOptions(options), queryClient);
+};
+/**
  * Get this entity's thumbnail.
  * @summary Get Venue Thumbnail
  */
-export const getVenueThumbnailApiVenuesEntityIdThumbnailGet = (
-    { entityId }: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters,
- signal?: AbortSignal
+export const getVenueThumbnail = ({ entityId }: GetVenueThumbnailPathParameters, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/venues/${entityId}/thumbnail`, method: 'GET', signal });
+};
+
+export const getGetVenueThumbnailQueryKey = ({ entityId }: GetVenueThumbnailPathParameters) => {
+  return [`/api/venues/${entityId}/thumbnail`] as const;
+};
+
+export const getGetVenueThumbnailQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetVenueThumbnailPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetVenueThumbnailQueryKey({ entityId });
 
-      return api<unknown>(
-      {url: `/api/venues/${entityId}/thumbnail`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenueThumbnail>>> = ({ signal }) =>
+    getVenueThumbnail({ entityId }, signal);
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: entityId !== null && entityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-
-export const getGetVenueThumbnailApiVenuesEntityIdThumbnailGetQueryKey = ({ entityId }: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters,) => {
-    return [
-    `/api/venues/${entityId}/thumbnail`
-    ] as const;
-    }
-
-
-export const getGetVenueThumbnailApiVenuesEntityIdThumbnailGetQueryOptions = <TData = Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>({ entityId }: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetVenueThumbnailApiVenuesEntityIdThumbnailGetQueryKey({ entityId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>> = ({ signal }) => getVenueThumbnailApiVenuesEntityIdThumbnailGet({ entityId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: entityId !== null && entityId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetVenueThumbnailApiVenuesEntityIdThumbnailGetQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>>
-export type GetVenueThumbnailApiVenuesEntityIdThumbnailGetQueryError = void | unknown | HTTPValidationError
-
+export type GetVenueThumbnailQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueThumbnail>>>;
+export type GetVenueThumbnailQueryError = void | unknown | HTTPValidationError;
 
 /**
  * Get this entity's thumbnail.
  * @summary Get Venue Thumbnail
  */
-export function useGetVenueThumbnailApiVenuesEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError, TData>> & Pick<
+export function useGetVenueThumbnail<
+  TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetVenueThumbnailPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>,
+          Awaited<ReturnType<typeof getVenueThumbnail>>,
           TError,
-          Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getVenueThumbnail>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's thumbnail.
  * @summary Get Venue Thumbnail
  */
-export function useGetVenueThumbnailApiVenuesEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError, TData>> & Pick<
+export function useGetVenueThumbnail<
+  TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetVenueThumbnailPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>,
+          Awaited<ReturnType<typeof getVenueThumbnail>>,
           TError,
-          Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getVenueThumbnail>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's thumbnail.
  * @summary Get Venue Thumbnail
  */
-export function useGetVenueThumbnailApiVenuesEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVenueThumbnail<
+  TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetVenueThumbnailPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's thumbnail.
  * @summary Get Venue Thumbnail
  */
-export function useGetVenueThumbnailApiVenuesEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- { entityId }: GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnailApiVenuesEntityIdThumbnailGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetVenueThumbnail<
+  TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetVenueThumbnailPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetVenueThumbnailQueryOptions({ entityId }, options);
 
-  const queryOptions = getGetVenueThumbnailApiVenuesEntityIdThumbnailGetQueryOptions({ entityId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Set this entity's thumbnail.
+ * @summary Set Venue Thumbnail
+ */
+export const setVenueThumbnail = (
+  { entityId }: SetVenueThumbnailPathParameters,
+  bodySetVenueThumbnailApiVenuesEntityIdThumbnailPut: BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut,
+  signal?: AbortSignal,
+) => {
+  const formData = new FormData();
+  formData.append(`file`, bodySetVenueThumbnailApiVenuesEntityIdThumbnailPut.file);
 
+  return specApi<ImageRead>({
+    url: `/api/venues/${entityId}/thumbnail`,
+    method: 'PUT',
+    headers: { 'Content-Type': 'multipart/form-data' },
+    data: formData,
+    signal,
+  });
+};
 
+export const getSetVenueThumbnailMutationKey = () => ['setVenueThumbnail'] as const;
 
+export const getSetVenueThumbnailMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setVenueThumbnail>>,
+    TError,
+    SetVenueThumbnailMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setVenueThumbnail>>,
+  TError,
+  SetVenueThumbnailMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetVenueThumbnailMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setVenueThumbnail>>,
+    SetVenueThumbnailMutationVariables
+  > = (props) => {
+    const { pathParams, data } = props ?? {};
+
+    return setVenueThumbnail(pathParams, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetVenueThumbnailMutationResult = NonNullable<Awaited<ReturnType<typeof setVenueThumbnail>>>;
+export type SetVenueThumbnailMutationBody = BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut;
+export type SetVenueThumbnailMutationError = HTTPValidationError;
+export type SetVenueThumbnailMutationVariables = {
+  pathParams: SetVenueThumbnailPathParameters;
+  data: BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut;
+};
 
 /**
  * Set this entity's thumbnail.
  * @summary Set Venue Thumbnail
  */
-export const setVenueThumbnailApiVenuesEntityIdThumbnailPut = (
-    { entityId }: SetVenueThumbnailApiVenuesEntityIdThumbnailPutPathParameters,
-    bodySetVenueThumbnailApiVenuesEntityIdThumbnailPut: BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut,
- signal?: AbortSignal
-) => {
-
-      const formData = new FormData();
-formData.append(`file`, bodySetVenueThumbnailApiVenuesEntityIdThumbnailPut.file);
-
-      return api<ImageRead>(
-      {url: `/api/venues/${entityId}/thumbnail`, method: 'PUT',
-      headers: {'Content-Type': 'multipart/form-data', },
-       data: formData, signal
-    },
-      );
-    }
-
-
-
-
-export const getSetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationKey = () => ['setVenueThumbnailApiVenuesEntityIdThumbnailPut'] as const;
-
-export const getSetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVenueThumbnailApiVenuesEntityIdThumbnailPut>>, TError,SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof setVenueThumbnailApiVenuesEntityIdThumbnailPut>>, TError,SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationVariables, TContext> => {
-
-const mutationKey = getSetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVenueThumbnailApiVenuesEntityIdThumbnailPut>>, SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  setVenueThumbnailApiVenuesEntityIdThumbnailPut(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationResult = NonNullable<Awaited<ReturnType<typeof setVenueThumbnailApiVenuesEntityIdThumbnailPut>>>
-    export type SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationBody = BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut
-    export type SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationError = HTTPValidationError
-    export type SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationVariables = {pathParams: SetVenueThumbnailApiVenuesEntityIdThumbnailPutPathParameters;data: BodySetVenueThumbnailApiVenuesEntityIdThumbnailPut}
-
-    /**
- * Set this entity's thumbnail.
- * @summary Set Venue Thumbnail
- */
-export const useSetVenueThumbnailApiVenuesEntityIdThumbnailPut = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVenueThumbnailApiVenuesEntityIdThumbnailPut>>, TError,SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof setVenueThumbnailApiVenuesEntityIdThumbnailPut>>,
-        TError,
-        SetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSetVenueThumbnailApiVenuesEntityIdThumbnailPutMutationOptions(options), queryClient);
-    }
-    /**
+export const useSetVenueThumbnail = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setVenueThumbnail>>,
+      TError,
+      SetVenueThumbnailMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof setVenueThumbnail>>,
+  TError,
+  SetVenueThumbnailMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetVenueThumbnailMutationOptions(options), queryClient);
+};
+/**
  * Delete this entity's thumbnail.
  * @summary Delete Venue Thumbnail
  */
-export const deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete = (
-    { entityId }: DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeletePathParameters,
- signal?: AbortSignal
-) => {
+export const deleteVenueThumbnail = ({ entityId }: DeleteVenueThumbnailPathParameters, signal?: AbortSignal) => {
+  return specApi<void>({ url: `/api/venues/${entityId}/thumbnail`, method: 'DELETE', signal });
+};
 
+export const getDeleteVenueThumbnailMutationKey = () => ['deleteVenueThumbnail'] as const;
 
-      return api<void>(
-      {url: `/api/venues/${entityId}/thumbnail`, method: 'DELETE', signal
-    },
-      );
-    }
+export const getDeleteVenueThumbnailMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteVenueThumbnail>>,
+    TError,
+    DeleteVenueThumbnailMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteVenueThumbnail>>,
+  TError,
+  DeleteVenueThumbnailMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteVenueThumbnailMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteVenueThumbnail>>,
+    DeleteVenueThumbnailMutationVariables
+  > = (props) => {
+    const { pathParams } = props ?? {};
 
+    return deleteVenueThumbnail(pathParams);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getDeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationKey = () => ['deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete'] as const;
+export type DeleteVenueThumbnailMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVenueThumbnail>>>;
 
-export const getDeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete>>, TError,DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete>>, TError,DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationVariables, TContext> => {
+export type DeleteVenueThumbnailMutationError = HTTPValidationError;
+export type DeleteVenueThumbnailMutationVariables = { pathParams: DeleteVenueThumbnailPathParameters };
 
-const mutationKey = getDeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete>>, DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationVariables> = (props) => {
-          const {pathParams} = props ?? {};
-
-          return  deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete(pathParams,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete>>>
-
-    export type DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationError = HTTPValidationError
-    export type DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationVariables = {pathParams: DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeletePathParameters}
-
-    /**
+/**
  * Delete this entity's thumbnail.
  * @summary Delete Venue Thumbnail
  */
-export const useDeleteVenueThumbnailApiVenuesEntityIdThumbnailDelete = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete>>, TError,DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteVenueThumbnailApiVenuesEntityIdThumbnailDelete>>,
-        TError,
-        DeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteVenueThumbnailApiVenuesEntityIdThumbnailDeleteMutationOptions(options), queryClient);
-    }
+export const useDeleteVenueThumbnail = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteVenueThumbnail>>,
+      TError,
+      DeleteVenueThumbnailMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteVenueThumbnail>>,
+  TError,
+  DeleteVenueThumbnailMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteVenueThumbnailMutationOptions(options), queryClient);
+};

@@ -9,20 +9,20 @@ import type { Money } from './money';
 export interface EventCreate {
   venue_id: string;
   /**
-     * @minLength 3
-     * @maxLength 128
-     */
+   * @minLength 3
+   * @maxLength 128
+   */
   display_name: string;
   /** @maxLength 4096 */
   description: string;
   /** @maxLength 128 */
   category: string;
-  starts_at: Date;
-  ends_at: Date;
+  starts_at: string;
+  ends_at: string;
   /**
-     * @minimum 0
-     * @maximum 10000
-     */
+   * @minimum 0
+   * @maximum 10000
+   */
   max_attendees: number;
   ticket_price: Money;
 }

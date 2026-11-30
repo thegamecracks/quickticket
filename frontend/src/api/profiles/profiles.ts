@@ -4,9 +4,7 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import {
-  useQuery
-} from '@tanstack/react-query';
+
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -16,18 +14,11 @@ import type {
   QueryKey,
   UndefinedInitialDataOptions,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
-
-import type {
-  HTTPValidationError,
-  Profile
-} from '../model';
-
-import { api } from '../../lib/api';
-
-
-
+import { useQuery } from '@tanstack/react-query';
+import { specApi } from '../../lib/api';
+import type { HTTPValidationError, Profile } from '../model';
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -48,98 +39,89 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Retrieve the current user.
  * @summary Profile Me
  */
-export const profileMeApiProfileMeGet = (
+export const profileMe = (signal?: AbortSignal) => {
+  return specApi<Profile>({ url: `/api/profile/@me`, method: 'GET', signal });
+};
 
- signal?: AbortSignal
-) => {
+export const getProfileMeQueryKey = () => {
+  return [`/api/profile/@me`] as const;
+};
 
+export const getProfileMeQueryOptions = <
+  TData = Awaited<ReturnType<typeof profileMe>>,
+  TError = HTTPValidationError,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMe>>, TError, TData>>;
+}) => {
+  const { query: queryOptions } = options ?? {};
 
-      return api<Profile>(
-      {url: `/api/profile/@me`, method: 'GET', signal
-    },
-      );
-    }
+  const queryKey = queryOptions?.queryKey ?? getProfileMeQueryKey();
 
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof profileMe>>> = ({ signal }) => profileMe(signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof profileMe>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-export const getProfileMeApiProfileMeGetQueryKey = () => {
-    return [
-    `/api/profile/@me`
-    ] as const;
-    }
-
-
-export const getProfileMeApiProfileMeGetQueryOptions = <TData = Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError = HTTPValidationError>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getProfileMeApiProfileMeGetQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>> = ({ signal }) => profileMeApiProfileMeGet(signal);
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ProfileMeApiProfileMeGetQueryResult = NonNullable<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>>
-export type ProfileMeApiProfileMeGetQueryError = HTTPValidationError
-
+export type ProfileMeQueryResult = NonNullable<Awaited<ReturnType<typeof profileMe>>>;
+export type ProfileMeQueryError = HTTPValidationError;
 
 /**
  * Retrieve the current user.
  * @summary Profile Me
  */
-export function useProfileMeApiProfileMeGet<TData = Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError = HTTPValidationError>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof profileMeApiProfileMeGet>>,
-          TError,
-          Awaited<ReturnType<typeof profileMeApiProfileMeGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useProfileMe<TData = Awaited<ReturnType<typeof profileMe>>, TError = HTTPValidationError>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMe>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<Awaited<ReturnType<typeof profileMe>>, TError, Awaited<ReturnType<typeof profileMe>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Retrieve the current user.
  * @summary Profile Me
  */
-export function useProfileMeApiProfileMeGet<TData = Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError = HTTPValidationError>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError, TData>> & Pick<
+export function useProfileMe<TData = Awaited<ReturnType<typeof profileMe>>, TError = HTTPValidationError>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMe>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof profileMeApiProfileMeGet>>,
+          Awaited<ReturnType<typeof profileMe>>,
           TError,
-          Awaited<ReturnType<typeof profileMeApiProfileMeGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof profileMe>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Retrieve the current user.
  * @summary Profile Me
  */
-export function useProfileMeApiProfileMeGet<TData = Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError = HTTPValidationError>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useProfileMe<TData = Awaited<ReturnType<typeof profileMe>>, TError = HTTPValidationError>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMe>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Retrieve the current user.
  * @summary Profile Me
  */
-export function useProfileMeApiProfileMeGet<TData = Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError = HTTPValidationError>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMeApiProfileMeGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useProfileMe<TData = Awaited<ReturnType<typeof profileMe>>, TError = HTTPValidationError>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileMe>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getProfileMeQueryOptions(options);
 
-  const queryOptions = getProfileMeApiProfileMeGetQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

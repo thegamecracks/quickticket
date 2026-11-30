@@ -7,7 +7,7 @@
 
 export interface QuickticketRoutersOrganizationsPartialEvent {
   id: string;
-  created_at: Date;
+  created_at: string;
   display_name: string;
   description: string;
   category: string;

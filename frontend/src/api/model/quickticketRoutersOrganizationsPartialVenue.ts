@@ -8,7 +8,7 @@ import type { QuickticketRoutersOrganizationsPartialEvent } from './quickticketR
 
 export interface QuickticketRoutersOrganizationsPartialVenue {
   id: string;
-  created_at: Date;
+  created_at: string;
   display_name: string;
   description: string;
   category: string;

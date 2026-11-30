@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type GetVenueApiVenuesVenueIdGetPathParameters = {
- venueId: string,
- }
+export type EditEventPathParameters = {
+  eventId: string;
+};

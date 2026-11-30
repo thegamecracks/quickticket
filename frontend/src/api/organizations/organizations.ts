@@ -4,40 +4,37 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+
 import type {
   DataTag,
   DefinedInitialDataOptions,
+  DefinedUseInfiniteQueryResult,
   DefinedUseQueryResult,
+  InfiniteData,
   MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseInfiniteQueryOptions,
+  UseInfiniteQueryResult,
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
-
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { specApi } from '../../lib/api';
 import type {
-  EditOrganizationApiOrganizationsOrganizationIdPatchPathParameters,
-  GetOrganizationApiOrganizationsOrganizationIdGetPathParameters,
-  GetOrganizationsApiOrganizationsGetParams,
+  EditOrganizationPathParameters,
+  GetOrganizationPathParameters,
+  GetOrganizationsParams,
   HTTPValidationError,
   KeysetPagedResponsePartialOrganizationAnnotatedDatetimeAwareDatetime,
   OrganizationCreate,
   OrganizationRead,
-  OrganizationUpdate
+  OrganizationUpdate,
 } from '../model';
-
-import { api } from '../../lib/api';
-
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -58,349 +55,524 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Get a list of organizations.
  * @summary Get Organizations
  */
-export const getOrganizationsApiOrganizationsGet = (
-    params?: GetOrganizationsApiOrganizationsGetParams,
- signal?: AbortSignal
+export const getOrganizations = (params?: GetOrganizationsParams, signal?: AbortSignal) => {
+  return specApi<KeysetPagedResponsePartialOrganizationAnnotatedDatetimeAwareDatetime>({
+    url: `/api/organizations`,
+    method: 'GET',
+    params,
+    signal,
+  });
+};
+
+export const getGetOrganizationsInfiniteQueryKey = (params?: GetOrganizationsParams) => {
+  return ['infinite', `/api/organizations`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetOrganizationsQueryKey = (params?: GetOrganizationsParams) => {
+  return [`/api/organizations`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetOrganizationsInfiniteQueryOptions = <
+  TData = InfiniteData<Awaited<ReturnType<typeof getOrganizations>>, GetOrganizationsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetOrganizationsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof getOrganizations>>,
+        TError,
+        TData,
+        QueryKey,
+        GetOrganizationsParams['next']
+      >
+    >;
+  },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetOrganizationsInfiniteQueryKey(params);
 
-      return api<KeysetPagedResponsePartialOrganizationAnnotatedDatetimeAwareDatetime>(
-      {url: `/api/organizations`, method: 'GET',
-        params, signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getOrganizations>>,
+    QueryKey,
+    GetOrganizationsParams['next']
+  > = ({ signal, pageParam }) => getOrganizations({ ...params, next: pageParam ?? params?.['next'] }, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
+    Awaited<ReturnType<typeof getOrganizations>>,
+    TError,
+    TData,
+    QueryKey,
+    GetOrganizationsParams['next']
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getGetOrganizationsApiOrganizationsGetQueryKey = (params?: GetOrganizationsApiOrganizationsGetParams,) => {
-    return [
-    `/api/organizations`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetOrganizationsApiOrganizationsGetQueryOptions = <TData = Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError = HTTPValidationError>(params?: GetOrganizationsApiOrganizationsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetOrganizationsApiOrganizationsGetQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>> = ({ signal }) => getOrganizationsApiOrganizationsGet(params, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetOrganizationsApiOrganizationsGetQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>>
-export type GetOrganizationsApiOrganizationsGetQueryError = HTTPValidationError
-
+export type GetOrganizationsInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganizations>>>;
+export type GetOrganizationsInfiniteQueryError = HTTPValidationError;
 
 /**
  * Get a list of organizations.
  * @summary Get Organizations
  */
-export function useGetOrganizationsApiOrganizationsGet<TData = Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError = HTTPValidationError>(
- params: undefined |  GetOrganizationsApiOrganizationsGetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError, TData>> & Pick<
+export function useGetOrganizationsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getOrganizations>>, GetOrganizationsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params: undefined | GetOrganizationsParams,
+  options: {
+    query: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof getOrganizations>>,
+        TError,
+        TData,
+        QueryKey,
+        GetOrganizationsParams['next']
+      >
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>,
+          Awaited<ReturnType<typeof getOrganizations>>,
           TError,
-          Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getOrganizations>>,
+          QueryKey
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of organizations.
  * @summary Get Organizations
  */
-export function useGetOrganizationsApiOrganizationsGet<TData = Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError = HTTPValidationError>(
- params?: GetOrganizationsApiOrganizationsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError, TData>> & Pick<
+export function useGetOrganizationsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getOrganizations>>, GetOrganizationsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetOrganizationsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof getOrganizations>>,
+        TError,
+        TData,
+        QueryKey,
+        GetOrganizationsParams['next']
+      >
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>,
+          Awaited<ReturnType<typeof getOrganizations>>,
           TError,
-          Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getOrganizations>>,
+          QueryKey
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of organizations.
  * @summary Get Organizations
  */
-export function useGetOrganizationsApiOrganizationsGet<TData = Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError = HTTPValidationError>(
- params?: GetOrganizationsApiOrganizationsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOrganizationsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getOrganizations>>, GetOrganizationsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetOrganizationsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof getOrganizations>>,
+        TError,
+        TData,
+        QueryKey,
+        GetOrganizationsParams['next']
+      >
+    >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of organizations.
  * @summary Get Organizations
  */
-export function useGetOrganizationsApiOrganizationsGet<TData = Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError = HTTPValidationError>(
- params?: GetOrganizationsApiOrganizationsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationsApiOrganizationsGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetOrganizationsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getOrganizations>>, GetOrganizationsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetOrganizationsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<
+        Awaited<ReturnType<typeof getOrganizations>>,
+        TError,
+        TData,
+        QueryKey,
+        GetOrganizationsParams['next']
+      >
+    >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrganizationsInfiniteQueryOptions(params, options);
 
-  const queryOptions = getGetOrganizationsApiOrganizationsGetQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useInfiniteQuery(queryOptions, queryClient) as UseInfiniteQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getGetOrganizationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrganizations>>,
+  TError = HTTPValidationError,
+>(
+  params?: GetOrganizationsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetOrganizationsQueryKey(params);
 
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrganizations>>> = ({ signal }) =>
+    getOrganizations(params, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOrganizations>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
+export type GetOrganizationsQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganizations>>>;
+export type GetOrganizationsQueryError = HTTPValidationError;
+
+/**
+ * Get a list of organizations.
+ * @summary Get Organizations
+ */
+export function useGetOrganizations<TData = Awaited<ReturnType<typeof getOrganizations>>, TError = HTTPValidationError>(
+  params: undefined | GetOrganizationsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrganizations>>,
+          TError,
+          Awaited<ReturnType<typeof getOrganizations>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of organizations.
+ * @summary Get Organizations
+ */
+export function useGetOrganizations<TData = Awaited<ReturnType<typeof getOrganizations>>, TError = HTTPValidationError>(
+  params?: GetOrganizationsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrganizations>>,
+          TError,
+          Awaited<ReturnType<typeof getOrganizations>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of organizations.
+ * @summary Get Organizations
+ */
+export function useGetOrganizations<TData = Awaited<ReturnType<typeof getOrganizations>>, TError = HTTPValidationError>(
+  params?: GetOrganizationsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of organizations.
+ * @summary Get Organizations
+ */
+export function useGetOrganizations<TData = Awaited<ReturnType<typeof getOrganizations>>, TError = HTTPValidationError>(
+  params?: GetOrganizationsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizations>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrganizationsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 /**
  * Create a new organization.
  * @summary Create Organization
  */
-export const createOrganizationApiOrganizationsPost = (
-    organizationCreate: OrganizationCreate,
- signal?: AbortSignal
-) => {
+export const createOrganization = (organizationCreate: OrganizationCreate, signal?: AbortSignal) => {
+  return specApi<OrganizationRead>({
+    url: `/api/organizations`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: organizationCreate,
+    signal,
+  });
+};
 
+export const getCreateOrganizationMutationKey = () => ['createOrganization'] as const;
 
-      return api<OrganizationRead>(
-      {url: `/api/organizations`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: organizationCreate, signal
-    },
-      );
-    }
+export const getCreateOrganizationMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createOrganization>>,
+    TError,
+    CreateOrganizationMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createOrganization>>,
+  TError,
+  CreateOrganizationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateOrganizationMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createOrganization>>,
+    CreateOrganizationMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
 
+    return createOrganization(data);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCreateOrganizationApiOrganizationsPostMutationKey = () => ['createOrganizationApiOrganizationsPost'] as const;
+export type CreateOrganizationMutationResult = NonNullable<Awaited<ReturnType<typeof createOrganization>>>;
+export type CreateOrganizationMutationBody = OrganizationCreate;
+export type CreateOrganizationMutationError = HTTPValidationError;
+export type CreateOrganizationMutationVariables = { data: OrganizationCreate };
 
-export const getCreateOrganizationApiOrganizationsPostMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrganizationApiOrganizationsPost>>, TError,CreateOrganizationApiOrganizationsPostMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof createOrganizationApiOrganizationsPost>>, TError,CreateOrganizationApiOrganizationsPostMutationVariables, TContext> => {
-
-const mutationKey = getCreateOrganizationApiOrganizationsPostMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOrganizationApiOrganizationsPost>>, CreateOrganizationApiOrganizationsPostMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  createOrganizationApiOrganizationsPost(data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateOrganizationApiOrganizationsPostMutationResult = NonNullable<Awaited<ReturnType<typeof createOrganizationApiOrganizationsPost>>>
-    export type CreateOrganizationApiOrganizationsPostMutationBody = OrganizationCreate
-    export type CreateOrganizationApiOrganizationsPostMutationError = HTTPValidationError
-    export type CreateOrganizationApiOrganizationsPostMutationVariables = {data: OrganizationCreate}
-
-    /**
+/**
  * Create a new organization.
  * @summary Create Organization
  */
-export const useCreateOrganizationApiOrganizationsPost = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrganizationApiOrganizationsPost>>, TError,CreateOrganizationApiOrganizationsPostMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createOrganizationApiOrganizationsPost>>,
-        TError,
-        CreateOrganizationApiOrganizationsPostMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateOrganizationApiOrganizationsPostMutationOptions(options), queryClient);
-    }
-    /**
+export const useCreateOrganization = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createOrganization>>,
+      TError,
+      CreateOrganizationMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createOrganization>>,
+  TError,
+  CreateOrganizationMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateOrganizationMutationOptions(options), queryClient);
+};
+/**
  * Get an organization by ID.
  * @summary Get Organization
  */
-export const getOrganizationApiOrganizationsOrganizationIdGet = (
-    { organizationId }: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters,
- signal?: AbortSignal
+export const getOrganization = ({ organizationId }: GetOrganizationPathParameters, signal?: AbortSignal) => {
+  return specApi<OrganizationRead>({ url: `/api/organizations/${organizationId}`, method: 'GET', signal });
+};
+
+export const getGetOrganizationQueryKey = ({ organizationId }: GetOrganizationPathParameters) => {
+  return [`/api/organizations/${organizationId}`] as const;
+};
+
+export const getGetOrganizationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrganization>>,
+  TError = HTTPValidationError,
+>(
+  { organizationId }: GetOrganizationPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetOrganizationQueryKey({ organizationId });
 
-      return api<OrganizationRead>(
-      {url: `/api/organizations/${organizationId}`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrganization>>> = ({ signal }) =>
+    getOrganization({ organizationId }, signal);
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: organizationId !== null && organizationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-
-export const getGetOrganizationApiOrganizationsOrganizationIdGetQueryKey = ({ organizationId }: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters,) => {
-    return [
-    `/api/organizations/${organizationId}`
-    ] as const;
-    }
-
-
-export const getGetOrganizationApiOrganizationsOrganizationIdGetQueryOptions = <TData = Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError = HTTPValidationError>({ organizationId }: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetOrganizationApiOrganizationsOrganizationIdGetQueryKey({ organizationId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>> = ({ signal }) => getOrganizationApiOrganizationsOrganizationIdGet({ organizationId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: organizationId !== null && organizationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetOrganizationApiOrganizationsOrganizationIdGetQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>>
-export type GetOrganizationApiOrganizationsOrganizationIdGetQueryError = HTTPValidationError
-
+export type GetOrganizationQueryResult = NonNullable<Awaited<ReturnType<typeof getOrganization>>>;
+export type GetOrganizationQueryError = HTTPValidationError;
 
 /**
  * Get an organization by ID.
  * @summary Get Organization
  */
-export function useGetOrganizationApiOrganizationsOrganizationIdGet<TData = Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError = HTTPValidationError>(
- pathParams: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError, TData>> & Pick<
+export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
+  pathParams: GetOrganizationPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>,
+          Awaited<ReturnType<typeof getOrganization>>,
           TError,
-          Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getOrganization>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get an organization by ID.
  * @summary Get Organization
  */
-export function useGetOrganizationApiOrganizationsOrganizationIdGet<TData = Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError = HTTPValidationError>(
- pathParams: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError, TData>> & Pick<
+export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
+  pathParams: GetOrganizationPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>,
+          Awaited<ReturnType<typeof getOrganization>>,
           TError,
-          Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getOrganization>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get an organization by ID.
  * @summary Get Organization
  */
-export function useGetOrganizationApiOrganizationsOrganizationIdGet<TData = Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError = HTTPValidationError>(
- pathParams: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
+  pathParams: GetOrganizationPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get an organization by ID.
  * @summary Get Organization
  */
-export function useGetOrganizationApiOrganizationsOrganizationIdGet<TData = Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError = HTTPValidationError>(
- { organizationId }: GetOrganizationApiOrganizationsOrganizationIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganizationApiOrganizationsOrganizationIdGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
+  { organizationId }: GetOrganizationPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrganization>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetOrganizationQueryOptions({ organizationId }, options);
 
-  const queryOptions = getGetOrganizationApiOrganizationsOrganizationIdGetQueryOptions({ organizationId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Edit an organization's details.
+ * @summary Edit Organization
+ */
+export const editOrganization = (
+  { organizationId }: EditOrganizationPathParameters,
+  organizationUpdate: OrganizationUpdate,
+  signal?: AbortSignal,
+) => {
+  return specApi<OrganizationRead>({
+    url: `/api/organizations/${organizationId}`,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    data: organizationUpdate,
+    signal,
+  });
+};
 
+export const getEditOrganizationMutationKey = () => ['editOrganization'] as const;
 
+export const getEditOrganizationMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof editOrganization>>,
+    TError,
+    EditOrganizationMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof editOrganization>>,
+  TError,
+  EditOrganizationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getEditOrganizationMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof editOrganization>>,
+    EditOrganizationMutationVariables
+  > = (props) => {
+    const { pathParams, data } = props ?? {};
 
+    return editOrganization(pathParams, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EditOrganizationMutationResult = NonNullable<Awaited<ReturnType<typeof editOrganization>>>;
+export type EditOrganizationMutationBody = OrganizationUpdate;
+export type EditOrganizationMutationError = HTTPValidationError;
+export type EditOrganizationMutationVariables = {
+  pathParams: EditOrganizationPathParameters;
+  data: OrganizationUpdate;
+};
 
 /**
  * Edit an organization's details.
  * @summary Edit Organization
  */
-export const editOrganizationApiOrganizationsOrganizationIdPatch = (
-    { organizationId }: EditOrganizationApiOrganizationsOrganizationIdPatchPathParameters,
-    organizationUpdate: OrganizationUpdate,
- signal?: AbortSignal
-) => {
-
-
-      return api<OrganizationRead>(
-      {url: `/api/organizations/${organizationId}`, method: 'PATCH',
-      headers: {'Content-Type': 'application/json', },
-      data: organizationUpdate, signal
-    },
-      );
-    }
-
-
-
-
-export const getEditOrganizationApiOrganizationsOrganizationIdPatchMutationKey = () => ['editOrganizationApiOrganizationsOrganizationIdPatch'] as const;
-
-export const getEditOrganizationApiOrganizationsOrganizationIdPatchMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editOrganizationApiOrganizationsOrganizationIdPatch>>, TError,EditOrganizationApiOrganizationsOrganizationIdPatchMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof editOrganizationApiOrganizationsOrganizationIdPatch>>, TError,EditOrganizationApiOrganizationsOrganizationIdPatchMutationVariables, TContext> => {
-
-const mutationKey = getEditOrganizationApiOrganizationsOrganizationIdPatchMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editOrganizationApiOrganizationsOrganizationIdPatch>>, EditOrganizationApiOrganizationsOrganizationIdPatchMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  editOrganizationApiOrganizationsOrganizationIdPatch(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type EditOrganizationApiOrganizationsOrganizationIdPatchMutationResult = NonNullable<Awaited<ReturnType<typeof editOrganizationApiOrganizationsOrganizationIdPatch>>>
-    export type EditOrganizationApiOrganizationsOrganizationIdPatchMutationBody = OrganizationUpdate
-    export type EditOrganizationApiOrganizationsOrganizationIdPatchMutationError = HTTPValidationError
-    export type EditOrganizationApiOrganizationsOrganizationIdPatchMutationVariables = {pathParams: EditOrganizationApiOrganizationsOrganizationIdPatchPathParameters;data: OrganizationUpdate}
-
-    /**
- * Edit an organization's details.
- * @summary Edit Organization
- */
-export const useEditOrganizationApiOrganizationsOrganizationIdPatch = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editOrganizationApiOrganizationsOrganizationIdPatch>>, TError,EditOrganizationApiOrganizationsOrganizationIdPatchMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof editOrganizationApiOrganizationsOrganizationIdPatch>>,
-        TError,
-        EditOrganizationApiOrganizationsOrganizationIdPatchMutationVariables,
-        TContext
-      > => {
-      return useMutation(getEditOrganizationApiOrganizationsOrganizationIdPatchMutationOptions(options), queryClient);
-    }
+export const useEditOrganization = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof editOrganization>>,
+      TError,
+      EditOrganizationMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof editOrganization>>,
+  TError,
+  EditOrganizationMutationVariables,
+  TContext
+> => {
+  return useMutation(getEditOrganizationMutationOptions(options), queryClient);
+};

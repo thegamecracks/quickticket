@@ -5,7 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type OauthPostLogoutApiAuthPostLogoutGetParams = {
+export type OauthPostLogoutParams = {
   /** The OAuth2 flow state to validate against the cookie. */
   state: string;
 };

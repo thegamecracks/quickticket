@@ -4,10 +4,7 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+
 import type {
   DataTag,
   DefinedInitialDataOptions,
@@ -20,21 +17,17 @@ import type {
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
-
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { specApi } from '../../lib/api';
 import type {
   HTTPValidationError,
-  OauthLoginApiAuthLoginPostParams,
-  OauthLogoutApiAuthLogoutPostParams,
-  OauthPostLoginApiAuthPostLoginGetParams,
-  OauthPostLogoutApiAuthPostLogoutGetParams
+  OauthLoginParams,
+  OauthLogoutParams,
+  OauthPostLoginParams,
+  OauthPostLogoutParams,
 } from '../model';
-
-import { api } from '../../lib/api';
-
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -59,57 +52,37 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * this redirects straight to ``redirect_uri``.
  * @summary Oauth Login
  */
-export const oauthLoginApiAuthLoginPost = (
-    params?: OauthLoginApiAuthLoginPostParams,
- signal?: AbortSignal
-) => {
+export const oauthLogin = (params?: OauthLoginParams, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/auth/login`, method: 'POST', params, signal });
+};
 
+export const getOauthLoginMutationKey = () => ['oauthLogin'] as const;
 
-      return api<unknown>(
-      {url: `/api/auth/login`, method: 'POST',
-        params, signal
-    },
-      );
-    }
+export const getOauthLoginMutationOptions = <TError = unknown | HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof oauthLogin>>, TError, OauthLoginMutationVariables, TContext>;
+}): UseMutationOptions<Awaited<ReturnType<typeof oauthLogin>>, TError, OauthLoginMutationVariables, TContext> => {
+  const mutationKey = getOauthLoginMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof oauthLogin>>, OauthLoginMutationVariables> = (props) => {
+    const { params } = props ?? {};
 
+    return oauthLogin(params);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getOauthLoginApiAuthLoginPostMutationKey = () => ['oauthLoginApiAuthLoginPost'] as const;
+export type OauthLoginMutationResult = NonNullable<Awaited<ReturnType<typeof oauthLogin>>>;
 
-export const getOauthLoginApiAuthLoginPostMutationOptions = <TError = unknown | HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oauthLoginApiAuthLoginPost>>, TError,OauthLoginApiAuthLoginPostMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof oauthLoginApiAuthLoginPost>>, TError,OauthLoginApiAuthLoginPostMutationVariables, TContext> => {
+export type OauthLoginMutationError = unknown | HTTPValidationError;
+export type OauthLoginMutationVariables = { params?: OauthLoginParams };
 
-const mutationKey = getOauthLoginApiAuthLoginPostMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof oauthLoginApiAuthLoginPost>>, OauthLoginApiAuthLoginPostMutationVariables> = (props) => {
-          const {params} = props ?? {};
-
-          return  oauthLoginApiAuthLoginPost(params,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type OauthLoginApiAuthLoginPostMutationResult = NonNullable<Awaited<ReturnType<typeof oauthLoginApiAuthLoginPost>>>
-
-    export type OauthLoginApiAuthLoginPostMutationError = unknown | HTTPValidationError
-    export type OauthLoginApiAuthLoginPostMutationVariables = {params?: OauthLoginApiAuthLoginPostParams}
-
-    /**
+/**
  * Redirect the user to login at the OpenID provider.
  *
  * The access and refresh token cookies are optional.
@@ -117,108 +90,118 @@ const {mutation: mutationOptions} = options ?
  * this redirects straight to ``redirect_uri``.
  * @summary Oauth Login
  */
-export const useOauthLoginApiAuthLoginPost = <TError = unknown | HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oauthLoginApiAuthLoginPost>>, TError,OauthLoginApiAuthLoginPostMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof oauthLoginApiAuthLoginPost>>,
-        TError,
-        OauthLoginApiAuthLoginPostMutationVariables,
-        TContext
-      > => {
-      return useMutation(getOauthLoginApiAuthLoginPostMutationOptions(options), queryClient);
-    }
-    /**
+export const useOauthLogin = <TError = unknown | HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof oauthLogin>>,
+      TError,
+      OauthLoginMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof oauthLogin>>, TError, OauthLoginMutationVariables, TContext> => {
+  return useMutation(getOauthLoginMutationOptions(options), queryClient);
+};
+/**
  * @summary Oauth Post Login
  */
-export const oauthPostLoginApiAuthPostLoginGet = (
-    params: OauthPostLoginApiAuthPostLoginGetParams,
- signal?: AbortSignal
+export const oauthPostLogin = (params: OauthPostLoginParams, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/auth/post-login`, method: 'GET', params, signal });
+};
+
+export const getOauthPostLoginQueryKey = (params?: OauthPostLoginParams) => {
+  return [`/api/auth/post-login`, ...(params ? [params] : [])] as const;
+};
+
+export const getOauthPostLoginQueryOptions = <
+  TData = Awaited<ReturnType<typeof oauthPostLogin>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLoginParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getOauthPostLoginQueryKey(params);
 
-      return api<unknown>(
-      {url: `/api/auth/post-login`, method: 'GET',
-        params, signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof oauthPostLogin>>> = ({ signal }) =>
+    oauthPostLogin(params, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof oauthPostLogin>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getOauthPostLoginApiAuthPostLoginGetQueryKey = (params?: OauthPostLoginApiAuthPostLoginGetParams,) => {
-    return [
-    `/api/auth/post-login`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getOauthPostLoginApiAuthPostLoginGetQueryOptions = <TData = Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError = unknown | void | HTTPValidationError>(params: OauthPostLoginApiAuthPostLoginGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getOauthPostLoginApiAuthPostLoginGetQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>> = ({ signal }) => oauthPostLoginApiAuthPostLoginGet(params, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type OauthPostLoginApiAuthPostLoginGetQueryResult = NonNullable<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>>
-export type OauthPostLoginApiAuthPostLoginGetQueryError = unknown | void | HTTPValidationError
-
+export type OauthPostLoginQueryResult = NonNullable<Awaited<ReturnType<typeof oauthPostLogin>>>;
+export type OauthPostLoginQueryError = unknown | void | HTTPValidationError;
 
 /** @summary Oauth Post Login */
-export function useOauthPostLoginApiAuthPostLoginGet<TData = Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLoginApiAuthPostLoginGetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError, TData>> & Pick<
+export function useOauthPostLogin<
+  TData = Awaited<ReturnType<typeof oauthPostLogin>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLoginParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>,
+          Awaited<ReturnType<typeof oauthPostLogin>>,
           TError,
-          Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof oauthPostLogin>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Oauth Post Login */
-export function useOauthPostLoginApiAuthPostLoginGet<TData = Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLoginApiAuthPostLoginGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError, TData>> & Pick<
+export function useOauthPostLogin<
+  TData = Awaited<ReturnType<typeof oauthPostLogin>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLoginParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>,
+          Awaited<ReturnType<typeof oauthPostLogin>>,
           TError,
-          Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof oauthPostLogin>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Oauth Post Login */
-export function useOauthPostLoginApiAuthPostLoginGet<TData = Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLoginApiAuthPostLoginGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useOauthPostLogin<
+  TData = Awaited<ReturnType<typeof oauthPostLogin>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLoginParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Oauth Post Login */
-export function useOauthPostLoginApiAuthPostLoginGet<TData = Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLoginApiAuthPostLoginGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLoginApiAuthPostLoginGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useOauthPostLogin<
+  TData = Awaited<ReturnType<typeof oauthPostLogin>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLoginParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getOauthPostLoginQueryOptions(params, options);
 
-  const queryOptions = getOauthPostLoginApiAuthPostLoginGetQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
 
 /**
  * Redirect the user to logout at the OpenID provider.
@@ -228,57 +211,44 @@ export function useOauthPostLoginApiAuthPostLoginGet<TData = Awaited<ReturnType<
  * login cookies immediately and then redirects to ``redirect_uri``.
  * @summary Oauth Logout
  */
-export const oauthLogoutApiAuthLogoutPost = (
-    params?: OauthLogoutApiAuthLogoutPostParams,
- signal?: AbortSignal
-) => {
+export const oauthLogout = (params?: OauthLogoutParams, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/auth/logout`, method: 'POST', params, signal });
+};
 
+export const getOauthLogoutMutationKey = () => ['oauthLogout'] as const;
 
-      return api<unknown>(
-      {url: `/api/auth/logout`, method: 'POST',
-        params, signal
-    },
-      );
-    }
+export const getOauthLogoutMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof oauthLogout>>,
+    TError,
+    OauthLogoutMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<Awaited<ReturnType<typeof oauthLogout>>, TError, OauthLogoutMutationVariables, TContext> => {
+  const mutationKey = getOauthLogoutMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof oauthLogout>>, OauthLogoutMutationVariables> = (
+    props,
+  ) => {
+    const { params } = props ?? {};
 
+    return oauthLogout(params);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getOauthLogoutApiAuthLogoutPostMutationKey = () => ['oauthLogoutApiAuthLogoutPost'] as const;
+export type OauthLogoutMutationResult = NonNullable<Awaited<ReturnType<typeof oauthLogout>>>;
 
-export const getOauthLogoutApiAuthLogoutPostMutationOptions = <TError = void | HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oauthLogoutApiAuthLogoutPost>>, TError,OauthLogoutApiAuthLogoutPostMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof oauthLogoutApiAuthLogoutPost>>, TError,OauthLogoutApiAuthLogoutPostMutationVariables, TContext> => {
+export type OauthLogoutMutationError = void | HTTPValidationError;
+export type OauthLogoutMutationVariables = { params?: OauthLogoutParams };
 
-const mutationKey = getOauthLogoutApiAuthLogoutPostMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof oauthLogoutApiAuthLogoutPost>>, OauthLogoutApiAuthLogoutPostMutationVariables> = (props) => {
-          const {params} = props ?? {};
-
-          return  oauthLogoutApiAuthLogoutPost(params,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type OauthLogoutApiAuthLogoutPostMutationResult = NonNullable<Awaited<ReturnType<typeof oauthLogoutApiAuthLogoutPost>>>
-
-    export type OauthLogoutApiAuthLogoutPostMutationError = void | HTTPValidationError
-    export type OauthLogoutApiAuthLogoutPostMutationVariables = {params?: OauthLogoutApiAuthLogoutPostParams}
-
-    /**
+/**
  * Redirect the user to logout at the OpenID provider.
  *
  * If no access token is provided, this redirects straight to ``redirect_uri``.
@@ -286,100 +256,115 @@ const {mutation: mutationOptions} = options ?
  * login cookies immediately and then redirects to ``redirect_uri``.
  * @summary Oauth Logout
  */
-export const useOauthLogoutApiAuthLogoutPost = <TError = void | HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oauthLogoutApiAuthLogoutPost>>, TError,OauthLogoutApiAuthLogoutPostMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof oauthLogoutApiAuthLogoutPost>>,
-        TError,
-        OauthLogoutApiAuthLogoutPostMutationVariables,
-        TContext
-      > => {
-      return useMutation(getOauthLogoutApiAuthLogoutPostMutationOptions(options), queryClient);
-    }
-    /**
+export const useOauthLogout = <TError = void | HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof oauthLogout>>,
+      TError,
+      OauthLogoutMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof oauthLogout>>, TError, OauthLogoutMutationVariables, TContext> => {
+  return useMutation(getOauthLogoutMutationOptions(options), queryClient);
+};
+/**
  * @summary Oauth Post Logout
  */
-export const oauthPostLogoutApiAuthPostLogoutGet = (
-    params: OauthPostLogoutApiAuthPostLogoutGetParams,
- signal?: AbortSignal
+export const oauthPostLogout = (params: OauthPostLogoutParams, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/auth/post-logout`, method: 'GET', params, signal });
+};
+
+export const getOauthPostLogoutQueryKey = (params?: OauthPostLogoutParams) => {
+  return [`/api/auth/post-logout`, ...(params ? [params] : [])] as const;
+};
+
+export const getOauthPostLogoutQueryOptions = <
+  TData = Awaited<ReturnType<typeof oauthPostLogout>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLogoutParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getOauthPostLogoutQueryKey(params);
 
-      return api<unknown>(
-      {url: `/api/auth/post-logout`, method: 'GET',
-        params, signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof oauthPostLogout>>> = ({ signal }) =>
+    oauthPostLogout(params, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof oauthPostLogout>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getOauthPostLogoutApiAuthPostLogoutGetQueryKey = (params?: OauthPostLogoutApiAuthPostLogoutGetParams,) => {
-    return [
-    `/api/auth/post-logout`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getOauthPostLogoutApiAuthPostLogoutGetQueryOptions = <TData = Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError = unknown | void | HTTPValidationError>(params: OauthPostLogoutApiAuthPostLogoutGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getOauthPostLogoutApiAuthPostLogoutGetQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>> = ({ signal }) => oauthPostLogoutApiAuthPostLogoutGet(params, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type OauthPostLogoutApiAuthPostLogoutGetQueryResult = NonNullable<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>>
-export type OauthPostLogoutApiAuthPostLogoutGetQueryError = unknown | void | HTTPValidationError
-
+export type OauthPostLogoutQueryResult = NonNullable<Awaited<ReturnType<typeof oauthPostLogout>>>;
+export type OauthPostLogoutQueryError = unknown | void | HTTPValidationError;
 
 /** @summary Oauth Post Logout */
-export function useOauthPostLogoutApiAuthPostLogoutGet<TData = Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLogoutApiAuthPostLogoutGetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError, TData>> & Pick<
+export function useOauthPostLogout<
+  TData = Awaited<ReturnType<typeof oauthPostLogout>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLogoutParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>,
+          Awaited<ReturnType<typeof oauthPostLogout>>,
           TError,
-          Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof oauthPostLogout>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Oauth Post Logout */
-export function useOauthPostLogoutApiAuthPostLogoutGet<TData = Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLogoutApiAuthPostLogoutGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError, TData>> & Pick<
+export function useOauthPostLogout<
+  TData = Awaited<ReturnType<typeof oauthPostLogout>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLogoutParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>,
+          Awaited<ReturnType<typeof oauthPostLogout>>,
           TError,
-          Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof oauthPostLogout>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Oauth Post Logout */
-export function useOauthPostLogoutApiAuthPostLogoutGet<TData = Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLogoutApiAuthPostLogoutGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useOauthPostLogout<
+  TData = Awaited<ReturnType<typeof oauthPostLogout>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLogoutParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /** @summary Oauth Post Logout */
-export function useOauthPostLogoutApiAuthPostLogoutGet<TData = Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError = unknown | void | HTTPValidationError>(
- params: OauthPostLogoutApiAuthPostLogoutGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogoutApiAuthPostLogoutGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useOauthPostLogout<
+  TData = Awaited<ReturnType<typeof oauthPostLogout>>,
+  TError = unknown | void | HTTPValidationError,
+>(
+  params: OauthPostLogoutParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getOauthPostLogoutQueryOptions(params, options);
 
-  const queryOptions = getOauthPostLogoutApiAuthPostLogoutGetQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

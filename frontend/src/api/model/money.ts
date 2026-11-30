@@ -7,6 +7,10 @@
 import type { Currency } from './currency';
 
 export interface Money {
+  /**
+   * The amount of currency in the currency's smallest unit, e.g. cents.
+   * @minimum 0
+   */
   amount: number;
   currency: Currency;
 }

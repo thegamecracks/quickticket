@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type GetVenueThumbnailApiVenuesEntityIdThumbnailGetPathParameters = {
- entityId: string,
- }
+export type GetOrganizationPathParameters = {
+  organizationId: string;
+};

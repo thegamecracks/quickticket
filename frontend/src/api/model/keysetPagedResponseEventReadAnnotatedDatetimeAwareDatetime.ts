@@ -8,6 +8,6 @@ import type { EventRead } from './eventRead';
 
 export interface KeysetPagedResponseEventReadAnnotatedDatetimeAwareDatetime {
   items: EventRead[];
-  next: Date | null;
+  next: string | null;
   total: number;
 }

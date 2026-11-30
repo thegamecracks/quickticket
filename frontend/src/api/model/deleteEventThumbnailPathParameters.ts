@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type SetVenueThumbnailApiVenuesEntityIdThumbnailPutPathParameters = {
- entityId: string,
- }
+export type DeleteEventThumbnailPathParameters = {
+  entityId: string;
+};

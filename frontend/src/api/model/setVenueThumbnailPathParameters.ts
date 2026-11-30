@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type SetEventBannerApiEventsEntityIdBannerPutPathParameters = {
- entityId: string,
- }
+export type SetVenueThumbnailPathParameters = {
+  entityId: string;
+};

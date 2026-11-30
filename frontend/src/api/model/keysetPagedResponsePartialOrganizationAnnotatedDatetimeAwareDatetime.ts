@@ -8,6 +8,6 @@ import type { PartialOrganization } from './partialOrganization';
 
 export interface KeysetPagedResponsePartialOrganizationAnnotatedDatetimeAwareDatetime {
   items: PartialOrganization[];
-  next: Date | null;
+  next: string | null;
   total: number;
 }

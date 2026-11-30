@@ -4,49 +4,46 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import {
-  useMutation,
-  useQuery
-} from '@tanstack/react-query';
+
 import type {
   DataTag,
   DefinedInitialDataOptions,
+  DefinedUseInfiniteQueryResult,
   DefinedUseQueryResult,
+  InfiniteData,
   MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseInfiniteQueryOptions,
+  UseInfiniteQueryResult,
   UseMutationOptions,
   UseMutationResult,
   UseQueryOptions,
-  UseQueryResult
+  UseQueryResult,
 } from '@tanstack/react-query';
-
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { specApi } from '../../lib/api';
 import type {
   BodySetEventBannerApiEventsEntityIdBannerPut,
   BodySetEventThumbnailApiEventsEntityIdThumbnailPut,
-  DeleteEventBannerApiEventsEntityIdBannerDeletePathParameters,
-  DeleteEventThumbnailApiEventsEntityIdThumbnailDeletePathParameters,
-  EditEventApiEventsEventIdPatchPathParameters,
+  DeleteEventBannerPathParameters,
+  DeleteEventThumbnailPathParameters,
+  EditEventPathParameters,
   EventCreate,
   EventRead,
   EventUpdate,
-  GetEventApiEventsEventIdGetPathParameters,
-  GetEventBannerApiEventsEntityIdBannerGetPathParameters,
-  GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters,
-  GetEventsApiEventsGetParams,
+  GetEventBannerPathParameters,
+  GetEventPathParameters,
+  GetEventsParams,
+  GetEventThumbnailPathParameters,
   HTTPValidationError,
   ImageRead,
   KeysetPagedResponseEventReadAnnotatedDatetimeAwareDatetime,
-  SetEventBannerApiEventsEntityIdBannerPutPathParameters,
-  SetEventThumbnailApiEventsEntityIdThumbnailPutPathParameters
+  SetEventBannerPathParameters,
+  SetEventThumbnailPathParameters,
 } from '../model';
-
-import { api } from '../../lib/api';
-
-
-
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -67,837 +64,963 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Get a list of events.
  * @summary Get Events
  */
-export const getEventsApiEventsGet = (
-    params?: GetEventsApiEventsGetParams,
- signal?: AbortSignal
+export const getEvents = (params?: GetEventsParams, signal?: AbortSignal) => {
+  return specApi<KeysetPagedResponseEventReadAnnotatedDatetimeAwareDatetime>({
+    url: `/api/events`,
+    method: 'GET',
+    params,
+    signal,
+  });
+};
+
+export const getGetEventsInfiniteQueryKey = (params?: GetEventsParams) => {
+  return ['infinite', `/api/events`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetEventsQueryKey = (params?: GetEventsParams) => {
+  return [`/api/events`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetEventsInfiniteQueryOptions = <
+  TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>, GetEventsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetEventsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData, QueryKey, GetEventsParams['next']>
+    >;
+  },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetEventsInfiniteQueryKey(params);
 
-      return api<KeysetPagedResponseEventReadAnnotatedDatetimeAwareDatetime>(
-      {url: `/api/events`, method: 'GET',
-        params, signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEvents>>, QueryKey, GetEventsParams['next']> = ({
+    signal,
+    pageParam,
+  }) => getEvents({ ...params, next: pageParam ?? params?.['next'] }, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
+    Awaited<ReturnType<typeof getEvents>>,
+    TError,
+    TData,
+    QueryKey,
+    GetEventsParams['next']
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getGetEventsApiEventsGetQueryKey = (params?: GetEventsApiEventsGetParams,) => {
-    return [
-    `/api/events`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetEventsApiEventsGetQueryOptions = <TData = Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError = HTTPValidationError>(params?: GetEventsApiEventsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetEventsApiEventsGetQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventsApiEventsGet>>> = ({ signal }) => getEventsApiEventsGet(params, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetEventsApiEventsGetQueryResult = NonNullable<Awaited<ReturnType<typeof getEventsApiEventsGet>>>
-export type GetEventsApiEventsGetQueryError = HTTPValidationError
-
+export type GetEventsInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof getEvents>>>;
+export type GetEventsInfiniteQueryError = HTTPValidationError;
 
 /**
  * Get a list of events.
  * @summary Get Events
  */
-export function useGetEventsApiEventsGet<TData = Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError = HTTPValidationError>(
- params: undefined |  GetEventsApiEventsGetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError, TData>> & Pick<
+export function useGetEventsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>, GetEventsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params: undefined | GetEventsParams,
+  options: {
+    query: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData, QueryKey, GetEventsParams['next']>
+    > &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventsApiEventsGet>>,
+          Awaited<ReturnType<typeof getEvents>>,
           TError,
-          Awaited<ReturnType<typeof getEventsApiEventsGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getEvents>>,
+          QueryKey
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of events.
  * @summary Get Events
  */
-export function useGetEventsApiEventsGet<TData = Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError = HTTPValidationError>(
- params?: GetEventsApiEventsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError, TData>> & Pick<
+export function useGetEventsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>, GetEventsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetEventsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData, QueryKey, GetEventsParams['next']>
+    > &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventsApiEventsGet>>,
+          Awaited<ReturnType<typeof getEvents>>,
           TError,
-          Awaited<ReturnType<typeof getEventsApiEventsGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getEvents>>,
+          QueryKey
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of events.
  * @summary Get Events
  */
-export function useGetEventsApiEventsGet<TData = Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError = HTTPValidationError>(
- params?: GetEventsApiEventsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEventsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>, GetEventsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetEventsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData, QueryKey, GetEventsParams['next']>
+    >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get a list of events.
  * @summary Get Events
  */
-export function useGetEventsApiEventsGet<TData = Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError = HTTPValidationError>(
- params?: GetEventsApiEventsGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsApiEventsGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetEventsInfinite<
+  TData = InfiniteData<Awaited<ReturnType<typeof getEvents>>, GetEventsParams['next']>,
+  TError = HTTPValidationError,
+>(
+  params?: GetEventsParams,
+  options?: {
+    query?: Partial<
+      UseInfiniteQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData, QueryKey, GetEventsParams['next']>
+    >;
+  },
+  queryClient?: QueryClient,
+): UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventsInfiniteQueryOptions(params, options);
 
-  const queryOptions = getGetEventsApiEventsGetQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useInfiniteQuery(queryOptions, queryClient) as UseInfiniteQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getGetEventsQueryOptions = <TData = Awaited<ReturnType<typeof getEvents>>, TError = HTTPValidationError>(
+  params?: GetEventsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetEventsQueryKey(params);
 
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEvents>>> = ({ signal }) => getEvents(params, signal);
 
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEvents>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
+export type GetEventsQueryResult = NonNullable<Awaited<ReturnType<typeof getEvents>>>;
+export type GetEventsQueryError = HTTPValidationError;
+
+/**
+ * Get a list of events.
+ * @summary Get Events
+ */
+export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = HTTPValidationError>(
+  params: undefined | GetEventsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<Awaited<ReturnType<typeof getEvents>>, TError, Awaited<ReturnType<typeof getEvents>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of events.
+ * @summary Get Events
+ */
+export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = HTTPValidationError>(
+  params?: GetEventsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEvents>>,
+          TError,
+          Awaited<ReturnType<typeof getEvents>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of events.
+ * @summary Get Events
+ */
+export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = HTTPValidationError>(
+  params?: GetEventsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get a list of events.
+ * @summary Get Events
+ */
+export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = HTTPValidationError>(
+  params?: GetEventsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 /**
  * Create a new event for a venue.
  * @summary Create Event
  */
-export const createEventApiEventsPost = (
-    eventCreate: EventCreate,
- signal?: AbortSignal
-) => {
+export const createEvent = (eventCreate: EventCreate, signal?: AbortSignal) => {
+  return specApi<EventRead>({
+    url: `/api/events`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: eventCreate,
+    signal,
+  });
+};
 
+export const getCreateEventMutationKey = () => ['createEvent'] as const;
 
-      return api<EventRead>(
-      {url: `/api/events`, method: 'POST',
-      headers: {'Content-Type': 'application/json', },
-      data: eventCreate, signal
-    },
-      );
-    }
+export const getCreateEventMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createEvent>>,
+    TError,
+    CreateEventMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<Awaited<ReturnType<typeof createEvent>>, TError, CreateEventMutationVariables, TContext> => {
+  const mutationKey = getCreateEventMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof createEvent>>, CreateEventMutationVariables> = (
+    props,
+  ) => {
+    const { data } = props ?? {};
 
+    return createEvent(data);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getCreateEventApiEventsPostMutationKey = () => ['createEventApiEventsPost'] as const;
+export type CreateEventMutationResult = NonNullable<Awaited<ReturnType<typeof createEvent>>>;
+export type CreateEventMutationBody = EventCreate;
+export type CreateEventMutationError = HTTPValidationError;
+export type CreateEventMutationVariables = { data: EventCreate };
 
-export const getCreateEventApiEventsPostMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEventApiEventsPost>>, TError,CreateEventApiEventsPostMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof createEventApiEventsPost>>, TError,CreateEventApiEventsPostMutationVariables, TContext> => {
-
-const mutationKey = getCreateEventApiEventsPostMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createEventApiEventsPost>>, CreateEventApiEventsPostMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  createEventApiEventsPost(data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateEventApiEventsPostMutationResult = NonNullable<Awaited<ReturnType<typeof createEventApiEventsPost>>>
-    export type CreateEventApiEventsPostMutationBody = EventCreate
-    export type CreateEventApiEventsPostMutationError = HTTPValidationError
-    export type CreateEventApiEventsPostMutationVariables = {data: EventCreate}
-
-    /**
+/**
  * Create a new event for a venue.
  * @summary Create Event
  */
-export const useCreateEventApiEventsPost = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createEventApiEventsPost>>, TError,CreateEventApiEventsPostMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createEventApiEventsPost>>,
-        TError,
-        CreateEventApiEventsPostMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateEventApiEventsPostMutationOptions(options), queryClient);
-    }
-    /**
+export const useCreateEvent = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createEvent>>,
+      TError,
+      CreateEventMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof createEvent>>, TError, CreateEventMutationVariables, TContext> => {
+  return useMutation(getCreateEventMutationOptions(options), queryClient);
+};
+/**
  * Get an event by ID.
  * @summary Get Event
  */
-export const getEventApiEventsEventIdGet = (
-    { eventId }: GetEventApiEventsEventIdGetPathParameters,
- signal?: AbortSignal
+export const getEvent = ({ eventId }: GetEventPathParameters, signal?: AbortSignal) => {
+  return specApi<EventRead>({ url: `/api/events/${eventId}`, method: 'GET', signal });
+};
+
+export const getGetEventQueryKey = ({ eventId }: GetEventPathParameters) => {
+  return [`/api/events/${eventId}`] as const;
+};
+
+export const getGetEventQueryOptions = <TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
+  { eventId }: GetEventPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvent>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetEventQueryKey({ eventId });
 
-      return api<EventRead>(
-      {url: `/api/events/${eventId}`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEvent>>> = ({ signal }) => getEvent({ eventId }, signal);
 
+  return { queryKey, queryFn, enabled: eventId !== null && eventId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEvent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
 
-
-
-export const getGetEventApiEventsEventIdGetQueryKey = ({ eventId }: GetEventApiEventsEventIdGetPathParameters,) => {
-    return [
-    `/api/events/${eventId}`
-    ] as const;
-    }
-
-
-export const getGetEventApiEventsEventIdGetQueryOptions = <TData = Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError = HTTPValidationError>({ eventId }: GetEventApiEventsEventIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetEventApiEventsEventIdGetQueryKey({ eventId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>> = ({ signal }) => getEventApiEventsEventIdGet({ eventId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: eventId !== null && eventId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetEventApiEventsEventIdGetQueryResult = NonNullable<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>>
-export type GetEventApiEventsEventIdGetQueryError = HTTPValidationError
-
+export type GetEventQueryResult = NonNullable<Awaited<ReturnType<typeof getEvent>>>;
+export type GetEventQueryError = HTTPValidationError;
 
 /**
  * Get an event by ID.
  * @summary Get Event
  */
-export function useGetEventApiEventsEventIdGet<TData = Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError = HTTPValidationError>(
- pathParams: GetEventApiEventsEventIdGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>,
-          TError,
-          Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
+  pathParams: GetEventPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvent>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<Awaited<ReturnType<typeof getEvent>>, TError, Awaited<ReturnType<typeof getEvent>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get an event by ID.
  * @summary Get Event
  */
-export function useGetEventApiEventsEventIdGet<TData = Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError = HTTPValidationError>(
- pathParams: GetEventApiEventsEventIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>,
-          TError,
-          Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
+  pathParams: GetEventPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvent>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<Awaited<ReturnType<typeof getEvent>>, TError, Awaited<ReturnType<typeof getEvent>>>,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get an event by ID.
  * @summary Get Event
  */
-export function useGetEventApiEventsEventIdGet<TData = Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError = HTTPValidationError>(
- pathParams: GetEventApiEventsEventIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
+  pathParams: GetEventPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvent>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get an event by ID.
  * @summary Get Event
  */
-export function useGetEventApiEventsEventIdGet<TData = Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError = HTTPValidationError>(
- { eventId }: GetEventApiEventsEventIdGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventApiEventsEventIdGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
+  { eventId }: GetEventPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvent>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventQueryOptions({ eventId }, options);
 
-  const queryOptions = getGetEventApiEventsEventIdGetQueryOptions({ eventId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
 
 /**
  * Edit an event's details.
  * @summary Edit Event
  */
-export const editEventApiEventsEventIdPatch = (
-    { eventId }: EditEventApiEventsEventIdPatchPathParameters,
-    eventUpdate: EventUpdate,
- signal?: AbortSignal
-) => {
+export const editEvent = ({ eventId }: EditEventPathParameters, eventUpdate: EventUpdate, signal?: AbortSignal) => {
+  return specApi<EventRead>({
+    url: `/api/events/${eventId}`,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    data: eventUpdate,
+    signal,
+  });
+};
 
+export const getEditEventMutationKey = () => ['editEvent'] as const;
 
-      return api<EventRead>(
-      {url: `/api/events/${eventId}`, method: 'PATCH',
-      headers: {'Content-Type': 'application/json', },
-      data: eventUpdate, signal
-    },
-      );
-    }
+export const getEditEventMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext>;
+}): UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext> => {
+  const mutationKey = getEditEventMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof editEvent>>, EditEventMutationVariables> = (props) => {
+    const { pathParams, data } = props ?? {};
 
+    return editEvent(pathParams, data);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getEditEventApiEventsEventIdPatchMutationKey = () => ['editEventApiEventsEventIdPatch'] as const;
+export type EditEventMutationResult = NonNullable<Awaited<ReturnType<typeof editEvent>>>;
+export type EditEventMutationBody = EventUpdate;
+export type EditEventMutationError = HTTPValidationError;
+export type EditEventMutationVariables = { pathParams: EditEventPathParameters; data: EventUpdate };
 
-export const getEditEventApiEventsEventIdPatchMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editEventApiEventsEventIdPatch>>, TError,EditEventApiEventsEventIdPatchMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof editEventApiEventsEventIdPatch>>, TError,EditEventApiEventsEventIdPatchMutationVariables, TContext> => {
-
-const mutationKey = getEditEventApiEventsEventIdPatchMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editEventApiEventsEventIdPatch>>, EditEventApiEventsEventIdPatchMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  editEventApiEventsEventIdPatch(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type EditEventApiEventsEventIdPatchMutationResult = NonNullable<Awaited<ReturnType<typeof editEventApiEventsEventIdPatch>>>
-    export type EditEventApiEventsEventIdPatchMutationBody = EventUpdate
-    export type EditEventApiEventsEventIdPatchMutationError = HTTPValidationError
-    export type EditEventApiEventsEventIdPatchMutationVariables = {pathParams: EditEventApiEventsEventIdPatchPathParameters;data: EventUpdate}
-
-    /**
+/**
  * Edit an event's details.
  * @summary Edit Event
  */
-export const useEditEventApiEventsEventIdPatch = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editEventApiEventsEventIdPatch>>, TError,EditEventApiEventsEventIdPatchMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof editEventApiEventsEventIdPatch>>,
-        TError,
-        EditEventApiEventsEventIdPatchMutationVariables,
-        TContext
-      > => {
-      return useMutation(getEditEventApiEventsEventIdPatchMutationOptions(options), queryClient);
-    }
-    /**
+export const useEditEvent = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext> => {
+  return useMutation(getEditEventMutationOptions(options), queryClient);
+};
+/**
  * Get this entity's banner.
  * @summary Get Event Banner
  */
-export const getEventBannerApiEventsEntityIdBannerGet = (
-    { entityId }: GetEventBannerApiEventsEntityIdBannerGetPathParameters,
- signal?: AbortSignal
+export const getEventBanner = ({ entityId }: GetEventBannerPathParameters, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/events/${entityId}/banner`, method: 'GET', signal });
+};
+
+export const getGetEventBannerQueryKey = ({ entityId }: GetEventBannerPathParameters) => {
+  return [`/api/events/${entityId}/banner`] as const;
+};
+
+export const getGetEventBannerQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEventBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetEventBannerPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetEventBannerQueryKey({ entityId });
 
-      return api<unknown>(
-      {url: `/api/events/${entityId}/banner`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventBanner>>> = ({ signal }) =>
+    getEventBanner({ entityId }, signal);
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: entityId !== null && entityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-
-export const getGetEventBannerApiEventsEntityIdBannerGetQueryKey = ({ entityId }: GetEventBannerApiEventsEntityIdBannerGetPathParameters,) => {
-    return [
-    `/api/events/${entityId}/banner`
-    ] as const;
-    }
-
-
-export const getGetEventBannerApiEventsEntityIdBannerGetQueryOptions = <TData = Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>({ entityId }: GetEventBannerApiEventsEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetEventBannerApiEventsEntityIdBannerGetQueryKey({ entityId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>> = ({ signal }) => getEventBannerApiEventsEntityIdBannerGet({ entityId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: entityId !== null && entityId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetEventBannerApiEventsEntityIdBannerGetQueryResult = NonNullable<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>>
-export type GetEventBannerApiEventsEntityIdBannerGetQueryError = void | unknown | HTTPValidationError
-
+export type GetEventBannerQueryResult = NonNullable<Awaited<ReturnType<typeof getEventBanner>>>;
+export type GetEventBannerQueryError = void | unknown | HTTPValidationError;
 
 /**
  * Get this entity's banner.
  * @summary Get Event Banner
  */
-export function useGetEventBannerApiEventsEntityIdBannerGet<TData = Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetEventBannerApiEventsEntityIdBannerGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError, TData>> & Pick<
+export function useGetEventBanner<
+  TData = Awaited<ReturnType<typeof getEventBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetEventBannerPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>,
+          Awaited<ReturnType<typeof getEventBanner>>,
           TError,
-          Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getEventBanner>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's banner.
  * @summary Get Event Banner
  */
-export function useGetEventBannerApiEventsEntityIdBannerGet<TData = Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetEventBannerApiEventsEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError, TData>> & Pick<
+export function useGetEventBanner<
+  TData = Awaited<ReturnType<typeof getEventBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetEventBannerPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>,
+          Awaited<ReturnType<typeof getEventBanner>>,
           TError,
-          Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getEventBanner>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's banner.
  * @summary Get Event Banner
  */
-export function useGetEventBannerApiEventsEntityIdBannerGet<TData = Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetEventBannerApiEventsEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEventBanner<
+  TData = Awaited<ReturnType<typeof getEventBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetEventBannerPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's banner.
  * @summary Get Event Banner
  */
-export function useGetEventBannerApiEventsEntityIdBannerGet<TData = Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError = void | unknown | HTTPValidationError>(
- { entityId }: GetEventBannerApiEventsEntityIdBannerGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBannerApiEventsEntityIdBannerGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetEventBanner<
+  TData = Awaited<ReturnType<typeof getEventBanner>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetEventBannerPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventBannerQueryOptions({ entityId }, options);
 
-  const queryOptions = getGetEventBannerApiEventsEntityIdBannerGetQueryOptions({ entityId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
-
-
-
-
-
 
 /**
  * Set this entity's banner.
  * @summary Set Event Banner
  */
-export const setEventBannerApiEventsEntityIdBannerPut = (
-    { entityId }: SetEventBannerApiEventsEntityIdBannerPutPathParameters,
-    bodySetEventBannerApiEventsEntityIdBannerPut: BodySetEventBannerApiEventsEntityIdBannerPut,
- signal?: AbortSignal
+export const setEventBanner = (
+  { entityId }: SetEventBannerPathParameters,
+  bodySetEventBannerApiEventsEntityIdBannerPut: BodySetEventBannerApiEventsEntityIdBannerPut,
+  signal?: AbortSignal,
 ) => {
+  const formData = new FormData();
+  formData.append(`file`, bodySetEventBannerApiEventsEntityIdBannerPut.file);
 
-      const formData = new FormData();
-formData.append(`file`, bodySetEventBannerApiEventsEntityIdBannerPut.file);
+  return specApi<ImageRead>({
+    url: `/api/events/${entityId}/banner`,
+    method: 'PUT',
+    headers: { 'Content-Type': 'multipart/form-data' },
+    data: formData,
+    signal,
+  });
+};
 
-      return api<ImageRead>(
-      {url: `/api/events/${entityId}/banner`, method: 'PUT',
-      headers: {'Content-Type': 'multipart/form-data', },
-       data: formData, signal
-    },
-      );
-    }
+export const getSetEventBannerMutationKey = () => ['setEventBanner'] as const;
 
+export const getSetEventBannerMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setEventBanner>>,
+    TError,
+    SetEventBannerMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setEventBanner>>,
+  TError,
+  SetEventBannerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetEventBannerMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof setEventBanner>>, SetEventBannerMutationVariables> = (
+    props,
+  ) => {
+    const { pathParams, data } = props ?? {};
 
+    return setEventBanner(pathParams, data);
+  };
 
-export const getSetEventBannerApiEventsEntityIdBannerPutMutationKey = () => ['setEventBannerApiEventsEntityIdBannerPut'] as const;
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getSetEventBannerApiEventsEntityIdBannerPutMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEventBannerApiEventsEntityIdBannerPut>>, TError,SetEventBannerApiEventsEntityIdBannerPutMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof setEventBannerApiEventsEntityIdBannerPut>>, TError,SetEventBannerApiEventsEntityIdBannerPutMutationVariables, TContext> => {
+export type SetEventBannerMutationResult = NonNullable<Awaited<ReturnType<typeof setEventBanner>>>;
+export type SetEventBannerMutationBody = BodySetEventBannerApiEventsEntityIdBannerPut;
+export type SetEventBannerMutationError = HTTPValidationError;
+export type SetEventBannerMutationVariables = {
+  pathParams: SetEventBannerPathParameters;
+  data: BodySetEventBannerApiEventsEntityIdBannerPut;
+};
 
-const mutationKey = getSetEventBannerApiEventsEntityIdBannerPutMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setEventBannerApiEventsEntityIdBannerPut>>, SetEventBannerApiEventsEntityIdBannerPutMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  setEventBannerApiEventsEntityIdBannerPut(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SetEventBannerApiEventsEntityIdBannerPutMutationResult = NonNullable<Awaited<ReturnType<typeof setEventBannerApiEventsEntityIdBannerPut>>>
-    export type SetEventBannerApiEventsEntityIdBannerPutMutationBody = BodySetEventBannerApiEventsEntityIdBannerPut
-    export type SetEventBannerApiEventsEntityIdBannerPutMutationError = HTTPValidationError
-    export type SetEventBannerApiEventsEntityIdBannerPutMutationVariables = {pathParams: SetEventBannerApiEventsEntityIdBannerPutPathParameters;data: BodySetEventBannerApiEventsEntityIdBannerPut}
-
-    /**
+/**
  * Set this entity's banner.
  * @summary Set Event Banner
  */
-export const useSetEventBannerApiEventsEntityIdBannerPut = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEventBannerApiEventsEntityIdBannerPut>>, TError,SetEventBannerApiEventsEntityIdBannerPutMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof setEventBannerApiEventsEntityIdBannerPut>>,
-        TError,
-        SetEventBannerApiEventsEntityIdBannerPutMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSetEventBannerApiEventsEntityIdBannerPutMutationOptions(options), queryClient);
-    }
-    /**
+export const useSetEventBanner = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setEventBanner>>,
+      TError,
+      SetEventBannerMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof setEventBanner>>, TError, SetEventBannerMutationVariables, TContext> => {
+  return useMutation(getSetEventBannerMutationOptions(options), queryClient);
+};
+/**
  * Delete this entity's banner.
  * @summary Delete Event Banner
  */
-export const deleteEventBannerApiEventsEntityIdBannerDelete = (
-    { entityId }: DeleteEventBannerApiEventsEntityIdBannerDeletePathParameters,
- signal?: AbortSignal
-) => {
+export const deleteEventBanner = ({ entityId }: DeleteEventBannerPathParameters, signal?: AbortSignal) => {
+  return specApi<void>({ url: `/api/events/${entityId}/banner`, method: 'DELETE', signal });
+};
 
+export const getDeleteEventBannerMutationKey = () => ['deleteEventBanner'] as const;
 
-      return api<void>(
-      {url: `/api/events/${entityId}/banner`, method: 'DELETE', signal
-    },
-      );
-    }
+export const getDeleteEventBannerMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteEventBanner>>,
+    TError,
+    DeleteEventBannerMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteEventBanner>>,
+  TError,
+  DeleteEventBannerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteEventBannerMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteEventBanner>>,
+    DeleteEventBannerMutationVariables
+  > = (props) => {
+    const { pathParams } = props ?? {};
 
+    return deleteEventBanner(pathParams);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getDeleteEventBannerApiEventsEntityIdBannerDeleteMutationKey = () => ['deleteEventBannerApiEventsEntityIdBannerDelete'] as const;
+export type DeleteEventBannerMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEventBanner>>>;
 
-export const getDeleteEventBannerApiEventsEntityIdBannerDeleteMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEventBannerApiEventsEntityIdBannerDelete>>, TError,DeleteEventBannerApiEventsEntityIdBannerDeleteMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof deleteEventBannerApiEventsEntityIdBannerDelete>>, TError,DeleteEventBannerApiEventsEntityIdBannerDeleteMutationVariables, TContext> => {
+export type DeleteEventBannerMutationError = HTTPValidationError;
+export type DeleteEventBannerMutationVariables = { pathParams: DeleteEventBannerPathParameters };
 
-const mutationKey = getDeleteEventBannerApiEventsEntityIdBannerDeleteMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteEventBannerApiEventsEntityIdBannerDelete>>, DeleteEventBannerApiEventsEntityIdBannerDeleteMutationVariables> = (props) => {
-          const {pathParams} = props ?? {};
-
-          return  deleteEventBannerApiEventsEntityIdBannerDelete(pathParams,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteEventBannerApiEventsEntityIdBannerDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEventBannerApiEventsEntityIdBannerDelete>>>
-
-    export type DeleteEventBannerApiEventsEntityIdBannerDeleteMutationError = HTTPValidationError
-    export type DeleteEventBannerApiEventsEntityIdBannerDeleteMutationVariables = {pathParams: DeleteEventBannerApiEventsEntityIdBannerDeletePathParameters}
-
-    /**
+/**
  * Delete this entity's banner.
  * @summary Delete Event Banner
  */
-export const useDeleteEventBannerApiEventsEntityIdBannerDelete = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEventBannerApiEventsEntityIdBannerDelete>>, TError,DeleteEventBannerApiEventsEntityIdBannerDeleteMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteEventBannerApiEventsEntityIdBannerDelete>>,
-        TError,
-        DeleteEventBannerApiEventsEntityIdBannerDeleteMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteEventBannerApiEventsEntityIdBannerDeleteMutationOptions(options), queryClient);
-    }
-    /**
+export const useDeleteEventBanner = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteEventBanner>>,
+      TError,
+      DeleteEventBannerMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteEventBanner>>,
+  TError,
+  DeleteEventBannerMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteEventBannerMutationOptions(options), queryClient);
+};
+/**
  * Get this entity's thumbnail.
  * @summary Get Event Thumbnail
  */
-export const getEventThumbnailApiEventsEntityIdThumbnailGet = (
-    { entityId }: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters,
- signal?: AbortSignal
+export const getEventThumbnail = ({ entityId }: GetEventThumbnailPathParameters, signal?: AbortSignal) => {
+  return specApi<unknown>({ url: `/api/events/${entityId}/thumbnail`, method: 'GET', signal });
+};
+
+export const getGetEventThumbnailQueryKey = ({ entityId }: GetEventThumbnailPathParameters) => {
+  return [`/api/events/${entityId}/thumbnail`] as const;
+};
+
+export const getGetEventThumbnailQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEventThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetEventThumbnailPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> },
 ) => {
+  const { query: queryOptions } = options ?? {};
 
+  const queryKey = queryOptions?.queryKey ?? getGetEventThumbnailQueryKey({ entityId });
 
-      return api<unknown>(
-      {url: `/api/events/${entityId}/thumbnail`, method: 'GET', signal
-    },
-      );
-    }
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventThumbnail>>> = ({ signal }) =>
+    getEventThumbnail({ entityId }, signal);
 
+  return {
+    queryKey,
+    queryFn,
+    enabled: entityId !== null && entityId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
 
-
-
-export const getGetEventThumbnailApiEventsEntityIdThumbnailGetQueryKey = ({ entityId }: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters,) => {
-    return [
-    `/api/events/${entityId}/thumbnail`
-    ] as const;
-    }
-
-
-export const getGetEventThumbnailApiEventsEntityIdThumbnailGetQueryOptions = <TData = Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>({ entityId }: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError, TData>>, }
-) => {
-
-const {query: queryOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetEventThumbnailApiEventsEntityIdThumbnailGetQueryKey({ entityId });
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>> = ({ signal }) => getEventThumbnailApiEventsEntityIdThumbnailGet({ entityId }, signal);
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: entityId !== null && entityId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetEventThumbnailApiEventsEntityIdThumbnailGetQueryResult = NonNullable<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>>
-export type GetEventThumbnailApiEventsEntityIdThumbnailGetQueryError = void | unknown | HTTPValidationError
-
+export type GetEventThumbnailQueryResult = NonNullable<Awaited<ReturnType<typeof getEventThumbnail>>>;
+export type GetEventThumbnailQueryError = void | unknown | HTTPValidationError;
 
 /**
  * Get this entity's thumbnail.
  * @summary Get Event Thumbnail
  */
-export function useGetEventThumbnailApiEventsEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError, TData>> & Pick<
+export function useGetEventThumbnail<
+  TData = Awaited<ReturnType<typeof getEventThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetEventThumbnailPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> &
+      Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>,
+          Awaited<ReturnType<typeof getEventThumbnail>>,
           TError,
-          Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getEventThumbnail>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's thumbnail.
  * @summary Get Event Thumbnail
  */
-export function useGetEventThumbnailApiEventsEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError, TData>> & Pick<
+export function useGetEventThumbnail<
+  TData = Awaited<ReturnType<typeof getEventThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetEventThumbnailPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> &
+      Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>,
+          Awaited<ReturnType<typeof getEventThumbnail>>,
           TError,
-          Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>
-        > , 'initialData'
-      >, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+          Awaited<ReturnType<typeof getEventThumbnail>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's thumbnail.
  * @summary Get Event Thumbnail
  */
-export function useGetEventThumbnailApiEventsEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- pathParams: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError, TData>>, }
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEventThumbnail<
+  TData = Awaited<ReturnType<typeof getEventThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  pathParams: GetEventThumbnailPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Get this entity's thumbnail.
  * @summary Get Event Thumbnail
  */
-export function useGetEventThumbnailApiEventsEntityIdThumbnailGet<TData = Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError = void | unknown | HTTPValidationError>(
- { entityId }: GetEventThumbnailApiEventsEntityIdThumbnailGetPathParameters, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnailApiEventsEntityIdThumbnailGet>>, TError, TData>>, }
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+export function useGetEventThumbnail<
+  TData = Awaited<ReturnType<typeof getEventThumbnail>>,
+  TError = void | unknown | HTTPValidationError,
+>(
+  { entityId }: GetEventThumbnailPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventThumbnailQueryOptions({ entityId }, options);
 
-  const queryOptions = getGetEventThumbnailApiEventsEntityIdThumbnailGetQueryOptions({ entityId },options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Set this entity's thumbnail.
+ * @summary Set Event Thumbnail
+ */
+export const setEventThumbnail = (
+  { entityId }: SetEventThumbnailPathParameters,
+  bodySetEventThumbnailApiEventsEntityIdThumbnailPut: BodySetEventThumbnailApiEventsEntityIdThumbnailPut,
+  signal?: AbortSignal,
+) => {
+  const formData = new FormData();
+  formData.append(`file`, bodySetEventThumbnailApiEventsEntityIdThumbnailPut.file);
 
+  return specApi<ImageRead>({
+    url: `/api/events/${entityId}/thumbnail`,
+    method: 'PUT',
+    headers: { 'Content-Type': 'multipart/form-data' },
+    data: formData,
+    signal,
+  });
+};
 
+export const getSetEventThumbnailMutationKey = () => ['setEventThumbnail'] as const;
 
+export const getSetEventThumbnailMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setEventThumbnail>>,
+    TError,
+    SetEventThumbnailMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setEventThumbnail>>,
+  TError,
+  SetEventThumbnailMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetEventThumbnailMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setEventThumbnail>>,
+    SetEventThumbnailMutationVariables
+  > = (props) => {
+    const { pathParams, data } = props ?? {};
+
+    return setEventThumbnail(pathParams, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetEventThumbnailMutationResult = NonNullable<Awaited<ReturnType<typeof setEventThumbnail>>>;
+export type SetEventThumbnailMutationBody = BodySetEventThumbnailApiEventsEntityIdThumbnailPut;
+export type SetEventThumbnailMutationError = HTTPValidationError;
+export type SetEventThumbnailMutationVariables = {
+  pathParams: SetEventThumbnailPathParameters;
+  data: BodySetEventThumbnailApiEventsEntityIdThumbnailPut;
+};
 
 /**
  * Set this entity's thumbnail.
  * @summary Set Event Thumbnail
  */
-export const setEventThumbnailApiEventsEntityIdThumbnailPut = (
-    { entityId }: SetEventThumbnailApiEventsEntityIdThumbnailPutPathParameters,
-    bodySetEventThumbnailApiEventsEntityIdThumbnailPut: BodySetEventThumbnailApiEventsEntityIdThumbnailPut,
- signal?: AbortSignal
-) => {
-
-      const formData = new FormData();
-formData.append(`file`, bodySetEventThumbnailApiEventsEntityIdThumbnailPut.file);
-
-      return api<ImageRead>(
-      {url: `/api/events/${entityId}/thumbnail`, method: 'PUT',
-      headers: {'Content-Type': 'multipart/form-data', },
-       data: formData, signal
-    },
-      );
-    }
-
-
-
-
-export const getSetEventThumbnailApiEventsEntityIdThumbnailPutMutationKey = () => ['setEventThumbnailApiEventsEntityIdThumbnailPut'] as const;
-
-export const getSetEventThumbnailApiEventsEntityIdThumbnailPutMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEventThumbnailApiEventsEntityIdThumbnailPut>>, TError,SetEventThumbnailApiEventsEntityIdThumbnailPutMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof setEventThumbnailApiEventsEntityIdThumbnailPut>>, TError,SetEventThumbnailApiEventsEntityIdThumbnailPutMutationVariables, TContext> => {
-
-const mutationKey = getSetEventThumbnailApiEventsEntityIdThumbnailPutMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setEventThumbnailApiEventsEntityIdThumbnailPut>>, SetEventThumbnailApiEventsEntityIdThumbnailPutMutationVariables> = (props) => {
-          const {pathParams,data} = props ?? {};
-
-          return  setEventThumbnailApiEventsEntityIdThumbnailPut(pathParams,data,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SetEventThumbnailApiEventsEntityIdThumbnailPutMutationResult = NonNullable<Awaited<ReturnType<typeof setEventThumbnailApiEventsEntityIdThumbnailPut>>>
-    export type SetEventThumbnailApiEventsEntityIdThumbnailPutMutationBody = BodySetEventThumbnailApiEventsEntityIdThumbnailPut
-    export type SetEventThumbnailApiEventsEntityIdThumbnailPutMutationError = HTTPValidationError
-    export type SetEventThumbnailApiEventsEntityIdThumbnailPutMutationVariables = {pathParams: SetEventThumbnailApiEventsEntityIdThumbnailPutPathParameters;data: BodySetEventThumbnailApiEventsEntityIdThumbnailPut}
-
-    /**
- * Set this entity's thumbnail.
- * @summary Set Event Thumbnail
- */
-export const useSetEventThumbnailApiEventsEntityIdThumbnailPut = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEventThumbnailApiEventsEntityIdThumbnailPut>>, TError,SetEventThumbnailApiEventsEntityIdThumbnailPutMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof setEventThumbnailApiEventsEntityIdThumbnailPut>>,
-        TError,
-        SetEventThumbnailApiEventsEntityIdThumbnailPutMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSetEventThumbnailApiEventsEntityIdThumbnailPutMutationOptions(options), queryClient);
-    }
-    /**
+export const useSetEventThumbnail = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setEventThumbnail>>,
+      TError,
+      SetEventThumbnailMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof setEventThumbnail>>,
+  TError,
+  SetEventThumbnailMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetEventThumbnailMutationOptions(options), queryClient);
+};
+/**
  * Delete this entity's thumbnail.
  * @summary Delete Event Thumbnail
  */
-export const deleteEventThumbnailApiEventsEntityIdThumbnailDelete = (
-    { entityId }: DeleteEventThumbnailApiEventsEntityIdThumbnailDeletePathParameters,
- signal?: AbortSignal
-) => {
+export const deleteEventThumbnail = ({ entityId }: DeleteEventThumbnailPathParameters, signal?: AbortSignal) => {
+  return specApi<void>({ url: `/api/events/${entityId}/thumbnail`, method: 'DELETE', signal });
+};
 
+export const getDeleteEventThumbnailMutationKey = () => ['deleteEventThumbnail'] as const;
 
-      return api<void>(
-      {url: `/api/events/${entityId}/thumbnail`, method: 'DELETE', signal
-    },
-      );
-    }
+export const getDeleteEventThumbnailMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteEventThumbnail>>,
+    TError,
+    DeleteEventThumbnailMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteEventThumbnail>>,
+  TError,
+  DeleteEventThumbnailMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteEventThumbnailMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteEventThumbnail>>,
+    DeleteEventThumbnailMutationVariables
+  > = (props) => {
+    const { pathParams } = props ?? {};
 
+    return deleteEventThumbnail(pathParams);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getDeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationKey = () => ['deleteEventThumbnailApiEventsEntityIdThumbnailDelete'] as const;
+export type DeleteEventThumbnailMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEventThumbnail>>>;
 
-export const getDeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEventThumbnailApiEventsEntityIdThumbnailDelete>>, TError,DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationVariables, TContext>, }
-): UseMutationOptions<Awaited<ReturnType<typeof deleteEventThumbnailApiEventsEntityIdThumbnailDelete>>, TError,DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationVariables, TContext> => {
+export type DeleteEventThumbnailMutationError = HTTPValidationError;
+export type DeleteEventThumbnailMutationVariables = { pathParams: DeleteEventThumbnailPathParameters };
 
-const mutationKey = getDeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationKey();
-const {mutation: mutationOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteEventThumbnailApiEventsEntityIdThumbnailDelete>>, DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationVariables> = (props) => {
-          const {pathParams} = props ?? {};
-
-          return  deleteEventThumbnailApiEventsEntityIdThumbnailDelete(pathParams,)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEventThumbnailApiEventsEntityIdThumbnailDelete>>>
-
-    export type DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationError = HTTPValidationError
-    export type DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationVariables = {pathParams: DeleteEventThumbnailApiEventsEntityIdThumbnailDeletePathParameters}
-
-    /**
+/**
  * Delete this entity's thumbnail.
  * @summary Delete Event Thumbnail
  */
-export const useDeleteEventThumbnailApiEventsEntityIdThumbnailDelete = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEventThumbnailApiEventsEntityIdThumbnailDelete>>, TError,DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationVariables, TContext>, }
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteEventThumbnailApiEventsEntityIdThumbnailDelete>>,
-        TError,
-        DeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteEventThumbnailApiEventsEntityIdThumbnailDeleteMutationOptions(options), queryClient);
-    }
+export const useDeleteEventThumbnail = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteEventThumbnail>>,
+      TError,
+      DeleteEventThumbnailMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteEventThumbnail>>,
+  TError,
+  DeleteEventThumbnailMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteEventThumbnailMutationOptions(options), queryClient);
+};

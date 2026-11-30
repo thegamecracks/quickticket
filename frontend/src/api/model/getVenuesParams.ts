@@ -5,9 +5,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type GetOrganizationsApiOrganizationsGetParams = {
+export type GetVenuesParams = {
   /** Get the next page by key. */
-  next?: Date | null;
+  next?: string | null;
   /**
    * Limit the number of items returned.
    * @maximum 10
@@ -15,7 +15,7 @@ export type GetOrganizationsApiOrganizationsGetParams = {
    */
   limit?: number;
   /** Return items after the given datetime, exclusive. */
-  after?: Date | null;
+  after?: string | null;
   /** Return items before the given datetime, exclusive. */
-  before?: Date | null;
+  before?: string | null;
 };

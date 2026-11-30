@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type EditEventApiEventsEventIdPatchPathParameters = {
- eventId: string,
- }
+export type GetVenueThumbnailPathParameters = {
+  entityId: string;
+};

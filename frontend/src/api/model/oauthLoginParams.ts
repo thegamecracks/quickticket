@@ -5,7 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type OauthLoginApiAuthLoginPostParams = {
+export type OauthLoginParams = {
   /** The URL to redirect after a successful login/logout. Must match one of the whitelisted ``redirect_uris`` on the server. */
   redirect_uri?: string | null;
 };
