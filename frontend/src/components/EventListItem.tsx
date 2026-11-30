@@ -1,11 +1,11 @@
 import { useNavigate } from 'react-router';
-import type { VenueEventResponse } from '../features/events/types';
+import type { VenueReadEvent } from '../api/model';
 import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import SkeletonImage from './SkeletonImage';
 
 type EventListItemProps = {
-  event: VenueEventResponse;
+  event: VenueReadEvent;
 };
 
 export default function EventListItem({ event }: EventListItemProps) {
