@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type AxiosRequestConfig } from 'axios';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? '';
 
@@ -18,3 +18,12 @@ api.interceptors.request.use((config) => {
   config.withCredentials = true;
   return config;
 });
+
+// Mutator for orval-generated code (orval.config.ts override.mutator).
+// Generated functions pass spec paths like '/api/events' and expect the
+// response data, not the AxiosResponse envelope. VITE_API_URL may already
+// route to the API root (.../api) — drop the duplicate prefix when it does.
+export function specApi<T>(config: AxiosRequestConfig): Promise<T> {
+  const url = API_URL.endsWith('/api') ? config.url?.replace(/^\/api/, '') : config.url;
+  return api<T>({ ...config, url }).then((res) => res.data);
+}
