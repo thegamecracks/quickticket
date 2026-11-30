@@ -31,17 +31,27 @@ function EventDetailView({ id }: { id: string }) {
     navigate(`/events/${id}/checkout`);
   };
 
+  if (isPending) {
+    return (
+      <PageLayout fallbackTitle="Events" back={{ to: '/events' }}>
+        <SkeletonText lines={6} />
+      </PageLayout>
+    );
+  }
+
+  if (isError || !event) {
+    return (
+      <PageLayout fallbackTitle="Venue" back={{ to: '/events' }}>
+        <p className="text-base-content/70">Failed to load this venue.</p>
+        <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
+          Try again
+        </button>
+      </PageLayout>
+    );
+  }
+
   return (
     <PageLayout title={event?.display_name} fallbackTitle="Event" back={{ to: '/events' }}>
-      {isPending && <SkeletonText lines={6} />}
-      {isError && (
-        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
-          <p className="text-base-content/70">Failed to load this event.</p>
-          <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
-            Try again
-          </button>
-        </div>
-      )}
       {uploadFailed?.length
         ? noticeVisible && (
             <div role="status" className="mt-2 alert alert-info alert-vertical sm:alert-horizontal">
