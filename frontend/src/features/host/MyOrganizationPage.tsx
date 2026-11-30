@@ -95,6 +95,12 @@ export default function MyOrganizationPage() {
 
       {org && (
         <div className="space-y-10">
+          <div>
+            <Link to={`/organization/${org.id}/analytics`} className="btn btn-outline btn-primary">
+              View analytics
+            </Link>
+          </div>
+
           {/* Venues */}
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">Venues</h2>

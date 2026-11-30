@@ -1,3 +1,4 @@
+import type { Money } from '../../lib/types';
 import type { Organization, StorageObjectRef } from '../events/types';
 
 /*
@@ -39,4 +40,19 @@ export interface OrganizationMember {
 export interface OrganizationResponse extends Organization {
   venues: OrganizationVenue[];
   members: OrganizationMember[];
+}
+
+/** One day in routers.organization_analytics `TicketsSoldAnalytics.points`. */
+export interface TicketsSoldPoint {
+  date: string; // YYYY-MM-DD
+  tickets_sold: number;
+}
+
+/** GET /organizations/{id}/analytics/tickets-sold. */
+export interface TicketsSoldAnalytics {
+  starts_on: string; // YYYY-MM-DD
+  ends_on: string; // YYYY-MM-DD
+  points: TicketsSoldPoint[];
+  tickets_sold: number;
+  earnings: Money[];
 }
