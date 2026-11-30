@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import APIRouter
@@ -64,12 +65,12 @@ async def _load_tickets_sold(
         )
     )
 
-    counts: dict[date, int] = {}
-    earnings: dict[Currency, int] = {}
+    counts: Counter[date] = Counter()
+    earnings: Counter[Currency] = Counter()
     async for created_at, paid_cost in await session.stream(query):
         sold_on = created_at.astimezone(UTC).date()
-        counts[sold_on] = counts.get(sold_on, 0) + 1
-        earnings[paid_cost.currency] = earnings.get(paid_cost.currency, 0) + paid_cost.amount
+        counts[sold_on] += 1
+        earnings[paid_cost.currency] += paid_cost.amount
 
     points: list[DailyTicketsSold] = []
     for offset in range(TICKETS_SOLD_WINDOW_DAYS):
