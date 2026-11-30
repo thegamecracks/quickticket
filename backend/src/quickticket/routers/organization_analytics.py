@@ -63,11 +63,10 @@ async def _load_tickets_sold(
             Ticket.created_at < window_end,
         )
     )
-    rows = (await session.execute(query)).all()
 
     counts: dict[date, int] = {}
     earnings: dict[Currency, int] = {}
-    for created_at, paid_cost in rows:
+    async for created_at, paid_cost in await session.stream(query):
         sold_on = created_at.astimezone(UTC).date()
         counts[sold_on] = counts.get(sold_on, 0) + 1
         earnings[paid_cost.currency] = earnings.get(paid_cost.currency, 0) + paid_cost.amount
