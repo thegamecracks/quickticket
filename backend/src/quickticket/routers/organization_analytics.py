@@ -53,7 +53,7 @@ async def _load_tickets_sold(
     now: datetime,
 ) -> TicketsSoldAnalytics:
     window_start, window_end, starts_on, ends_on = _get_tickets_sold_window(now)
-    statement = (
+    query = (
         select(Ticket.created_at, Ticket.paid_cost)
         .join(Ticket.event)
         .join(Event.venue)
@@ -63,7 +63,7 @@ async def _load_tickets_sold(
             Ticket.created_at < window_end,
         )
     )
-    rows = (await session.execute(statement)).all()
+    rows = (await session.execute(query)).all()
 
     counts: dict[date, int] = {}
     earnings: dict[Currency, int] = {}
