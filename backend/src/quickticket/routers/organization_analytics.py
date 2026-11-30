@@ -37,7 +37,7 @@ class TicketsSoldAnalytics(BaseModel):
     earnings: list[Money]
 
 
-def _window(now: datetime) -> tuple[datetime, datetime, date, date]:
+def _get_tickets_sold_window(now: datetime) -> tuple[datetime, datetime, date, date]:
     """Return ``[start, end)`` in UTC plus the inclusive calendar dates."""
     ends_on = now.astimezone(UTC).date()
     starts_on = ends_on - timedelta(days=TICKETS_SOLD_WINDOW_DAYS - 1)
@@ -52,7 +52,7 @@ async def _load_tickets_sold(
     *,
     now: datetime,
 ) -> TicketsSoldAnalytics:
-    window_start, window_end, starts_on, ends_on = _window(now)
+    window_start, window_end, starts_on, ends_on = _get_tickets_sold_window(now)
     statement = (
         select(Ticket.created_at, Ticket.paid_cost)
         .join(Ticket.event)
