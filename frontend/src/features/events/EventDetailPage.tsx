@@ -1,34 +1,31 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { useGetEvent } from '../../api';
 import GoogleMap from '../../components/GoogleMap';
 import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
-import { api } from '../../lib/api';
 import { calcTimeMediumRange, formatDateLong } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { getMockTicketCount } from '../../lib/mocks';
-import type { EventResponse } from './types';
 
 export default function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [event, setEvent] = useState<EventResponse | undefined>(undefined);
+  // The route is /events/:id, so this only redirects on a malformed URL.
+  if (!id) {
+    return <Navigate to="/events" replace />;
+  }
+  return <EventDetailView id={id} />;
+}
+
+function EventDetailView({ id }: { id: string }) {
+  const { data: event, isPending, isError, refetch } = useGetEvent({ eventId: id });
   const navigate = useNavigate();
   const location = useLocation();
   const [noticeVisible, setNoticeVisible] = useState(true);
   // Set by EventForm when the event saved but an image upload failed.
   const uploadFailed = (location.state as { uploadFailed?: string[] } | null)?.uploadFailed;
-
-  useEffect(() => {
-    const getEvent = async (): Promise<void> => {
-      const res = await api.get<EventResponse>(`/events/${id}`);
-      console.log(res.data);
-      setEvent(res.data);
-    };
-
-    getEvent();
-  }, [id]);
 
   const handleCheckoutClick = () => {
     navigate(`/events/${id}/checkout`);
@@ -36,7 +33,15 @@ export default function EventDetailPage() {
 
   return (
     <PageLayout title={event?.display_name} fallbackTitle="Event" back={{ to: '/events' }}>
-      {!event && <SkeletonText lines={6} />}
+      {isPending && <SkeletonText lines={6} />}
+      {isError && (
+        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+          <p className="text-base-content/70">Failed to load this event.</p>
+          <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </div>
+      )}
       {uploadFailed?.length
         ? noticeVisible && (
             <div role="status" className="mt-2 alert alert-info alert-vertical sm:alert-horizontal">
