@@ -5,6 +5,12 @@ import { defineConfig } from 'orval';
 
 export default defineConfig({
   quickticket: {
+    input: {
+      target: [
+        'http://localhost:8000/openapi.json', // `uv run quickticket dev`
+        './quickticket.json',
+      ],
+    },
     output: {
       target: 'src/api/quickticket.ts',
       client: 'react-query',
@@ -47,9 +53,6 @@ export default defineConfig({
         useNamedParameters: true,
         useDeprecatedOperations: false,
       },
-    },
-    input: {
-      target: './quickticket.json',
     },
   },
 });
