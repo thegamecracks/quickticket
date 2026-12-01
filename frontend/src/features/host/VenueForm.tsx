@@ -207,7 +207,7 @@ function VenueFormBody({
 }) {
   const isEdit = Boolean(venue);
   const navigate = useNavigate();
-  const { user, isOrganizationAdministrator } = useAuth();
+  const { user } = useAuth();
   const geocodingLib = useMapsLibrary('geocoding');
   const queryClient = useQueryClient();
 
@@ -225,7 +225,7 @@ function VenueFormBody({
 
   // Only administrators of an organization can create venues in it.
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
-    query: { enabled: user != null },
+    query: { enabled: user != null, refetchOnMount: 'always' },
   });
   const adminMemberships = useMemo(() => members?.filter(isAdministrator) ?? [], [members]);
 
@@ -310,7 +310,7 @@ function VenueFormBody({
     };
   }, [venue, geocodingLib]);
 
-  const canEdit = venue ? isOrganizationAdministrator(venue.organization.id) : true;
+  const canEdit = venue ? adminMemberships.some((m) => m.organization_id === venue.organization.id) : true;
 
   const updateField = (field: keyof VenueFormState, value: string) => {
     setForm((previous) => ({ ...previous, [field]: value }));

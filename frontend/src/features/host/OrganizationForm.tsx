@@ -101,7 +101,7 @@ function OrganizationFormBody({
 }) {
   const isEdit = Boolean(organization);
   const navigate = useNavigate();
-  const { user, refreshUser, isOrganizationAdministrator } = useAuth();
+  const { user, refreshUser } = useAuth();
 
   const [displayName, setDisplayName] = useState(organization?.display_name ?? '');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -122,10 +122,10 @@ function OrganizationFormBody({
 
   // A user can only ever own one organization (the backend rejects a second).
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
-    query: { enabled: user != null },
+    query: { enabled: user != null, refetchOnMount: 'always' },
   });
   const adminMemberships = members?.filter(isAdministrator) ?? [];
-  const canEdit = organization ? isOrganizationAdministrator(organization.id) : true;
+  const canEdit = organization ? adminMemberships.some((m) => m.organization_id === organization.id) : true;
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
