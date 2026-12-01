@@ -12,6 +12,7 @@ seams, so a refactor that preserves behavior leaves the suite passing.
 | `get_request_limits` | rule matching (method, route shape, root path) given a supplied rule table | enforcement (covered by the 429 tests) |
 | Paging params and `assert_keyset_walk` | filter bounds, keyset continuity, page invariants | per-endpoint ordering |
 | Auth routes, driven with the client's cookie jar | PKCE verifier against its challenge, state/nonce binding, token and flow cookies, registration side effects | JWT signatures and claims (faked at `TokenValidator`) |
+| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors | real SMTP auth/TLS handshake, log wording |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
