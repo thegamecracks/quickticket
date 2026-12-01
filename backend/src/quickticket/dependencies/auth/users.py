@@ -184,6 +184,16 @@ class RegistrationController:
     def _update_openid_identity(self, identity: OpenIDIdentity, id_token: IdToken) -> None:
         identity.id_token = id_token.raw
 
+    def clear_tokens(self, identity: OpenIDIdentity) -> None:
+        """Clear any authorization tokens stored for this identity.
+        Should be called when logging out a user.
+        """
+        identity.access_token = None
+        identity.access_token_expiry = None
+        identity.refresh_token = None
+        identity.refresh_token_expiry = None
+        identity.id_token = None
+
 
 @dataclass(kw_only=True, repr=False)
 class OpenIDTokens:
@@ -254,12 +264,12 @@ async def get_or_refresh_identity(
         return identity, tokens
 
     if identity.refresh_token is None:
-        _clear_tokens(identity)
+        registration.clear_tokens(identity)
         return None, None
 
     tokens = await _refresh_tokens(validator, client, registration, identity)
     if tokens is None:
-        _clear_tokens(identity)
+        registration.clear_tokens(identity)
         # If an exception is raised downstream, our token clearing will get
         # rolled back unless we commit early. Keep in mind this may unintentionally
         # commit entities from upstream dependencies too.
@@ -270,14 +280,6 @@ async def get_or_refresh_identity(
         return None, None
 
     return identity, tokens
-
-
-def _clear_tokens(identity: OpenIDIdentity) -> None:
-    identity.access_token = None
-    identity.access_token_expiry = None
-    identity.refresh_token = None
-    identity.refresh_token_expiry = None
-    identity.id_token = None
 
 
 async def _refresh_tokens(
@@ -296,7 +298,7 @@ async def _refresh_tokens(
             log.debug("OpenID session expired, re-authentication required")
         else:
             log.debug("Failed to refresh access token", exc_info=e)
-        _clear_tokens(identity)
+        registration.clear_tokens(identity)
         return None
 
     try:

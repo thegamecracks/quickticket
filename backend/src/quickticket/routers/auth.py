@@ -184,6 +184,7 @@ async def oauth_logout(
     cookie_session: CookieSessionDep,
     redirect_uri: RedirectUriDep,
     client: OAuth2ClientDep,
+    registration: RegistrationControllerDep,
     request: Request,
     identity_tokens: OptionalIdentityAndTokensDep,
 ) -> NoReturn:
@@ -198,6 +199,8 @@ async def oauth_logout(
     id_token_hint = None
     if identity is not None:  # Token can be expired/invalid
         id_token_hint = await identity.awaitable_attrs.id_token
+        # Do not leave a usable refresh token behind after logging out.
+        registration.clear_tokens(identity)
 
     # End the session immediately. The user may never reach the provider's logout
     # page, so waiting for /post-logout would leave them logged in here.

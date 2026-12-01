@@ -413,6 +413,31 @@ async def test_failed_refresh_clears_tokens(
         assert identity.id_token is None
 
 
+async def test_logout_clears_stored_tokens(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    response = await client.post("/api/auth/logout")
+    assert response.status_code == 303
+
+    # Logging out must not leave a usable refresh token behind.
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token is None
+        assert identity.access_token_expiry is None
+        assert identity.refresh_token is None
+        assert identity.refresh_token_expiry is None
+        assert identity.id_token is None
+
+
 async def test_profile_returns_registered_user(
     client: AsyncClient,
     app: FastAPI,
