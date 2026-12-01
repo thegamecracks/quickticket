@@ -10,25 +10,19 @@ from fastapi.datastructures import URL
 from fastapi.responses import RedirectResponse
 from starlette.background import BackgroundTask
 
-from quickticket.dependencies.auth.tokens import AccessToken
 from quickticket.errors import ForcedResponse
 
 __all__ = (
-    "OAuthAccessTokenCookie",
     "OAuthCookieController",
     "OAuthCookieControllerDep",
     "OAuthNonceCookie",
     "OAuthPostRedirectCookie",
-    "OAuthRefreshTokenCookie",
     "OAuthStateCookie",
 )
 
 COOKIE_OAUTH_NONCE = "oauth-nonce"
 COOKIE_OAUTH_STATE = "oauth-state"
 COOKIE_OAUTH_POST_REDIRECT = "oauth-post-redirect"
-COOKIE_OAUTH_ACCESS_TOKEN = "oauth-access-token"  # noqa: S105
-COOKIE_OAUTH_REFRESH_TOKEN = "oauth-refresh-token"  # noqa: S105
-# COOKIE_OAUTH_ID_TOKEN = "oauth-id-token"
 
 OAuthNonceCookie = Cookie(
     alias=COOKIE_OAUTH_NONCE,
@@ -42,26 +36,6 @@ OAuthPostRedirectCookie = Cookie(
     alias=COOKIE_OAUTH_POST_REDIRECT,
     description="The URL to redirect after a successful login/logout.",
 )
-OAuthAccessTokenCookie = Cookie(
-    alias=COOKIE_OAUTH_ACCESS_TOKEN,
-    description=(
-        "The access token received after authentication. "
-        "This token is used to make requests to the API."
-    ),
-)
-OAuthRefreshTokenCookie = Cookie(
-    alias=COOKIE_OAUTH_REFRESH_TOKEN,
-    description=(
-        "The refresh token received after authentication. "
-        "This token is automatically used by the API to refresh your access token."
-    ),
-)
-# OAuthIdTokenCookie = Cookie(
-#     alias=COOKIE_OAUTH_ID_TOKEN,
-#     description=(
-#         "The ID token received after authentication. This token is used to prove your identity."
-#     ),
-# )
 
 
 @dataclass(kw_only=True, repr=False)
@@ -92,44 +66,13 @@ class OAuthCookieController:
             path=self.auth_path,
         )
 
-    def set_tokens(
-        self,
-        *,
-        # id_token: IdToken,
-        access_token: AccessToken,
-        expires_in: int,
-        refresh_token: str,
-        refresh_expires_in: int,
-    ) -> None:
-        self.response.set_cookie(
-            COOKIE_OAUTH_ACCESS_TOKEN,
-            access_token.raw,
-            max_age=expires_in,
-        )
-        self.response.set_cookie(
-            COOKIE_OAUTH_REFRESH_TOKEN,
-            refresh_token,
-            max_age=refresh_expires_in,
-        )
-        # self.response.set_cookie(
-        #     COOKIE_OAUTH_ID_TOKEN,
-        #     id_token.raw,
-        #     max_age=id_token.claims.exp - id_token.claims.iat,
-        # )
-
     def delete_flow(self) -> None:
         self.response.delete_cookie(COOKIE_OAUTH_NONCE, path=self.auth_path)
         self.response.delete_cookie(COOKIE_OAUTH_STATE, path=self.auth_path)
         self.response.delete_cookie(COOKIE_OAUTH_POST_REDIRECT, path=self.auth_path)
 
-    def delete_tokens(self) -> None:
-        self.response.delete_cookie(COOKIE_OAUTH_ACCESS_TOKEN)
-        self.response.delete_cookie(COOKIE_OAUTH_REFRESH_TOKEN)
-        # self.response.delete_cookie(COOKIE_OAUTH_ID_TOKEN)
-
     def delete_all(self) -> None:
         self.delete_flow()
-        self.delete_tokens()
 
     def force_redirect(
         self,

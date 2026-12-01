@@ -1,13 +1,15 @@
 import hashlib
 from base64 import urlsafe_b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from authlib.integrations.base_client import OAuthError
 from fastapi import FastAPI
 from httpx2 import AsyncClient, Response as HTTPResponse
+from joserfc.errors import ExpiredTokenError
 from pydantic import HttpUrl
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -37,16 +39,34 @@ DISCOVERY = {
 """Discovery document for a provider that never needs to be contacted."""
 
 
-@pytest.fixture
-def openid_provider(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> OpenIDProvider:
-    """Fake only the network boundary, leaving the OAuth2 client real."""
+def install_provider(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    discovery: dict[str, Any],
+) -> OpenIDProvider:
     provider = OpenIDProvider(
         client_id="test-client",
         client_secret="test-secret",  # noqa: S106
-        discovery=DISCOVERY,
+        discovery=discovery,
     )
     monkeypatch.setitem(app.dependency_overrides, get_openid_provider, lambda: provider)
     return provider
+
+
+@pytest.fixture
+def openid_provider(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> OpenIDProvider:
+    """Fake only the network boundary, leaving the OAuth2 client real."""
+    return install_provider(app, monkeypatch, DISCOVERY)
+
+
+@pytest.fixture
+def openid_provider_without_logout(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> OpenIDProvider:
+    """A provider that does not support RP-initiated logout."""
+    discovery = {key: value for key, value in DISCOVERY.items() if key != "end_session_endpoint"}
+    return install_provider(app, monkeypatch, discovery)
 
 
 def code_challenge(code_verifier: str) -> str:
@@ -164,6 +184,23 @@ class FakeTokenValidator:
         )
 
 
+@dataclass
+class ExpiredTokenValidator(FakeTokenValidator):
+    """Report the raw tokens the fake provider issued as expired."""
+
+    expired: frozenset[str] = field(default_factory=frozenset)
+
+    def parse_access_token(self, raw: str) -> AccessToken:
+        if raw in self.expired:
+            raise ExpiredTokenError("exp")
+        return super().parse_access_token(raw)
+
+    def parse_id_token(self, raw: str) -> IdToken:
+        if raw in self.expired:
+            raise ExpiredTokenError("exp")
+        return super().parse_id_token(raw)
+
+
 @pytest.fixture
 def auth_settings(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Settings:
     """Add the OpenID and frontend settings the login flow requires."""
@@ -219,6 +256,20 @@ async def complete_login(
     return await client.get("/api/auth/post-login", params={"state": query["state"][0]})
 
 
+async def complete_login_with_real_auth(
+    client: AsyncClient,
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    auth: AuthController,
+) -> HTTPResponse:
+    """Complete a login and stop faking ``get_user`` for subsequent requests."""
+    response = await complete_login(client, app, monkeypatch, auth)
+    assert response.status_code == 303
+    # Exercise the real session -> user resolution.
+    monkeypatch.delitem(app.dependency_overrides, get_user, raising=False)
+    return response
+
+
 def set_cookie_names(response: HTTPResponse) -> dict[str, str]:
     """Map each Set-Cookie header's name to its Max-Age attribute."""
     return {
@@ -243,7 +294,6 @@ async def test_post_login_registers_user(
     assert response.headers["location"] == "https://test/"
 
     cookies = set_cookie_names(response)
-    assert {"oauth-access-token", "oauth-refresh-token"} <= set(cookies)
     # The flow cookies must not outlive the flow.
     for name in ("oauth-nonce", "oauth-state", "oauth-post-redirect"):
         assert cookies.get(name) == "0", name
@@ -261,6 +311,196 @@ async def test_post_login_registers_user(
         assert identity is not None
         assert identity.issuer == "https://idp.example"
         assert identity.sub == "test-sub"
+
+
+async def test_logout_without_post_logout_keeps_session(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+    assert (await client.get("/api/profile/@me")).status_code == 200
+
+    response = await client.post("/api/auth/logout")
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("https://idp.example/logout?")
+
+    response = await client.get("/api/profile/@me")
+    assert response.status_code == 200
+
+
+async def test_post_logout_ends_session(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+    assert (await client.get("/api/profile/@me")).status_code == 200
+
+    logout = await client.post("/api/auth/logout")
+    state = parse_qs(urlparse(logout.headers["location"]).query)["state"][0]
+
+    response = await client.get("/api/auth/post-logout", params={"state": state})
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://test/"
+
+    assert (await client.get("/api/profile/@me")).status_code == 401
+
+
+async def test_logout_without_provider_support_ends_session(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider_without_logout: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+    assert (await client.get("/api/profile/@me")).status_code == 200
+
+    response = await client.post("/api/auth/logout")
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://test/"
+
+    assert (await client.get("/api/profile/@me")).status_code == 401
+
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token is None
+        assert identity.access_token_expiry is None
+        assert identity.refresh_token is None
+        assert identity.refresh_token_expiry is None
+        assert identity.id_token is None
+
+
+def expire_stored_tokens(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the tokens the fake provider issued look expired."""
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        TokenValidator,
+        lambda: ExpiredTokenValidator(nonce="", expired=frozenset({"access-token", "id-token"})),
+    )
+
+
+async def test_failed_refresh_clears_tokens(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    # The stored tokens are expired and the provider refuses to refresh them.
+    expire_stored_tokens(app, monkeypatch)
+
+    refreshed: list[str] = []
+
+    async def refresh_token(self: OAuth2Client, refresh_token: str) -> TokenExchangeResponse:
+        refreshed.append(refresh_token)
+        raise OAuthError(error="invalid_grant")
+
+    monkeypatch.setattr(OAuth2Client, "refresh_token", refresh_token)
+
+    response = await client.get("/api/profile/@me")
+    assert response.status_code == 401
+    assert refreshed == ["refresh-token"]
+
+    # The dead tokens must not be retried on every request.
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token is None
+        assert identity.access_token_expiry is None
+        assert identity.refresh_token is None
+        assert identity.refresh_token_expiry is None
+        assert identity.id_token is None
+
+
+async def test_expired_tokens_are_refreshed(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    expire_stored_tokens(app, monkeypatch)
+
+    refreshed: list[str] = []
+
+    async def refresh_token(self: OAuth2Client, refresh_token: str) -> TokenExchangeResponse:
+        refreshed.append(refresh_token)
+        return TokenExchangeResponse(
+            access_token="access-token-2",  # noqa: S106
+            expires_in=300,
+            refresh_expires_in=1800,
+            refresh_token="refresh-token-2",  # noqa: S106
+            token_type="Bearer",  # noqa: S106
+            id_token="id-token-2",  # noqa: S106
+            scope="openid email profile",
+            expires_at=4102444800,
+        )
+
+    monkeypatch.setattr(OAuth2Client, "refresh_token", refresh_token)
+
+    response = await client.get("/api/profile/@me")
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "testuser"
+    assert refreshed == ["refresh-token"]
+
+    # The refreshed tokens replace the expired ones and are reused afterwards.
+    assert (await client.get("/api/profile/@me")).status_code == 200
+    assert refreshed == ["refresh-token"]
+
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token == "access-token-2"  # noqa: S105
+        assert identity.refresh_token == "refresh-token-2"  # noqa: S105
+        assert identity.id_token == "id-token-2"  # noqa: S105
+
+
+async def test_post_logout_clears_stored_tokens(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    logout = await client.post("/api/auth/logout")
+    assert logout.status_code == 303
+    state = parse_qs(urlparse(logout.headers["location"]).query)["state"][0]
+
+    response = await client.get("/api/auth/post-logout", params={"state": state})
+    assert response.status_code == 307
+
+    # Logging out must not leave a usable refresh token behind.
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token is None
+        assert identity.access_token_expiry is None
+        assert identity.refresh_token is None
+        assert identity.refresh_token_expiry is None
+        assert identity.id_token is None
 
 
 async def test_profile_returns_registered_user(
@@ -289,3 +529,66 @@ async def test_profile_returns_registered_user(
     response = await client.get("/api/profile/@me")
     assert response.status_code == 401
     assert response.json() == {"detail": "Not authenticated"}
+
+
+@pytest.fixture
+def fake_token_validator(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer token validation without fetching the provider's JWKs."""
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        TokenValidator,
+        lambda: FakeTokenValidator(nonce=""),
+    )
+
+
+@pytest.fixture
+def builtin_auth_settings(
+    app: FastAPI,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Settings:
+    """Enable the builtin frontend, which is what exposes the deprecated route."""
+    settings = auth_settings.model_copy(
+        update={"frontend": auth_settings.frontend.model_copy(update={"builtin": True})},
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    return settings
+
+
+async def test_validate_returns_access_token(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    builtin_auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    response = await client.get("/api/auth/validate")
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"access_token"}
+    assert data["access_token"]["raw"] == "access-token"
+    assert data["access_token"]["claims"]["sub"] == "test-sub"
+
+
+async def test_validate_requires_authentication(
+    client: AsyncClient,
+    openid_provider: OpenIDProvider,
+    builtin_auth_settings: Settings,
+    fake_token_validator: None,
+) -> None:
+    response = await client.get("/api/auth/validate")
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+async def test_validate_not_found_without_builtin_frontend(
+    client: AsyncClient,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    fake_token_validator: None,
+) -> None:
+    response = await client.get("/api/auth/validate")
+    assert response.status_code == 404

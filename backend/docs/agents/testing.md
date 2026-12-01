@@ -11,7 +11,8 @@ seams, so a refactor that preserves behavior leaves the suite passing.
 | `ImageService.upload_banner`, `upload_thumbnail`, `get_url` | image processing, dedupe, object key layout | request validation |
 | `get_request_limits` | rule matching (method, route shape, root path) given a supplied rule table | enforcement (covered by the 429 tests) |
 | Paging params and `assert_keyset_walk` | filter bounds, keyset continuity, page invariants | per-endpoint ordering |
-| Auth routes, driven with the client's cookie jar | PKCE verifier against its challenge, state/nonce binding, token and flow cookies, registration side effects | JWT signatures and claims (faked at `TokenValidator`) |
+| Auth routes, driven with the client's cookie jar | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session | JWT signatures and claims (faked at `TokenValidator`) |
+| `get_cookie_session` (stub `Request`) | which attributes are written back to the session, cleared login removal, malformed session reset | cookie transport, encryption, middleware order |
 | `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors | real SMTP auth/TLS handshake, log wording |
 | `send_ticket_receipt(ticket_id).run()` | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation | dispatch/serialization, worker retry policy |
 
@@ -111,15 +112,30 @@ messages or reading library source.
 ### Auth
 
 `tests/routers/test_auth.py` fakes the network boundary, not the client: the
-`openid_provider` fixture supplies a discovery document, so `OAuth2Client`
-really builds the authorization URL, and `auth_settings` adds the OpenID and
-frontend settings the flow reads. The post-login tests also fake
-`OAuth2Client.fetch_token` and `TokenValidator`, then assert what the route
-wrote: cookies, the cached verifier, and the registered rows.
+`openid_provider` fixture supplies a discovery document (and
+`openid_provider_without_logout` drops `end_session_endpoint` to exercise the
+fallback), so `OAuth2Client` really builds the authorization URL, and
+`auth_settings` adds the OpenID and frontend settings the flow reads. The
+post-login tests also fake `OAuth2Client.fetch_token` and `TokenValidator`, then
+assert what the route wrote: cookies, the cached verifier, and the registered
+rows.
+
+`complete_login_with_real_auth` completes a login and drops the `get_user`
+override, so later requests resolve the user from the session cookie instead of
+`AuthController`. To drive the refresh path, `expire_stored_tokens` swaps in an
+`ExpiredTokenValidator` and the test fakes `OAuth2Client.refresh_token`.
+Resolving `get_or_refresh_identity` always builds the OAuth2 client, so even an
+anonymous request needs `openid_provider`; add `fake_token_validator` when the
+test must not fetch the provider's JWKs.
 
 `AuthController` in `conftest.py` still replaces `get_user` for every other
 test. To exercise the real resolution, delete that override with
 `monkeypatch.delitem(app.dependency_overrides, get_user)`.
+
+Sessions are signed and encrypted on the wire, so the route tests assert what
+the session *means* (a 401 after logout) and `tests/dependencies/test_session.py`
+asserts what the dependency writes back, rather than decrypting `Set-Cookie`
+headers. Pinning the envelope belongs in `tests/test_app.py`.
 
 ### asynctasq
 

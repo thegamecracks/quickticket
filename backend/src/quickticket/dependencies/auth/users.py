@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass
-from typing import Annotated
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Self
 
 from authlib.integrations.base_client import OAuthError
 from fastapi import Depends, HTTPException
@@ -11,27 +12,22 @@ from sqlalchemy.orm import load_only, selectinload
 from quickticket.dependencies.auth.provider import OAuth2ClientDep
 from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidatorDep
 from quickticket.dependencies.cache import SettingsDep
-from quickticket.dependencies.cookies import (
-    OAuthAccessTokenCookie,
-    OAuthCookieControllerDep,
-    OAuthRefreshTokenCookie,
-)
+from quickticket.dependencies.cookies import OAuthCookieControllerDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.session import CookieSessionDep
 from quickticket.models import OpenIDIdentity, User
 from quickticket.settings import OpenIDSettings
 
 __all__ = (
-    "OptionalAccessTokenDep",
-    "OptionalOpenIDIdentityDep",
+    "OpenIDTokens",
+    "OptionalIdentityAndTokensDep",
     "OptionalUserDep",
     "RegistrationController",
     "RegistrationControllerDep",
-    "RequiredAccessTokenDep",
     "RequiredUserDep",
-    "get_or_refresh_access_token",
+    "get_or_refresh_identity",
     "get_user",
     "get_user_or_fail",
-    "get_valid_access_token",
 )
 
 log = logging.getLogger(__name__)
@@ -40,6 +36,7 @@ log = logging.getLogger(__name__)
 @dataclass
 class RegistrationController:
     cookies: OAuthCookieControllerDep
+    cookie_session: CookieSessionDep
     session: AsyncSessionDep
     settings: SettingsDep
 
@@ -61,22 +58,32 @@ class RegistrationController:
         refresh_expires_in: int,
         id_token: IdToken,
     ) -> tuple[User, OpenIDIdentity]:
-        user, identity = await self.select_user_by_token(id_token)
-        self.cookies.set_tokens(
-            # id_token=id_token,
-            access_token=access_token,
-            expires_in=expires_in,
-            refresh_token=refresh_token,
-            refresh_expires_in=refresh_expires_in,
-        )
+        now = datetime.now(UTC)
 
-        # If an exception were to be raised after this method, FastAPI would replace
-        # our response object with a new response that is missing our token cookies.
+        # Associate the registration to an existing account if present,
+        # otherwise create a new user.
+        user, identity = await self.select_user_by_token(id_token)
+
+        identity.access_token = access_token.raw
+        identity.access_token_expiry = now + timedelta(seconds=expires_in)
+        identity.refresh_token = refresh_token
+        identity.refresh_token_expiry = now + timedelta(seconds=refresh_expires_in)
+        identity.id_token = id_token.raw
+        await self.session.flush()  # May flush entities outside of our dependency
+        await self.session.refresh(identity)
+
+        self.cookie_session.user_id = user.id
+        self.cookie_session.login_at = now
+
+        # If an exception were to be raised in a router function after this method,
+        # FastAPI would replace our response object with a new response that is
+        # missing our session cookie.
         #
         # However, we're using middleware to restore our headers on whichever
         # response object is actually given to the ASGI server.
-        # As such, redirecting here is not necessary.
+        # As such, doing a force redirect is not necessary to save the session.
         # return self.cookies.force_redirect(redirect_uri, status_code)
+
         return user, identity
 
     async def select_user_by_token(
@@ -124,22 +131,17 @@ class RegistrationController:
         if user is not None:
             if isinstance(token, IdToken):
                 log.debug("Linking new OpenID identity with ID token")
-                id_token_raw = token.raw
             else:
                 # Access token is insufficient for RP-initiated logout.
                 # We'll need to get the ID token later by doing a refresh.
                 log.debug("Linking new OpenID identity with access token")
-                id_token_raw = None
 
             identity = OpenIDIdentity(
                 issuer=claims.iss,
                 sub=claims.sub,
                 user_id=user.id,
-                id_token=id_token_raw,
             )
             self.session.add(identity)
-            await self.session.flush()  # May flush entities outside of our dependency
-            await self.session.refresh(identity)
             return user, identity
 
         if isinstance(token, AccessToken):
@@ -183,17 +185,57 @@ class RegistrationController:
     def _update_openid_identity(self, identity: OpenIDIdentity, id_token: IdToken) -> None:
         identity.id_token = id_token.raw
 
+    def clear_tokens(self, identity: OpenIDIdentity) -> None:
+        """Clear any authorization tokens stored for this identity.
+        Should be called when logging out a user.
+        """
+        identity.access_token = None
+        identity.access_token_expiry = None
+        identity.refresh_token = None
+        identity.refresh_token_expiry = None
+        identity.id_token = None
 
-async def get_or_refresh_access_token(
+
+@dataclass(kw_only=True, repr=False)
+class OpenIDTokens:
+    access_token: AccessToken
+    access_token_expiry: datetime
+    refresh_token: str
+    refresh_token_expiry: datetime
+    id_token: IdToken
+
+    @classmethod
+    def from_identity(cls, identity: OpenIDIdentity, *, validator: TokenValidatorDep) -> Self:
+        # Should this be simplified? Maybe intermediate Pydantic model?
+        if identity.access_token is None:
+            raise ValueError("Identity's access token is not set")
+        if identity.access_token_expiry is None:
+            raise ValueError("Identity's access token expiry is not set")
+        if identity.refresh_token is None:
+            raise ValueError("Identity's refresh token is not set")
+        if identity.refresh_token_expiry is None:
+            raise ValueError("Identity's refresh token expiry is not set")
+        if identity.id_token is None:
+            raise ValueError("Identity's ID token is not set")
+
+        access_token = validator.parse_access_token(identity.access_token)
+        id_token = validator.parse_id_token(identity.id_token)
+        return cls(
+            access_token=access_token,
+            access_token_expiry=identity.access_token_expiry,
+            refresh_token=identity.refresh_token,
+            refresh_token_expiry=identity.refresh_token_expiry,
+            id_token=id_token,
+        )
+
+
+async def get_or_refresh_identity(
     validator: TokenValidatorDep,
     client: OAuth2ClientDep,
-    cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
+    session: AsyncSessionDep,
     registration: RegistrationControllerDep,
-    # NOTE: below cookies can expire on browser
-    access_token_cookie: Annotated[str | None, OAuthAccessTokenCookie] = None,
-    # id_token_cookie: Annotated[str | None, OAuthIdTokenCookie] = None,
-    refresh_token_cookie: Annotated[str | None, OAuthRefreshTokenCookie] = None,
-) -> AccessToken | None:
+) -> tuple[OpenIDIdentity, OpenIDTokens] | tuple[None, None]:
     """Attempt to return a valid access token from the user's cookies.
 
     If the access token is invalid and a refresh token is present,
@@ -201,44 +243,70 @@ async def get_or_refresh_access_token(
     If this fails, the token cookies will be marked for deletion.
 
     """
-    if access_token_cookie is not None:
-        try:
-            return validator.parse_access_token(access_token_cookie)
-        except ExpiredTokenError:
-            log.debug("Ignoring expired access token")
-        except JoseError as e:
-            log.debug("Ignoring invalid access token", exc_info=e)
+    if cookie_session.user_id is None:
+        return None, None
 
-    if refresh_token_cookie is None:
-        if access_token_cookie is not None:
-            cookies.delete_tokens()  # flush out invalid access token
-        return None
-
-    return await _refresh_access_token(
-        validator,
-        client,
-        cookies,
-        registration,
-        refresh_token_cookie,
+    # TODO: only works with one IdP identity
+    identity = await session.scalar(
+        select(OpenIDIdentity)
+        .where(OpenIDIdentity.user_id == cookie_session.user_id)
+        .order_by(OpenIDIdentity.issuer),
     )
+    if identity is None:
+        return None, None
+
+    try:
+        tokens = OpenIDTokens.from_identity(identity, validator=validator)
+    except ExpiredTokenError:
+        log.debug("Ignoring expired tokens")
+    except (JoseError, ValueError) as e:
+        log.debug("Ignoring invalid tokens", exc_info=e)
+    else:
+        return identity, tokens
+
+    if identity.refresh_token is None:
+        registration.clear_tokens(identity)
+        return None, None
+
+    # TODO: concurrent requests may attempt to refresh the same tokens, causing
+    # one to fail and to then get cleared, inadvertently logging out the user.
+    #
+    # Locks could help in-process, but wouldn't work for multiple webservers.
+    #
+    # I guess task queue or scheduled job makes most sense for concurrency safety,
+    # but coupling authentication to a worker refreshing tokens is really fragile.
+    tokens = await _refresh_tokens(validator, client, registration, identity)
+    if tokens is None:
+        registration.clear_tokens(identity)
+        # If an exception is raised downstream, our token clearing will get
+        # rolled back unless we commit early. Keep in mind this may unintentionally
+        # commit entities from upstream dependencies too.
+        #
+        # Alternative solution would be using a second session, but nested sessions
+        # don't work in unit tests due to in-memory SQLite with savepoints.
+        await session.commit()
+        return None, None
+
+    return identity, tokens
 
 
-async def _refresh_access_token(
+async def _refresh_tokens(
     validator: TokenValidatorDep,
     client: OAuth2ClientDep,
-    cookies: OAuthCookieControllerDep,
     registration: RegistrationControllerDep,
-    refresh_token_cookie: str,
-) -> AccessToken | None:
+    identity: OpenIDIdentity,
+) -> OpenIDTokens | None:
     log.debug("Refreshing access token")
+    assert identity.refresh_token is not None
+
     try:
-        tokens = await client.refresh_token(refresh_token_cookie)
+        tokens = await client.refresh_token(identity.refresh_token)
     except OAuthError as e:
         if e.error == "invalid_grant":  # provider refused grant_type=refresh_token
             log.debug("OpenID session expired, re-authentication required")
         else:
             log.debug("Failed to refresh access token", exc_info=e)
-        cookies.delete_tokens()
+        registration.clear_tokens(identity)
         return None
 
     try:
@@ -250,31 +318,29 @@ async def _refresh_access_token(
         log.warning("OpenID returned invalid tokens", exc_info=e)
         return None
 
-    await registration.register(
+    _, identity = await registration.register(
         access_token=access_token,
         expires_in=tokens.expires_in,
         refresh_token=tokens.refresh_token,
         refresh_expires_in=tokens.refresh_expires_in,
         id_token=id_token,
     )
-    return access_token
-
-
-async def get_valid_access_token(access_token: OptionalAccessTokenDep) -> AccessToken:
-    if access_token is None:
-        raise HTTPException(401, "Not authenticated")
-    return access_token
+    return OpenIDTokens.from_identity(identity, validator=validator)
 
 
 async def get_user(
-    access_token: OptionalAccessTokenDep,
-    registration: RegistrationControllerDep,
+    cookie_session: CookieSessionDep,
+    session: AsyncSessionDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
 ) -> User | None:
-    if access_token is not None:
-        # This may fetch the user twice if their access token had to be refreshed.
-        user, _ = await registration.select_user_by_token(access_token)
-        return user
-    return None
+    identity, _ = identity_tokens
+    if identity is None:
+        # Not logged in or login expired at IdP
+        cookie_session.clear_login()
+        return None
+
+    assert cookie_session.user_id is not None
+    return await session.get(User, cookie_session.user_id)
 
 
 async def get_user_or_fail(user: OptionalUserDep) -> User:
@@ -286,19 +352,11 @@ async def get_user_or_fail(user: OptionalUserDep) -> User:
     return user
 
 
-async def get_openid_identity(
-    access_token: OptionalAccessTokenDep,
-    registration: RegistrationControllerDep,
-) -> OpenIDIdentity | None:
-    if access_token is not None:
-        _, identity = await registration.select_user_by_token(access_token)
-        return identity
-    return None
-
-
-OptionalAccessTokenDep = Annotated[AccessToken | None, Depends(get_or_refresh_access_token)]
-OptionalOpenIDIdentityDep = Annotated[OpenIDIdentity | None, Depends(get_openid_identity)]
+# TODO: awkward to unpack values, should be separate dependencies
+OptionalIdentityAndTokensDep = Annotated[
+    tuple[OpenIDIdentity, OpenIDTokens] | tuple[None, None],
+    Depends(get_or_refresh_identity),
+]
 OptionalUserDep = Annotated[User | None, Depends(get_user)]
 RegistrationControllerDep = Annotated[RegistrationController, Depends(RegistrationController)]
-RequiredAccessTokenDep = Annotated[AccessToken, Depends(get_valid_access_token)]
 RequiredUserDep = Annotated[User, Depends(get_user_or_fail)]

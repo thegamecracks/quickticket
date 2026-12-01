@@ -9,12 +9,11 @@ from joserfc.errors import JoseError
 
 from quickticket.dependencies.auth import (
     OAuth2ClientDep,
-    OptionalOpenIDIdentityDep,
+    OptionalIdentityAndTokensDep,
     OptionalUserDep,
     PostRedirectUriDep,
     RedirectUriDep,
     RegistrationControllerDep,
-    RequiredAccessTokenDep,
     TokenValidatorDep,
 )
 from quickticket.dependencies.cache import CacheDep
@@ -23,6 +22,7 @@ from quickticket.dependencies.cookies import (
     OAuthNonceCookie,
     OAuthStateCookie,
 )
+from quickticket.dependencies.session import CookieSessionDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.oauth import RPLogoutUnsupported
 
@@ -156,11 +156,19 @@ async def oauth_post_login(
 
 
 @router.get("/validate", deprecated=True)
-async def oauth_validate(settings: SettingsDep, access_token: RequiredAccessTokenDep) -> Any:
+async def oauth_validate(
+    settings: SettingsDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
+) -> Any:
     """Verify authentication and return the decoded access token."""
     if not settings.frontend.builtin:
         raise HTTPException(404)
-    return {"access_token": access_token}
+
+    _, tokens = identity_tokens
+    if tokens is None:
+        raise HTTPException(401, "Not authenticated")
+
+    return {"access_token": tokens.access_token}
 
 
 @router.post(
@@ -172,11 +180,15 @@ async def oauth_validate(settings: SettingsDep, access_token: RequiredAccessToke
     },
 )
 async def oauth_logout(
-    cookies: OAuthCookieControllerDep,
-    redirect_uri: RedirectUriDep,
+    # Dependencies
     client: OAuth2ClientDep,
     request: Request,
-    identity: OptionalOpenIDIdentityDep,
+    registration: RegistrationControllerDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
+    cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
+    # Optional
+    redirect_uri: RedirectUriDep,
 ) -> NoReturn:
     """Redirect the user to logout at the OpenID provider.
 
@@ -185,6 +197,7 @@ async def oauth_logout(
     login cookies immediately and then redirects to ``redirect_uri``.
 
     """
+    identity, _ = identity_tokens
     id_token_hint = None
     if identity is not None:  # Token can be expired/invalid
         id_token_hint = await identity.awaitable_attrs.id_token
@@ -196,7 +209,7 @@ async def oauth_logout(
         )
     except RPLogoutUnsupported:
         # Can't ask user to logout on the OpenID provider
-        cookies.delete_all()
+        _mark_user_as_logged_out(registration, identity_tokens, cookies, cookie_session)
         return cookies.force_redirect(redirect_uri, 307)
 
     cookies.set_state(state, max_age=LOGOUT_EXPIRY)
@@ -224,7 +237,10 @@ async def oauth_post_logout(
     ],
     state_cookie: Annotated[str, OAuthStateCookie],
     # Dependencies
+    registration: RegistrationControllerDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
     cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
     # Optional
     redirect_uri: PostRedirectUriDep,
 ) -> NoReturn:
@@ -233,5 +249,19 @@ async def oauth_post_logout(
         log.debug("?state= query mismatch with state cookie, possible CSRF")
         raise HTTPException(400, "Invalid or expired state")
 
-    cookies.delete_all()
+    _mark_user_as_logged_out(registration, identity_tokens, cookies, cookie_session)
     return cookies.force_redirect(redirect_uri, 307)
+
+
+def _mark_user_as_logged_out(
+    registration: RegistrationControllerDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
+    cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
+) -> None:
+    cookies.delete_all()
+    cookie_session.clear_login()
+
+    identity, _ = identity_tokens
+    if identity is not None:
+        registration.clear_tokens(identity)

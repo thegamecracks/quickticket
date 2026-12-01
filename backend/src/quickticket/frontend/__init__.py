@@ -13,7 +13,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from quickticket.dependencies.auth import OpenIDProviderDep, OptionalAccessTokenDep, OptionalUserDep
+from quickticket.dependencies.auth import (
+    OpenIDProviderDep,
+    OptionalIdentityAndTokensDep,
+    OptionalUserDep,
+)
 from quickticket.dependencies.state import SettingsDep
 from quickticket.routers.profile import profile_me
 
@@ -29,11 +33,13 @@ log = logging.getLogger(__name__)
 async def frontend_root(
     request: Request,
     settings: SettingsDep,
-    access_token: OptionalAccessTokenDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
     provider: OpenIDProviderDep,
     user: OptionalUserDep,
 ) -> HTMLResponse:
     redirect_uri = str(settings.frontend.default_redirect_uri or request.base_url)
+    _, tokens = identity_tokens
+    access_token = tokens.access_token if tokens is not None else None
     context = {
         "now": datetime.now(UTC),
         # Authentication
