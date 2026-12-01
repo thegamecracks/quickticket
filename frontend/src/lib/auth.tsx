@@ -1,6 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { createContext, type ReactNode, useCallback, useContext, useEffect } from 'react';
-import { useProfileMe, useProfileOrganizationMembers } from '../api';
+import {
+  getProfileAddressesQueryKey,
+  getProfileOrganizationMembersQueryKey,
+  useProfileMe,
+  useProfileOrganizationMembers,
+} from '../api';
 import type { Profile } from '../api/model';
 import { submitAuthFlow } from './authFlow';
 import { isAdministrator } from './organizations';
@@ -31,11 +37,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const membersQuery = useProfileOrganizationMembers({ query: { enabled: profileQuery.isSuccess } });
   const { refetch: refetchMembers } = membersQuery;
 
+  const queryClient = useQueryClient();
+
   useEffect(() => {
-    if (profileError && !isUnauthorized(profileError)) {
+    if (!profileError) return;
+    if (isUnauthorized(profileError)) {
+      // Signed out, invalidate any cached user data
+      queryClient.removeQueries({ queryKey: getProfileAddressesQueryKey() });
+      queryClient.removeQueries({ queryKey: getProfileOrganizationMembersQueryKey() });
+    } else {
       console.warn('auth check failed — staying in unknown state', profileError);
     }
-  }, [profileError]);
+  }, [profileError, queryClient]);
 
   const user: Profile | null | undefined = profileQuery.isSuccess
     ? profileQuery.data
