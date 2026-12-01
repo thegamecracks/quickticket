@@ -1,68 +1,83 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useGetEventsInfinite } from '../../api';
 import EventCard from '../../components/EventCard';
 import EventCardSkeleton from '../../components/EventCardSkeleton';
 import PageLayout from '../../components/PageLayout';
 import { Pagination, safePage } from '../../components/Pagination';
 import { SkeletonRows } from '../../components/Skeleton';
-import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { PAGE_SIZE, type Paged } from '../../lib/pagination';
-import type { EventResponse } from '../events/types';
+import { PAGE_SIZE } from '../../lib/pagination';
+import { isAdministrator } from '../account/types';
 
 export default function MyEventsPage() {
   const { user } = useAuth();
 
+  const orgId = user?.organization_members.find(isAdministrator)?.organization_id;
+
+  if (user === undefined) {
+    return (
+      <PageLayout title="My Events">
+        <SkeletonRows rows={3} />
+      </PageLayout>
+    );
+  }
+
+  if (!user) {
+    return <PageLayout title="My Events">{null}</PageLayout>;
+  }
+
+  if (!orgId) {
+    return (
+      <PageLayout title="My Events">
+        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+          <p className="text-base-content/70">
+            <Link to="/createEvent" className="btn btn-link btn-sm align-baseline px-1">
+              Create an organization
+            </Link>{' '}
+            to start hosting events.
+          </p>
+        </div>
+      </PageLayout>
+    );
+  }
+
+  return <MyEventsList organizationId={orgId} />;
+}
+
+function MyEventsList({ organizationId }: { organizationId: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get('search') ?? '';
 
-  // have to get all organization_id by organization_members item's user_id = user.id
-  // only want one organization_id though since we have 1-1 user to organization
-  const orgId = user?.organization_members[0]?.organization_id;
+  const { data, fetchNextPage, hasNextPage, isFetching, isPending, isError, refetch } = useGetEventsInfinite(
+    { limit: PAGE_SIZE, organization_id: organizationId },
+    {
+      query: {
+        initialPageParam: null,
+        getNextPageParam: (lastPage) => lastPage.next ?? undefined,
+      },
+    },
+  );
 
-  // Cursor-paginated fetch of this organizer's events (GET /events?organization_id=).
-  const { data, fetchNextPage, hasNextPage, isFetching, isLoading, isError, refetch } = useInfiniteQuery({
-    queryKey: ['events', 'mine', orgId],
-    enabled: orgId !== undefined,
-    queryFn: ({ pageParam }) =>
-      api
-        .get<Paged<EventResponse>>('/events', {
-          params: {
-            limit: PAGE_SIZE,
-            next: pageParam,
-            organization_id: orgId,
-          },
-        })
-        .then((res) => res.data),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.next,
-  });
-
-  // The numbered Pagination UI below needs the full list, so drain every
-  // page up front. safePage() clamps the URL page if the list shrinks.
+  // Numbered pagination needs the whole list, so drain every page up front.
   useEffect(() => {
     if (hasNextPage && !isFetching && !isError) {
       void fetchNextPage();
     }
   }, [hasNextPage, isFetching, isError, fetchNextPage]);
 
-  const events = data?.pages.flatMap((page) => page.items);
+  const handleSearch = (value: string) => {
+    const nextParams = new URLSearchParams(searchParams);
 
-  const filteredEvents = events?.filter((event) => {
-    const searchText = search.trim().toLowerCase();
+    if (value) {
+      nextParams.set('search', value);
+    } else {
+      nextParams.delete('search');
+    }
 
-    return (
-      event.display_name.toLowerCase().includes(searchText) || event.description.toLowerCase().includes(searchText)
-    );
-  });
-
-  // Pagination: page number lives in the URL (?page=) so it survives
-  // refreshes and the back button.
-  const totalPages = Math.ceil(filteredEvents ? filteredEvents.length / PAGE_SIZE : 0);
-
-  const rawPage = Number(searchParams.get('page') ?? '1');
-  const page = safePage(Number.isFinite(rawPage) ? rawPage : 1, totalPages);
+    nextParams.delete('page');
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const setPage = (nextPage: number) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -76,119 +91,101 @@ export default function MyEventsPage() {
     setSearchParams(nextParams, { replace: true });
   };
 
-  const handleSearch = (value: string) => {
-    const nextParams = new URLSearchParams(searchParams);
+  const searchInput = (
+    <input
+      type="text"
+      placeholder="Search my events..."
+      aria-label="Search my events"
+      className="input input-bordered w-full"
+      value={search}
+      onChange={(e) => handleSearch(e.target.value)}
+    />
+  );
 
-    if (value) {
-      nextParams.set('search', value);
-    } else {
-      nextParams.delete('search');
-    }
+  const createAction = (
+    <div className="flex justify-end">
+      <Link to="/createEvent" className="btn btn-primary">
+        + Create Event
+      </Link>
+    </div>
+  );
 
-    // Return to page 1 on a new search
-    nextParams.delete('page');
+  if (isPending) {
+    return (
+      <PageLayout title="My Events">
+        <div className="space-y-6">
+          {createAction}
+          {searchInput}
+          <div aria-live="polite">
+            <span className="sr-only">Loading your events...</span>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: PAGE_SIZE }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: identical static placeholders
+                <EventCardSkeleton key={i} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </PageLayout>
+    );
+  }
 
-    setSearchParams(nextParams, { replace: true });
-  };
+  if (isError || !data) {
+    return (
+      <PageLayout title="My Events">
+        <div className="space-y-6">
+          {createAction}
+          <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+            <p className="text-base-content/70">Failed to load your events.</p>
+            <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
+              Try again
+            </button>
+          </div>
+        </div>
+      </PageLayout>
+    );
+  }
 
-  const paginatedEvents = filteredEvents?.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const events = data.pages.flatMap((page) => page.items);
+  const searchText = search.trim().toLowerCase();
+  const filteredEvents = events.filter(
+    (event) =>
+      event.display_name.toLowerCase().includes(searchText) || event.description.toLowerCase().includes(searchText),
+  );
+
+  const totalPages = Math.ceil(filteredEvents.length / PAGE_SIZE);
+  const rawPage = Number(searchParams.get('page') ?? '1');
+  const page = safePage(Number.isFinite(rawPage) ? rawPage : 1, totalPages);
+  const paginatedEvents = filteredEvents.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <PageLayout title="My Events">
-      {/* Authentication loading state */}
-      {user === undefined && <SkeletonRows rows={3} />}
+      <div className="space-y-6">
+        {createAction}
+        {searchInput}
 
-      {/* No sign-in gate: a signed-out visitor uses the navbar's Sign in
-          button. */}
-
-      {/* TODO: redirect user to the create-an-organization page if orgId is missing */}
-      {user && orgId === undefined && (
-        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
-          <p className="text-base-content/70">
-            <Link to="/createEvent" className="btn btn-link btn-sm align-baseline px-1">
-              Create an organization
-            </Link>{' '}
-            to start hosting events.
-          </p>
-        </div>
-      )}
-
-      {/* Organizer's event listing */}
-      {user && orgId !== undefined && (
-        <div className="space-y-6">
-          {/* Create Event action */}
-          <div className="flex justify-end">
-            <Link to="/createEvent" className="btn btn-primary">
-              + Create Event
+        {events.length === 0 && !searchText ? (
+          <div className="rounded-xl border border-base-300 bg-base-200 px-6 py-12 text-center">
+            <h2 className="text-xl font-semibold">No Events Yet</h2>
+            <p className="mt-2 text-base-content/70">You haven't created any events yet.</p>
+            <Link to="/createEvent" className="btn btn-primary mt-5">
+              Create Your First Event
             </Link>
           </div>
+        ) : filteredEvents.length === 0 ? (
+          <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+            <p className="text-base-content/70">No matching events found.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {paginatedEvents.map((event) => (
+              <EventCard key={event.id} event={event} editHref={`/events/${event.id}/edit`} />
+            ))}
+          </div>
+        )}
 
-          {/* Search */}
-          <input
-            type="text"
-            placeholder="Search my events..."
-            aria-label="Search my events"
-            className="input input-bordered w-full"
-            value={search}
-            onChange={(e) => handleSearch(e.target.value)}
-          />
-
-          {/* First page is still loading */}
-          {isLoading && (
-            <div aria-live="polite">
-              <span className="sr-only">Loading your events...</span>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {Array.from({ length: PAGE_SIZE }, (_, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: loading placeholders are identical static rows that never reorder
-                  <EventCardSkeleton key={i} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Loading failed */}
-          {isError && (
-            <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
-              <p className="text-base-content/70">Failed to load your events.</p>
-              <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
-                Try again
-              </button>
-            </div>
-          )}
-
-          {/* Existing event cards */}
-          {filteredEvents && filteredEvents.length > 0 && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {paginatedEvents?.map((event) => (
-                <EventCard key={event.id} event={event} editHref={`/events/${event.id}/edit`} />
-              ))}
-            </div>
-          )}
-
-          {/* No matching search results */}
-          {filteredEvents && filteredEvents.length === 0 && search.trim() && (
-            <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
-              <p className="text-base-content/70">No matching events found.</p>
-            </div>
-          )}
-
-          {/* No events created */}
-          {events && events.length === 0 && !search.trim() && (
-            <div className="rounded-xl border border-base-300 bg-base-200 px-6 py-12 text-center">
-              <h2 className="text-xl font-semibold">No Events Yet</h2>
-
-              <p className="mt-2 text-base-content/70">You haven't created any events yet.</p>
-
-              <Link to="/createEvent" className="btn btn-primary mt-5">
-                Create Your First Event
-              </Link>
-            </div>
-          )}
-
-          {/* Pagination */}
-          <Pagination currentPage={page} totalPages={totalPages} onChangePage={setPage} />
-        </div>
-      )}
+        <Pagination currentPage={page} totalPages={totalPages} onChangePage={setPage} />
+      </div>
     </PageLayout>
   );
 }

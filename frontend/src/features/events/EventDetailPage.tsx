@@ -41,8 +41,8 @@ function EventDetailView({ id }: { id: string }) {
 
   if (isError || !event) {
     return (
-      <PageLayout fallbackTitle="Venue" back={{ to: '/events' }}>
-        <p className="text-base-content/70">Failed to load this venue.</p>
+      <PageLayout fallbackTitle="Event" back={{ to: '/events' }}>
+        <p className="text-base-content/70">Failed to load this event.</p>
         <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
           Try again
         </button>
@@ -51,7 +51,7 @@ function EventDetailView({ id }: { id: string }) {
   }
 
   return (
-    <PageLayout title={event?.display_name} fallbackTitle="Event" back={{ to: '/events' }}>
+    <PageLayout title={event.display_name} fallbackTitle="Event" back={{ to: '/events' }}>
       {uploadFailed?.length
         ? noticeVisible && (
             <div role="status" className="mt-2 alert alert-info alert-vertical sm:alert-horizontal">

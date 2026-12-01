@@ -1,12 +1,12 @@
 import { Link, useNavigate } from 'react-router';
-import type { EventResponse } from '../features/events/types';
+import type { EventRead } from '../api/model';
 import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import { getMockTicketCount } from '../lib/mocks';
 import SkeletonImage from './SkeletonImage';
 
 type EventCardProps = {
-  event: EventResponse;
+  event: EventRead;
   /** When set (e.g. on the organizer's own listings), shows an Edit link. */
   editHref?: string;
 };

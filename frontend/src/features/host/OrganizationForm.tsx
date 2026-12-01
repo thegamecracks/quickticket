@@ -1,46 +1,37 @@
+import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { type SubmitEvent, useEffect, useState } from 'react';
+import { type SubmitEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { getGetOrganizationQueryKey, useCreateOrganization, useEditOrganization, useGetOrganization } from '../../api';
+import type { OrganizationRead } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
-import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { isAdministrator, isOrganizationAdministrator } from '../account/types';
-import type { OrganizationResponse } from '../organizations/types';
 
 // Mirrors backend validators.DisplayNameField (3–128 characters).
 const DISPLAY_NAME_MIN = 3;
 const DISPLAY_NAME_MAX = 128;
 
-type OrganizationFormState = {
-  displayName: string;
-};
+const validateDisplayName = (name: string): string | undefined => {
+  const trimmed = name.trim();
 
-const emptyForm: OrganizationFormState = {
-  displayName: '',
-};
-
-/** Returns an error message, or undefined when the form is valid. */
-const validateOrganizationForm = (form: OrganizationFormState): string | undefined => {
-  const name = form.displayName.trim();
-
-  if (!name) {
+  if (!trimmed) {
     return 'Please enter an organization name.';
   }
-  if (name.length < DISPLAY_NAME_MIN || name.length > DISPLAY_NAME_MAX) {
+  if (trimmed.length < DISPLAY_NAME_MIN || trimmed.length > DISPLAY_NAME_MAX) {
     return `The organization name must be ${DISPLAY_NAME_MIN}–${DISPLAY_NAME_MAX} characters.`;
   }
 
   return undefined;
 };
 
+type Feedback = { error: boolean; text: string };
+
 /**
- * Create/edit organization form. An organization is just a name, so this is
- * the VenueForm pattern with only the display-name field: pass `organizationId`
- * to edit an existing organization, or nothing to create one.
- *
- * `embedded` renders the bare form (no page shell) for the create-event
- * wizard; `onCreated` replaces the default post-create navigation.
+ * Create/edit organization form. Pass `organizationId` to edit, nothing to create.
+ * `embedded` renders the bare form (create-event wizard); `onCreated` replaces
+ * the default post-create navigation.
  */
 export function OrganizationForm({
   organizationId,
@@ -49,121 +40,126 @@ export function OrganizationForm({
 }: {
   organizationId?: string;
   embedded?: boolean;
-  onCreated?: (organization: OrganizationResponse) => void;
+  onCreated?: (organization: OrganizationRead) => void;
 }) {
-  const isEdit = Boolean(organizationId);
+  if (organizationId) {
+    return <OrganizationEdit organizationId={organizationId} embedded={embedded} onCreated={onCreated} />;
+  }
+
+  return <OrganizationFormBody embedded={embedded} onCreated={onCreated} />;
+}
+
+function OrganizationEdit({
+  organizationId,
+  embedded,
+  onCreated,
+}: {
+  organizationId: string;
+  embedded?: boolean;
+  onCreated?: (organization: OrganizationRead) => void;
+}) {
+  const { data: organization, isPending, isError, refetch } = useGetOrganization({ organizationId });
+
+  if (isPending) {
+    return (
+      <PageLayout title="Edit Organization" back={{ to: '/myOrganization' }}>
+        <SkeletonText lines={2} />
+      </PageLayout>
+    );
+  }
+
+  if (isError || !organization) {
+    return (
+      <PageLayout title="Edit Organization" back={{ to: '/myOrganization' }}>
+        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+          <p className="text-base-content/70">Unable to load this organization.</p>
+          <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </div>
+      </PageLayout>
+    );
+  }
+
+  return <OrganizationFormBody organization={organization} embedded={embedded} onCreated={onCreated} />;
+}
+
+function OrganizationFormBody({
+  organization,
+  embedded,
+  onCreated,
+}: {
+  organization?: OrganizationRead;
+  embedded?: boolean;
+  onCreated?: (organization: OrganizationRead) => void;
+}) {
+  const isEdit = Boolean(organization);
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
 
-  const [organization, setOrganization] = useState<OrganizationResponse | null>(null);
-  const [form, setForm] = useState<OrganizationFormState>(emptyForm);
-  const [loading, setLoading] = useState(isEdit);
-  const [loadError, setLoadError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    error: boolean;
-    text: string;
-  } | null>(null);
+  const [displayName, setDisplayName] = useState(organization?.display_name ?? '');
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
-  // A user can only ever own one organization (the backend rejects a second
-  // with "Already owns an organization"), so any administrator membership
-  // means the create form is off-limits.
+  const createOrganization = useCreateOrganization();
+  const queryClient = useQueryClient();
+  const editOrganization = useEditOrganization({
+    mutation: {
+      onSuccess: (_saved, variables) => {
+        void queryClient.invalidateQueries({
+          queryKey: getGetOrganizationQueryKey(variables.pathParams),
+        });
+      },
+    },
+  });
+
+  const saving = createOrganization.isPending || editOrganization.isPending;
+
+  // A user can only ever own one organization (the backend rejects a second).
   const adminMemberships = user?.organization_members.filter(isAdministrator) ?? [];
-
-  useEffect(() => {
-    if (!isEdit) return;
-
-    let active = true;
-    // `loading` starts as `isEdit` and is only turned off in the callbacks
-    // below, so no synchronous setState is needed here.
-
-    api
-      .get<OrganizationResponse>(`/organizations/${organizationId}`)
-      .then((response) => {
-        if (!active) return;
-
-        setOrganization(response.data);
-        setForm({ displayName: response.data.display_name });
-      })
-      .catch(() => {
-        if (active) {
-          setLoadError('Unable to load this organization. Please try again.');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isEdit, organizationId]);
-
-  // Only administrators of an organization (the backend OWNER flag) can edit it.
-  const canEdit = isOrganizationAdministrator(user, organizationId ?? '');
-
-  const updateField = (field: keyof OrganizationFormState, value: string) => {
-    setForm((previous) => ({ ...previous, [field]: value }));
-    setFeedback(null);
-  };
-
-  const clearForm = () => {
-    setForm(emptyForm);
-    setFeedback(null);
-  };
+  const canEdit = organization ? isOrganizationAdministrator(user, organization.id) : true;
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!user || saving) return;
-    if (isEdit && (!organizationId || !organization || !canEdit)) return;
 
-    const formState = {
-      ...form,
-      displayName: form.displayName.trim(),
-    };
-
-    const error = validateOrganizationForm(formState);
+    const name = displayName.trim();
+    const error = validateDisplayName(name);
     if (error) {
       setFeedback({ error: true, text: error });
       return;
     }
 
-    setSaving(true);
     setFeedback(null);
 
     try {
-      if (isEdit && organization) {
-        if (formState.displayName === organization.display_name) {
+      if (organization) {
+        if (name === organization.display_name) {
           setFeedback({ error: false, text: 'No changes to save.' });
           return;
         }
 
-        await api.patch(`/organizations/${organizationId}`, {
-          display_name: formState.displayName,
+        await editOrganization.mutateAsync({
+          pathParams: { organizationId: organization.id },
+          data: { display_name: name },
         });
-
-        setOrganization((previous) => (previous ? { ...previous, display_name: formState.displayName } : previous));
-
         setFeedback({ error: false, text: 'Organization updated successfully.' });
+        return;
+      }
+
+      const created = await createOrganization.mutateAsync({ data: { display_name: name } });
+
+      // The created membership only exists on the backend; refresh so
+      // membership-dependent UI sees it without a page reload.
+      await refreshUser();
+
+      if (onCreated) {
+        onCreated(created);
       } else {
-        const response = await api.post<OrganizationResponse>('/organizations', {
-          display_name: formState.displayName,
-        });
-
-        // The created membership only exists on the backend; refetch the
-        // profile so membership-dependent UI (wizard gates, My Organization)
-        // sees it without a page reload.
-        await refreshUser();
-
-        if (onCreated) {
-          onCreated(response.data);
-        } else {
-          navigate('/myOrganization');
-        }
+        navigate('/myOrganization');
       }
     } catch (requestError) {
-      let message = isEdit
+      let message = organization
         ? 'Could not save the organization. Please try again.'
         : 'Failed to create the organization. Please try again.';
 
@@ -178,22 +174,14 @@ export function OrganizationForm({
       }
 
       setFeedback({ error: true, text: message });
-    } finally {
-      setSaving(false);
     }
   };
 
   const content = (
     <>
-      {isEdit && loading ? (
-        <SkeletonText lines={2} />
-      ) : isEdit && loadError ? (
-        <div role="alert" className="alert alert-error">
-          {loadError}
-        </div>
-      ) : user === undefined ? (
+      {user === undefined ? (
         <p className="text-base-content/70">Checking permissions...</p>
-      ) : isEdit && !canEdit ? (
+      ) : !canEdit ? (
         <div role="alert" className="alert alert-error">
           Only an administrator of this organization can edit it.
         </div>
@@ -210,7 +198,6 @@ export function OrganizationForm({
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* BASIC INFORMATION */}
             <section className="space-y-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
               <div>
                 <label htmlFor="organizationName" className="mb-2 block text-sm font-medium">
@@ -222,20 +209,22 @@ export function OrganizationForm({
                   type="text"
                   className="input input-bordered w-full"
                   placeholder="e.g. Aurora Community Events"
-                  value={form.displayName}
-                  onChange={(event) => updateField('displayName', event.target.value)}
+                  value={displayName}
+                  onChange={(event) => {
+                    setDisplayName(event.target.value);
+                    setFeedback(null);
+                  }}
                   minLength={DISPLAY_NAME_MIN}
                   maxLength={DISPLAY_NAME_MAX}
                   required
                 />
 
                 <p className="mt-1 text-right text-xs text-base-content/60">
-                  {form.displayName.length}/{DISPLAY_NAME_MAX}
+                  {displayName.length}/{DISPLAY_NAME_MAX}
                 </p>
               </div>
             </section>
 
-            {/* FORM FEEDBACK */}
             {feedback && (
               <div
                 role={feedback.error ? 'alert' : 'status'}
@@ -245,7 +234,6 @@ export function OrganizationForm({
               </div>
             )}
 
-            {/* FORM ACTIONS */}
             <div className="flex flex-wrap justify-end gap-3">
               {isEdit ? (
                 <button
@@ -257,7 +245,14 @@ export function OrganizationForm({
                   Cancel
                 </button>
               ) : (
-                <button type="button" className="btn btn-ghost" onClick={clearForm}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setDisplayName('');
+                    setFeedback(null);
+                  }}
+                >
                   Clear
                 </button>
               )}
@@ -284,10 +279,7 @@ export function OrganizationForm({
   );
 }
 
-/**
- * Create/edit organization page. Renders the form; pass `organizationId` to
- * edit an existing organization.
- */
+/** Create/edit organization page. Pass `organizationId` to edit an existing organization. */
 export default function OrganizationEditorPage({ organizationId }: { organizationId?: string }) {
   return <OrganizationForm organizationId={organizationId} />;
 }

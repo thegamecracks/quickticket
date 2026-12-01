@@ -41,7 +41,7 @@ function VenuePageView({ id }: { id: string }) {
   }
 
   return (
-    <PageLayout title={venue?.display_name} fallbackTitle="Venue" back={{ to: '/events' }}>
+    <PageLayout title={venue.display_name} fallbackTitle="Venue" back={{ to: '/events' }}>
       <div>
         <figure className="mb-4">
           <SkeletonImage
@@ -53,7 +53,7 @@ function VenuePageView({ id }: { id: string }) {
         </figure>
         <span className="text-2xl font-semibold block">
           Venue owned by{' '}
-          <a className="link link-primary" href={`/organization/${venue?.organization.id}`}>
+          <a className="link link-primary" href={`/organization/${venue.organization.id}`}>
             {venue.organization.display_name}
           </a>
         </span>
