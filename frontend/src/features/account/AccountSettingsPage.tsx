@@ -3,13 +3,19 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { formatDateLong } from '../../lib/general';
+import { isAdministrator } from '../../lib/organizations';
 import ThemeSelect from './ThemeSelect';
-import { isAdministrator } from './types';
 
 export default function AccountSettingsPage() {
   const { user, login } = useAuth();
+  const { data: userAddresses, isPending: addressesPending } = useProfileAddresses({
+    query: { enabled: user != null },
+  });
+  const { data: organizationMembers, isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null },
+  });
 
-  if (user === undefined) {
+  if (user === undefined || (user != null && (addressesPending || membersPending))) {
     return (
       <PageLayout fallbackTitle="Account Settings">
         <SkeletonRows rows={3} />
@@ -34,9 +40,10 @@ export default function AccountSettingsPage() {
     );
   }
 
-  const addresses = user.addresses.map(
+  const addresses = (userAddresses ?? []).map(
     (address) => `${address.line_1}, ${address.city}, ${address.province} ${address.postal_code}`,
   );
+  const memberships = organizationMembers ?? [];
 
   return (
     <PageLayout title="Account Settings">
@@ -95,8 +102,8 @@ export default function AccountSettingsPage() {
 
             <dt className="text-muted">Organizations</dt>
             <dd className="font-mono text-xs break-all">
-              {user.organization_members.length > 0 ? (
-                user.organization_members
+              {memberships.length > 0 ? (
+                memberships
                   .map((member) => `${member.organization_id}${isAdministrator(member) ? ' (admin)' : ''}`)
                   .join(', ')
               ) : (
