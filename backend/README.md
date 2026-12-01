@@ -32,7 +32,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 Open a terminal and make sure you're in the backend directory. Even without any
 settings configured, you can start the webserver and view the API documentation
-at http://127.0.0.1:8000/docs (Swagger UI) or http://127.0.0.1:8000/redoc (ReDoc).
+at http://127.0.0.1:8000/docs (Swagger UI) or http://127.0.0.1:8000/api/redoc (ReDoc).
 
 ```sh
 /        $ cd backend

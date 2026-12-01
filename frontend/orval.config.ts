@@ -7,7 +7,7 @@ export default defineConfig({
   quickticket: {
     input: {
       target: [
-        'http://localhost:8000/openapi.json', // `uv run quickticket dev`
+        'http://localhost:8000/api/openapi.json', // `uv run quickticket dev`
         './quickticket.json',
       ],
     },
