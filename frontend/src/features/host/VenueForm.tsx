@@ -1,15 +1,25 @@
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { APIProvider, useMapsLibrary } from '@vis.gl/react-google-maps';
 import axios from 'axios';
 import { type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import {
+  getGetOrganizationQueryKey,
+  getGetOrganizationQueryOptions,
+  getGetVenueQueryKey,
+  getGetVenuesInfiniteQueryKey,
+  getGetVenuesQueryKey,
+  useCreateVenue,
+  useEditVenue,
+  useGetVenue,
+} from '../../api';
+import type { VenueRead, VenueUpdate } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
-import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { type GeocodedAddress, geocodeAddress, reverseGeocodeCoords } from '../../lib/geocode';
 import type { Point } from '../../lib/types';
 import { isAdministrator, isOrganizationAdministrator } from '../account/types';
-import type { VenueResponse } from '../events/types';
 
 type AddressFields = GeocodedAddress;
 
@@ -69,7 +79,6 @@ const validateVenueForm = (form: VenueFormState): string | undefined => {
     }
   }
 
-  // The current API limits location_name to 128 characters.
   if (buildLocationName(form).length > 128) {
     return 'The combined location details exceed 128 characters. Please shorten the address or platform name.';
   }
@@ -80,18 +89,13 @@ const validateVenueForm = (form: VenueFormState): string | undefined => {
 /**
  * Diff a (trimmed) form state against the loaded venue to build the PATCH
  * body. Only changed fields are included — the backend PATCH is partial.
- *
- * `seedAddress` is the address the form was seeded with (from reverse
- * geocoding the venue's stored coordinates). When the user changed the
- * address, the returned `addressChanged` flag is set, `location_name` is
- * recomposed, and the caller must geocode to fill `location_coords`.
  */
 const venueChanges = (
   form: VenueFormState,
-  venue: VenueResponse,
+  venue: VenueRead,
   seedAddress: AddressFields,
-): { changes: VenuePatch; addressChanged: boolean } => {
-  const changes: VenuePatch = {};
+): { changes: VenueUpdate; addressChanged: boolean } => {
+  const changes: VenueUpdate = {};
 
   if (form.displayName !== venue.display_name) {
     changes.display_name = form.displayName;
@@ -119,11 +123,20 @@ const venueChanges = (
   return { changes, addressChanged };
 };
 
-/** Fields the venue PATCH endpoint accepts. */
-type VenuePatch = Partial<
-  Pick<VenueResponse, 'display_name' | 'description' | 'category' | 'location_name' | 'location_coords'>
->;
+const fromVenue = (venue: VenueRead): VenueFormState => ({
+  displayName: venue.display_name,
+  description: venue.description,
+  category: venue.category,
+  venueType: venue.location_coords ? 'physical' : 'virtual',
+  streetAddress: '',
+  unit: '',
+  city: '',
+  province: '',
+  postalCode: '',
+  country: '',
+});
 
+/** Create/edit venue form. Pass `venueId` to edit an existing venue. */
 export function VenueForm({
   venueId,
   fixedOrganizationId,
@@ -136,22 +149,69 @@ export function VenueForm({
   /** Render the bare form (no page shell) for the create-event wizard. */
   embedded?: boolean;
   /** Replaces the default post-create navigation (wizard advances a step). */
-  onCreated?: (venue: VenueResponse) => void;
+  onCreated?: (venue: VenueRead) => void;
 }) {
-  const isEdit = Boolean(venueId);
+  if (venueId) {
+    return <VenueEdit venueId={venueId} embedded={embedded} onCreated={onCreated} />;
+  }
+
+  return <VenueFormBody fixedOrganizationId={fixedOrganizationId} embedded={embedded} onCreated={onCreated} />;
+}
+
+function VenueEdit({
+  venueId,
+  embedded,
+  onCreated,
+}: {
+  venueId: string;
+  embedded?: boolean;
+  onCreated?: (venue: VenueRead) => void;
+}) {
+  const { data: venue, isPending, isError, refetch } = useGetVenue({ venueId });
+
+  if (isPending) {
+    return (
+      <PageLayout title="Edit Venue" back={{ to: `/venue/${venueId}` }}>
+        <SkeletonText lines={2} />
+      </PageLayout>
+    );
+  }
+
+  if (isError || !venue) {
+    return (
+      <PageLayout title="Edit Venue" back={{ to: `/venue/${venueId}` }}>
+        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+          <p className="text-base-content/70">Unable to load this venue.</p>
+          <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </div>
+      </PageLayout>
+    );
+  }
+
+  return <VenueFormBody venue={venue} embedded={embedded} onCreated={onCreated} />;
+}
+
+function VenueFormBody({
+  venue,
+  fixedOrganizationId,
+  embedded,
+  onCreated,
+}: {
+  venue?: VenueRead;
+  fixedOrganizationId?: string;
+  embedded?: boolean;
+  onCreated?: (venue: VenueRead) => void;
+}) {
+  const isEdit = Boolean(venue);
   const navigate = useNavigate();
   const { user } = useAuth();
   const geocodingLib = useMapsLibrary('geocoding');
+  const queryClient = useQueryClient();
 
-  const [venue, setVenue] = useState<VenueResponse | null>(null);
-  const [form, setForm] = useState<VenueFormState>(emptyForm);
-  const [loading, setLoading] = useState(isEdit);
-  const [loadError, setLoadError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    error: boolean;
-    text: string;
-  } | null>(null);
+  const [form, setForm] = useState<VenueFormState>(() => (venue ? fromVenue(venue) : emptyForm));
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
 
   // Reverse-geocoded address the user started from; edits are detected
   // against this snapshot to decide whether to re-geocode on save.
@@ -165,87 +225,59 @@ export function VenueForm({
   // Only administrators of an organization can create venues in it.
   const adminMemberships = useMemo(() => user?.organization_members.filter(isAdministrator) ?? [], [user]);
 
-  const [organizationId, setOrganizationId] = useState(fixedOrganizationId ?? '');
-  const [adminOrgNames, setAdminOrgNames] = useState<Record<string, string>>({});
+  // The organization picker (and its name lookups) only exist for create
+  // mode with multiple admin organizations.
+  const needsOrgPicker = !isEdit && !fixedOrganizationId && adminMemberships.length > 1;
 
-  useEffect(() => {
-    if (isEdit || fixedOrganizationId || adminMemberships.length < 2) {
-      if (!fixedOrganizationId && adminMemberships.length === 1) {
-        setOrganizationId(adminMemberships[0].organization_id);
-      }
-      return;
-    }
+  const orgQueries = useQueries({
+    queries: needsOrgPicker
+      ? adminMemberships.map((member) => getGetOrganizationQueryOptions({ organizationId: member.organization_id }))
+      : [],
+  });
 
-    let active = true;
-    Promise.all(
-      adminMemberships.map((member) =>
-        api
-          .get<{ id: string; display_name: string }>(`/organizations/${member.organization_id}`)
-          .then((response) => response.data),
-      ),
-    ).then((organizations) => {
-      if (!active) return;
-      setAdminOrgNames(Object.fromEntries(organizations.map((org) => [org.id, org.display_name])));
-      setOrganizationId((previous) => previous || organizations[0].id);
-    });
+  const [organizationChoice, setOrganizationChoice] = useState('');
+  const loadedOrgId = orgQueries.find((query) => query.data)?.data?.id;
+  const defaultOrganizationId =
+    fixedOrganizationId ?? (adminMemberships.length === 1 ? adminMemberships[0].organization_id : (loadedOrgId ?? ''));
+  const organizationId = organizationChoice || defaultOrganizationId;
 
-    return () => {
-      active = false;
-    };
-  }, [isEdit, fixedOrganizationId, adminMemberships]);
+  const adminOrgNames: Record<string, string> = {};
+  for (const query of orgQueries) {
+    if (query.data) adminOrgNames[query.data.id] = query.data.display_name;
+  }
 
-  useEffect(() => {
-    if (!isEdit) return;
-
-    if (!venueId) {
-      setLoadError('No venue was selected.');
-      setLoading(false);
-      return;
-    }
-
-    let active = true;
-    setLoading(true);
-    setLoadError('');
-    seedAddressRef.current = emptyForm;
-
-    api
-      .get<VenueResponse>(`/venues/${venueId}`)
-      .then((response) => {
-        if (!active) return;
-
-        const details = response.data;
-        setVenue(details);
-        setForm({
-          displayName: details.display_name,
-          description: details.description,
-          category: details.category,
-          venueType: details.location_coords ? 'physical' : 'virtual',
-          streetAddress: '',
-          unit: '',
-          city: '',
-          province: '',
-          postalCode: '',
-          country: '',
-        });
-      })
-      .catch(() => {
-        if (active) {
-          setLoadError('Unable to load this venue. Please try again.');
+  const editVenue = useEditVenue({
+    mutation: {
+      onSuccess: (_saved, variables) => {
+        void queryClient.invalidateQueries({ queryKey: getGetVenueQueryKey(variables.pathParams) });
+        void queryClient.invalidateQueries({ queryKey: getGetVenuesQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetVenuesInfiniteQueryKey() });
+        if (venue) {
+          void queryClient.invalidateQueries({
+            queryKey: getGetOrganizationQueryKey({ organizationId: venue.organization.id }),
+          });
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isEdit, venueId]);
+      },
+    },
+  });
+  const createVenue = useCreateVenue({
+    mutation: {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getGetVenuesQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetVenuesInfiniteQueryKey() });
+        // The organization's venue list feeds the wizard and My Organization.
+        if (organizationId) {
+          void queryClient.invalidateQueries({ queryKey: getGetOrganizationQueryKey({ organizationId }) });
+        }
+      },
+    },
+  });
+  const saving = editVenue.isPending || createVenue.isPending;
 
   // Seed the address fields from the stored coordinates once the
   // geocoding library is ready. The coordinates are the source of truth.
   useEffect(() => {
-    if (!isEdit || !venue?.location_coords || !geocodingLib) return;
+    if (!venue?.location_coords || !geocodingLib) return;
 
     let active = true;
     setAddressSeeding(true);
@@ -255,7 +287,6 @@ export function VenueForm({
         if (!active || !address) return;
         seedAddressRef.current = address;
 
-        // Only fill fields the user hasn't started editing.
         setForm((previous) => ({
           ...previous,
           streetAddress: previous.streetAddress || address.streetAddress,
@@ -273,22 +304,17 @@ export function VenueForm({
     return () => {
       active = false;
     };
-  }, [isEdit, venue, geocodingLib]);
+  }, [venue, geocodingLib]);
 
-  const canEdit = isOrganizationAdministrator(user, venue?.organization.id ?? '');
+  const canEdit = venue ? isOrganizationAdministrator(user, venue.organization.id) : true;
 
   const updateField = (field: keyof VenueFormState, value: string) => {
     setForm((previous) => ({ ...previous, [field]: value }));
     setFeedback(null);
   };
 
-  const clearForm = () => {
-    setForm(emptyForm);
-    setFeedback(null);
-  };
-
-  const geocodeCurrentAddress = async (): Promise<Point | null> => {
-    const locationName = buildLocationName(form);
+  const geocodeCurrentAddress = async (state: VenueFormState): Promise<Point | null> => {
+    const locationName = buildLocationName(state);
     if (!locationName) return null;
 
     const library = geocodingLib ?? (await google.maps.importLibrary('geocoding'));
@@ -300,7 +326,6 @@ export function VenueForm({
     event.preventDefault();
 
     if (!user || saving || addressSeeding) return;
-    if (isEdit && (!venueId || !venue || !canEdit)) return;
 
     const formState = {
       ...form,
@@ -323,15 +348,14 @@ export function VenueForm({
       return;
     }
 
-    setSaving(true);
     setFeedback(null);
 
     try {
-      if (isEdit && venue) {
+      if (venue) {
         const { changes, addressChanged } = venueChanges(formState, venue, seedAddressRef.current);
 
         if (addressChanged) {
-          changes.location_coords = await geocodeCurrentAddress();
+          changes.location_coords = await geocodeCurrentAddress(formState);
         }
 
         if (Object.keys(changes).length === 0) {
@@ -339,41 +363,37 @@ export function VenueForm({
           return;
         }
 
-        await api.patch(`/venues/${venueId}`, changes);
-
-        setVenue((previous) => (previous ? { ...previous, ...changes } : previous));
-
+        await editVenue.mutateAsync({ pathParams: { venueId: venue.id }, data: changes });
         setFeedback({ error: false, text: 'Venue updated successfully.' });
-      } else {
-        const response = await api.post<VenueResponse>('/venues', {
+        return;
+      }
+
+      const created = await createVenue.mutateAsync({
+        data: {
           organization_id: organizationId,
           display_name: formState.displayName,
           description: formState.description,
           category: formState.category,
           location_name: buildLocationName(formState),
-          location_coords: formState.venueType === 'physical' ? await geocodeCurrentAddress() : null,
-        });
+          location_coords: formState.venueType === 'physical' ? await geocodeCurrentAddress(formState) : null,
+        },
+      });
 
-        if (onCreated) {
-          onCreated(response.data);
-        } else {
-          navigate(`/venue/${response.data.id}`);
-        }
+      if (onCreated) {
+        onCreated(created);
+      } else {
+        navigate(`/venue/${created.id}`);
       }
     } catch (requestError) {
       let message = isEdit
         ? 'Could not save the venue. Please try again.'
         : 'Failed to create the venue. Please try again.';
 
-      if (axios.isAxiosError(requestError)) {
-        if (requestError.response?.status === 403) {
-          message = 'You do not have permission to manage this venue.';
-        }
+      if (axios.isAxiosError(requestError) && requestError.response?.status === 403) {
+        message = 'You do not have permission to manage this venue.';
       }
 
       setFeedback({ error: true, text: message });
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -407,15 +427,9 @@ export function VenueForm({
 
   const content = (
     <>
-      {isEdit && loading ? (
-        <SkeletonText lines={2} />
-      ) : isEdit && loadError ? (
-        <div role="alert" className="alert alert-error">
-          {loadError}
-        </div>
-      ) : user === undefined ? (
+      {user === undefined ? (
         <p className="text-base-content/70">Checking permissions...</p>
-      ) : isEdit && !canEdit ? (
+      ) : !canEdit ? (
         <div role="alert" className="alert alert-error">
           Only an administrator of this venue's organization can edit it.
         </div>
@@ -432,7 +446,6 @@ export function VenueForm({
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* BASIC INFORMATION */}
             <section className="space-y-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
               <div>
                 <label htmlFor="venueName" className="mb-2 block text-sm font-medium">
@@ -486,7 +499,6 @@ export function VenueForm({
               </div>
             </section>
 
-            {/* LOCATION INFORMATION */}
             <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
               <div>
                 <h2 className="text-lg font-semibold">Location Information</h2>
@@ -497,7 +509,6 @@ export function VenueForm({
                 </p>
               </div>
 
-              {/* Venue Type */}
               <fieldset>
                 <legend className="mb-3 block text-sm font-medium">Venue Type</legend>
 
@@ -551,8 +562,7 @@ export function VenueForm({
               )}
             </section>
 
-            {/* Organization picker (create mode, multiple admin orgs only) */}
-            {!isEdit && !fixedOrganizationId && adminMemberships.length > 1 && (
+            {needsOrgPicker && (
               <section className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
                 <div>
                   <label htmlFor="venueOrganization" className="mb-2 block text-sm font-medium">
@@ -563,7 +573,7 @@ export function VenueForm({
                     id="venueOrganization"
                     className="select select-bordered w-full"
                     value={organizationId}
-                    onChange={(event) => setOrganizationId(event.target.value)}
+                    onChange={(event) => setOrganizationChoice(event.target.value)}
                   >
                     {adminMemberships.map((member) => (
                       <option key={member.organization_id} value={member.organization_id}>
@@ -575,7 +585,6 @@ export function VenueForm({
               </section>
             )}
 
-            {/* FORM FEEDBACK */}
             {feedback && (
               <div
                 role={feedback.error ? 'alert' : 'status'}
@@ -585,19 +594,25 @@ export function VenueForm({
               </div>
             )}
 
-            {/* FORM ACTIONS */}
             <div className="flex flex-wrap justify-end gap-3 border-t border-base-300 pt-5">
               {isEdit ? (
                 <button
                   type="button"
                   className="btn btn-ghost"
                   disabled={saving}
-                  onClick={() => navigate(`/venue/${venueId}`)}
+                  onClick={() => navigate(`/venue/${venue?.id}`)}
                 >
                   Cancel
                 </button>
               ) : (
-                <button type="button" className="btn btn-ghost" onClick={clearForm}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setForm(emptyForm);
+                    setFeedback(null);
+                  }}
+                >
                   Clear
                 </button>
               )}
@@ -625,17 +640,14 @@ export function VenueForm({
   return (
     <PageLayout
       title={isEdit ? 'Edit Venue' : 'Create Venue'}
-      back={isEdit && venueId ? { to: `/venue/${venueId}` } : undefined}
+      back={isEdit && venue ? { to: `/venue/${venue.id}` } : undefined}
     >
       {content}
     </PageLayout>
   );
 }
 
-/**
- * Create/edit venue page. Renders the full page shell around the shared
- * {@link VenueForm}; pass `venueId` to edit an existing venue.
- */
+/** Create/edit venue page. Renders the full page shell around the shared form. */
 export default function VenueEditorPage({ venueId }: { venueId?: string }) {
   return (
     <APIProvider

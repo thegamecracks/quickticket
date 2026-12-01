@@ -35,5 +35,13 @@
     "rules": {
       "preset": "recommended"
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/api/**"],
+      "linter": {
+        "enabled": false
+      }
+    }
+  ]
 }

@@ -1,8 +1,12 @@
-import { useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 import OrganizationEditorPage from './OrganizationForm';
 
 export default function EditOrganizationPage() {
   const { id } = useParams<{ id: string }>();
 
-  return <OrganizationEditorPage organizationId={id ?? ''} />;
+  if (!id) {
+    return <Navigate to="/myOrganization" replace />;
+  }
+
+  return <OrganizationEditorPage organizationId={id} />;
 }
