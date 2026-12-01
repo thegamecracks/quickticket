@@ -155,7 +155,8 @@ function OrganizationFormBody({
 
       if (onCreated) {
         onCreated(created);
-      } else {
+      } else if (!embedded) {
+        // Embedded in the create-event wizard: stay put so the next step shows.
         navigate('/myOrganization');
       }
     } catch (requestError) {
@@ -191,13 +192,15 @@ function OrganizationFormBody({
         </div>
       ) : (
         <div className="space-y-6">
-          <p className="text-base-content/70">
-            {isEdit
-              ? "Update your organization's name below."
-              : 'Create an organization to start hosting venues and events.'}
-          </p>
+          {!embedded && (
+            <p className="text-base-content/70">
+              {isEdit
+                ? "Update your organization's name below."
+                : 'Create an organization to start hosting venues and events.'}
+            </p>
+          )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <section className="space-y-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
               <div>
                 <label htmlFor="organizationName" className="mb-2 block text-sm font-medium">
@@ -218,10 +221,6 @@ function OrganizationFormBody({
                   maxLength={DISPLAY_NAME_MAX}
                   required
                 />
-
-                <p className="mt-1 text-right text-xs text-base-content/60">
-                  {displayName.length}/{DISPLAY_NAME_MAX}
-                </p>
               </div>
             </section>
 
@@ -245,16 +244,18 @@ function OrganizationFormBody({
                   Cancel
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => {
-                    setDisplayName('');
-                    setFeedback(null);
-                  }}
-                >
-                  Clear
-                </button>
+                !embedded && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setDisplayName('');
+                      setFeedback(null);
+                    }}
+                  >
+                    Clear
+                  </button>
+                )
               )}
 
               <button type="submit" className="btn btn-primary" disabled={saving}>

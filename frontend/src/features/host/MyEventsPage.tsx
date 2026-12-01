@@ -30,13 +30,14 @@ export default function MyEventsPage() {
   if (!orgId) {
     return (
       <PageLayout title="My Events">
-        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
-          <p className="text-base-content/70">
-            <Link to="/createEvent" className="btn btn-link btn-sm align-baseline px-1">
-              Create an organization
-            </Link>{' '}
-            to start hosting events.
+        <div className="rounded-xl border border-base-300 bg-base-200 px-6 py-12 text-center">
+          <h2 className="text-xl font-semibold">No Organization Yet</h2>
+          <p className="mt-2 text-base-content/70">
+            Creating your first event sets up an organization to host it under.
           </p>
+          <Link to="/createEvent" className="btn btn-primary mt-5">
+            Create an Event
+          </Link>
         </div>
       </PageLayout>
     );

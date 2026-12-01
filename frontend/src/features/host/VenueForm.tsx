@@ -439,14 +439,21 @@ function VenueFormBody({
         </div>
       ) : (
         <div className="space-y-6">
-          <p className="text-base-content/70">
-            {isEdit
-              ? "Update your venue's details below."
-              : 'Add a venue to your organization to start hosting events.'}
-          </p>
+          {!embedded && (
+            <p className="text-base-content/70">
+              {isEdit
+                ? "Update your venue's details below."
+                : 'Add a venue to your organization to start hosting events.'}
+            </p>
+          )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <section className="space-y-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
+              <div className="border-b border-base-300 pb-3">
+                <h2 className="text-lg font-semibold">Venue Details</h2>
+                <p className="mt-1 text-sm text-base-content/70">How the venue appears on your event pages.</p>
+              </div>
+
               <div>
                 <label htmlFor="venueName" className="mb-2 block text-sm font-medium">
                   Venue Name <span className="text-error">*</span>
@@ -464,9 +471,13 @@ function VenueFormBody({
               </div>
 
               <div>
-                <label htmlFor="venueDescription" className="mb-2 block text-sm font-medium">
-                  Description <span className="text-error">*</span>
-                </label>
+                <div className="mb-2 flex items-center justify-between gap-4">
+                  <label htmlFor="venueDescription" className="text-sm font-medium">
+                    Description <span className="text-error">*</span>
+                  </label>
+
+                  <span className="text-xs text-base-content/60">{form.description.length}/4096</span>
+                </div>
 
                 <textarea
                   id="venueDescription"
@@ -477,8 +488,6 @@ function VenueFormBody({
                   maxLength={4096}
                   required
                 />
-
-                <p className="mt-1 text-right text-xs text-base-content/60">{form.description.length}/4096</p>
               </div>
 
               <div>
@@ -500,9 +509,9 @@ function VenueFormBody({
             </section>
 
             <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
-              <div>
+              <div className="border-b border-base-300 pb-3">
                 <h2 className="text-lg font-semibold">Location Information</h2>
-                <p className="mt-1 text-sm text-base-content/60">
+                <p className="mt-1 text-sm text-base-content/70">
                   {isEdit
                     ? 'Coordinates from the saved venue are filled in below. Editing the address re-geocodes the venue.'
                     : 'Help attendees find your venue.'}
@@ -541,7 +550,7 @@ function VenueFormBody({
               </fieldset>
 
               {form.venueType === 'virtual' ? (
-                <p className="text-sm text-base-content/60">
+                <p className="text-sm text-base-content/70">
                   Virtual venues don't require a physical address. Please enter information into the description.
                 </p>
               ) : (
@@ -594,7 +603,7 @@ function VenueFormBody({
               </div>
             )}
 
-            <div className="flex flex-wrap justify-end gap-3 border-t border-base-300 pt-5">
+            <div className="flex flex-wrap justify-end gap-3">
               {isEdit ? (
                 <button
                   type="button"

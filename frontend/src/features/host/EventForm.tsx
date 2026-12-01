@@ -38,7 +38,17 @@ const MAX_EVENT_DURATION = 7 * 24 * 60 * 60 * 1000; // 7d
  * /events; edit mode (an `initialEvent` was given) PATCHes /events/{id}.
  * Images are preview-only here — banners/thumbnails upload through their own routes.
  */
-export default function EventForm({ venue, initialEvent }: { venue?: EventFormVenue; initialEvent?: EventRead }) {
+export default function EventForm({
+  venue,
+  initialEvent,
+  embedded,
+}: {
+  venue?: EventFormVenue;
+  initialEvent?: EventRead;
+  /** Rendered inside the create-event wizard: the step header supplies the
+   * venue and the page supplies the way out. */
+  embedded?: boolean;
+}) {
   const isEdit = Boolean(initialEvent);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -200,41 +210,69 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      {shownVenue && (
-        <p className="-mt-2 mb-7 text-sm text-base-content/60">
-          Venue: <span className="font-semibold text-base-content">{shownVenue.display_name}</span>
+      {shownVenue && !embedded && (
+        <p className="text-sm text-base-content/70">
+          Venue: <span className="font-medium text-base-content">{shownVenue.display_name}</span>
         </p>
       )}
 
       <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
         <div className="mb-5 border-b border-base-300 pb-3">
           <h2 className="text-lg font-semibold">Basic Information</h2>
-          <p className="mt-1 text-xs text-base-content/55">Add the main information about your event.</p>
+          <p className="mt-1 text-sm text-base-content/70">Add the main information about your event.</p>
         </div>
 
         <div className="space-y-5">
-          <div>
-            <label htmlFor="eventName" className="mb-2 block text-sm font-medium">
-              Event Name
-            </label>
-            <input
-              id="eventName"
-              type="text"
-              className="input input-bordered w-full"
-              placeholder="Toronto Summer Music Festival"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={128}
-              required
-            />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-[2fr_1fr]">
+            <div>
+              <label htmlFor="eventName" className="mb-2 block text-sm font-medium">
+                Event Name <span className="text-error">*</span>
+              </label>
+              <input
+                id="eventName"
+                type="text"
+                className="input input-bordered w-full"
+                placeholder="Toronto Summer Music Festival"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={128}
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="category" className="mb-2 block text-sm font-medium">
+                Category <span className="text-error">*</span>
+              </label>
+              <select
+                id="category"
+                className="select select-bordered w-full"
+                value={category}
+                onChange={(e) => {
+                  const selected = e.target.value;
+                  setCategory(selected);
+                  if (selected !== 'Other') setOtherCategory('');
+                }}
+                required
+              >
+                <option value="" disabled>
+                  Select a category
+                </option>
+                {categories.map((eventCategory) => (
+                  <option key={eventCategory} value={eventCategory}>
+                    {eventCategory}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between gap-4">
               <label htmlFor="description" className="text-sm font-medium">
-                Description
+                Description <span className="text-error">*</span>
               </label>
-              <span className="text-xs text-base-content/45">{description.length}/4096</span>
+              <span className="text-xs text-base-content/60">{description.length}/4096</span>
             </div>
             <textarea
               id="description"
@@ -247,36 +285,10 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
             />
           </div>
 
-          <div>
-            <label htmlFor="category" className="mb-2 block text-sm font-medium">
-              Category
-            </label>
-            <select
-              id="category"
-              className="select select-bordered w-full"
-              value={category}
-              onChange={(e) => {
-                const selected = e.target.value;
-                setCategory(selected);
-                if (selected !== 'Other') setOtherCategory('');
-              }}
-              required
-            >
-              <option value="" disabled>
-                Select a category
-              </option>
-              {categories.map((eventCategory) => (
-                <option key={eventCategory} value={eventCategory}>
-                  {eventCategory}
-                </option>
-              ))}
-            </select>
-          </div>
-
           {category === 'Other' && (
             <div>
               <label htmlFor="otherCategory" className="mb-2 block text-sm font-medium">
-                Specify Category
+                Specify Category <span className="text-error">*</span>
               </label>
               <input
                 id="otherCategory"
@@ -296,13 +308,13 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
       <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
         <div className="mb-5 border-b border-base-300 pb-3">
           <h2 className="text-lg font-semibold">Schedule</h2>
-          <p className="mt-1 text-xs text-base-content/55">Choose when the event begins and ends.</p>
+          <p className="mt-1 text-sm text-base-content/70">Choose when the event begins and ends.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div>
             <label htmlFor="startsAt" className="mb-2 block text-sm font-medium">
-              Start Date &amp; Time
+              Start Date &amp; Time <span className="text-error">*</span>
             </label>
             <input
               id="startsAt"
@@ -316,7 +328,7 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
 
           <div>
             <label htmlFor="endsAt" className="mb-2 block text-sm font-medium">
-              End Date &amp; Time
+              End Date &amp; Time <span className="text-error">*</span>
             </label>
             <input
               id="endsAt"
@@ -333,13 +345,13 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
       <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
         <div className="mb-5 border-b border-base-300 pb-3">
           <h2 className="text-lg font-semibold">Tickets &amp; Capacity</h2>
-          <p className="mt-1 text-xs text-base-content/55">Set the price and maximum number of guests.</p>
+          <p className="mt-1 text-sm text-base-content/70">Set the price and maximum number of guests.</p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div>
             <label htmlFor="ticketPrice" className="mb-2 block text-sm font-medium">
-              Ticket Price
+              Ticket Price {!isFree && <span className="text-error">*</span>}
             </label>
 
             <div className="flex">
@@ -376,7 +388,7 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
 
           <div>
             <label htmlFor="maxAttendees" className="mb-2 block text-sm font-medium">
-              Maximum Attendees
+              Maximum Attendees <span className="text-error">*</span>
             </label>
             <input
               id="maxAttendees"
@@ -396,10 +408,10 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
       <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
         <div className="mb-5 border-b border-base-300 pb-3">
           <h2 className="text-lg font-semibold">Images</h2>
-          <p className="mt-1 text-xs text-base-content/55">Add images for the event listing and event page.</p>
+          <p className="mt-1 text-sm text-base-content/70">Add images for the event listing and event page.</p>
         </div>
 
-        <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div>
             <div className="mb-2 flex items-center justify-between">
               <span className="block text-sm font-medium">Thumbnail Image</span>
@@ -432,7 +444,7 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
               )}
             </div>
 
-            <p className="mt-2 block text-xs text-base-content/50">Used on event cards and search results.</p>
+            <p className="mt-2 block text-xs text-base-content/60">Used on event cards and search results.</p>
           </div>
 
           <div>
@@ -463,7 +475,7 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
               )}
             </div>
 
-            <p className="mt-2 block text-xs text-base-content/50">Used as the large image on the event detail page.</p>
+            <p className="mt-2 block text-xs text-base-content/60">Used as the large image on the event detail page.</p>
           </div>
         </div>
       </div>
@@ -475,9 +487,11 @@ export default function EventForm({ venue, initialEvent }: { venue?: EventFormVe
       )}
 
       <div className="flex justify-end gap-3">
-        <button type="button" className="btn btn-ghost" onClick={() => navigate(-1)}>
-          Cancel
-        </button>
+        {!embedded && (
+          <button type="button" className="btn btn-ghost" onClick={() => navigate(-1)}>
+            Cancel
+          </button>
+        )}
         <button type="submit" className="btn btn-primary min-w-36" disabled={isSubmitting}>
           {isSubmitting ? <span className="loading loading-spinner"></span> : isEdit ? 'Save Changes' : 'Create Event'}
         </button>
