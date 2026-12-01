@@ -7,8 +7,8 @@
 
 export interface OrganizationUpdate {
   /**
-     * @minLength 3
-     * @maxLength 128
-     */
+   * @minLength 3
+   * @maxLength 128
+   */
   display_name?: string;
 }

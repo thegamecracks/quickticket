@@ -11,8 +11,7 @@
  * https://docs.stripe.com/currencies#presentment-currencies
  * Last updated: 2026-10-01
  */
-export type Currency = typeof Currency[keyof typeof Currency];
-
+export type Currency = (typeof Currency)[keyof typeof Currency];
 
 export const Currency = {
   USD: 'USD',

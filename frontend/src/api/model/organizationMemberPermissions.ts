@@ -5,8 +5,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type OrganizationMemberPermissions = typeof OrganizationMemberPermissions[keyof typeof OrganizationMemberPermissions];
-
+export type OrganizationMemberPermissions =
+  (typeof OrganizationMemberPermissions)[keyof typeof OrganizationMemberPermissions];
 
 export const OrganizationMemberPermissions = {
   NUMBER_1: 1,

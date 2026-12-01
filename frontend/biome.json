@@ -39,9 +39,9 @@
   "overrides": [
     {
       "includes": ["src/api/**"],
-      "linter": { "enabled": false },
-      "formatter": { "enabled": false },
-      "assist": { "actions": { "source": { "organizeImports": "off" } } }
+      "linter": {
+        "enabled": false
+      }
     }
   ]
 }

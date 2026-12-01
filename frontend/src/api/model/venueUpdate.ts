@@ -8,9 +8,9 @@ import type { Point } from './point';
 
 export interface VenueUpdate {
   /**
-     * @minLength 3
-     * @maxLength 128
-     */
+   * @minLength 3
+   * @maxLength 128
+   */
   display_name?: string;
   /** @maxLength 4096 */
   description?: string;
