@@ -19,7 +19,7 @@ export default defineConfig({
       // mock: true,
       tagsSplitDeduplication: true,
       clean: true,
-      // formatter: 'biome',
+      formatter: 'biome',
       // https://orval.dev/docs/guides/custom-axios/
       httpClient: 'axios',
       override: {
