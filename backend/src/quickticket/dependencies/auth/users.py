@@ -19,6 +19,7 @@ from quickticket.models import OpenIDIdentity, User
 from quickticket.settings import OpenIDSettings
 
 __all__ = (
+    "OpenIDTokens",
     "OptionalIdentityAndTokensDep",
     "OptionalUserDep",
     "RegistrationController",
