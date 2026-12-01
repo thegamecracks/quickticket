@@ -69,8 +69,7 @@ class RegistrationController:
         identity.refresh_token = refresh_token
         identity.refresh_token_expiry = now + timedelta(seconds=refresh_expires_in)
         identity.id_token = id_token.raw
-        await self.session.flush()  # May flush entities outside of our dependency
-        await self.session.refresh(identity)
+        await self.session.commit()
 
         self.cookie_session.user_id = user.id
         self.cookie_session.login_at = now
