@@ -6,7 +6,6 @@ import { submitAuthFlow } from './authFlow';
 
 interface AuthContextType {
   user: User | null | undefined;
-  mockLogin: (userData: User) => void;
   login: (redirPage: string) => void;
   logout: (redirPage: string) => void;
   /** Refetches /profile/@me; call after actions that change the profile
@@ -42,12 +41,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const [user, setUser] = useState<User | null | undefined>(undefined);
 
-  const mockLogin = (userData: User) => {
-    api.get('/auth/login');
-    setUser(userData);
-    localStorage.setItem('user', JSON.stringify(userData));
-  };
-
   const login = (redirPage: string) => {
     submitAuthFlow('login', redirPage);
   };
@@ -57,7 +50,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // react 19, do not need .Provider anymore. Removed!
-  return <AuthContext value={{ user, mockLogin, login, logout, refreshUser }}>{children}</AuthContext>;
+  return <AuthContext value={{ user, login, logout, refreshUser }}>{children}</AuthContext>;
 };
 
 export const useAuth = () => {
