@@ -4,6 +4,15 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import './index.css';
 import App from './App.tsx';
+import { THEME_STORAGE_KEY } from './features/account/themes.ts';
+
+// theme-change only applies the saved theme while one of its controls is
+// mounted, which would flash the default theme on every other page. Restore it
+// here, before the first render.
+const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+if (savedTheme) {
+  document.documentElement.setAttribute('data-theme', savedTheme);
+}
 
 // Modest staleness window so navigating between pages reuses cached lists
 // instead of refetching on every mount.
