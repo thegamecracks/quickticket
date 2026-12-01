@@ -268,6 +268,13 @@ async def get_or_refresh_identity(
         registration.clear_tokens(identity)
         return None, None
 
+    # TODO: concurrent requests may attempt to refresh the same tokens, causing
+    # one to fail and to then get cleared, inadvertently logging out the user.
+    #
+    # Locks could help in-process, but wouldn't work for multiple webservers.
+    #
+    # I guess task queue or scheduled job makes most sense for concurrency safety,
+    # but coupling authentication to a worker refreshing tokens is really fragile.
     tokens = await _refresh_tokens(validator, client, registration, identity)
     if tokens is None:
         registration.clear_tokens(identity)
