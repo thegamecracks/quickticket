@@ -67,11 +67,3 @@ export interface Notification {
   content_short: string;
   content_full: string;
 }
-
-/** A third-party identity linked to an account (e.g. Google). */
-export interface OpenIDAccount {
-  issuer: string;
-  sub: string;
-  user_id: string; // UUID FK -> account
-  id_token: string | null;
-}
