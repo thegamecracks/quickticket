@@ -1,5 +1,4 @@
-// cd backend && uv run quickticket openapi > quickticket.json
-// bun run orval
+// Run ./scripts/orval.sh or manually with `bun run orval`
 // https://orval.dev/docs/guides/react-query
 import { camel } from '@orval/core';
 import { defineConfig } from 'orval';
