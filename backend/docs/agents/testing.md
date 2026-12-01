@@ -12,6 +12,8 @@ seams, so a refactor that preserves behavior leaves the suite passing.
 | `get_request_limits` | rule matching (method, route shape, root path) given a supplied rule table | enforcement (covered by the 429 tests) |
 | Paging params and `assert_keyset_walk` | filter bounds, keyset continuity, page invariants | per-endpoint ordering |
 | Auth routes, driven with the client's cookie jar | PKCE verifier against its challenge, state/nonce binding, token and flow cookies, registration side effects | JWT signatures and claims (faked at `TokenValidator`) |
+| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors | real SMTP auth/TLS handshake, log wording |
+| `send_ticket_receipt(ticket_id).run()` | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation | dispatch/serialization, worker retry policy |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -52,8 +54,9 @@ place where a paging assertion can agree with the code by construction.
 Deliberate gaps, each a candidate seam when its area changes:
 
 - Auth: JWT decoding and claim validation in `dependencies/auth/tokens.py` are faked.
-- `tasks/`, `worker.py`, `cli.py`: no route dispatches a task yet, so the
-  autouse asynctasq fixtures below are the only coverage.
+- `worker.py`, `cli.py`, and task dispatch/serialization: `send_ticket_receipt`
+  is covered when run directly, but no route dispatches it yet, so the autouse
+  asynctasq fixtures below are the only coverage of dispatch and the worker.
 - `models/tickets.py`: ticket sales have no behavior tests.
 
 ## Fixtures
@@ -127,4 +130,6 @@ fixture fails there instead of reaching for a live driver.
 
 When a route starts dispatching tasks, assert the dispatch at the route seam
 and keep this guard alongside it: it is what keeps the task queue out of the
-suite until then.
+suite until then. The task tests call `.run()` directly and fake
+`aiosmtplib.send` or override `get_email_sender`, so they never connect to
+SMTP, dispatch a task, or simulate a retry.

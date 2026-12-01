@@ -1,0 +1,14 @@
+{% extends "email/layout.html.j2" %}
+{% block title %}Successfully purchased ticket{% endblock %}
+
+{% block content %}
+<h1>{{ ticket.event.display_name }}</h1>
+
+<p>You purchased a ticket for {{ ticket.event.display_name }}!</p>
+
+{# TODO: show QR code (GH #46) #}
+{# TODO: show event start/end date #}
+{# TODO: show link to view ticket on frontend #}
+
+<p>Ticket ID: <pre>{{ ticket.id }}</pre></p>
+{% endblock content %}
