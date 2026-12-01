@@ -1,5 +1,5 @@
 import { APIProvider } from '@vis.gl/react-google-maps';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
 import { useGetOrganization } from '../../api';
@@ -7,72 +7,81 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { isAdministrator } from '../account/types';
+import { type CreateEventStage, StepHeader, StepRail } from './CreateEventFlow';
 import EventForm from './EventForm';
 import { OrganizationForm } from './OrganizationForm';
 import { VenueForm } from './VenueForm';
 
 type VenueOption = { id: string; display_name: string };
 
+/** Shared page shell: the flow title, the step rail, and the way out. */
+function FlowLayout({ stage, children }: { stage: CreateEventStage; children: ReactNode }) {
+  return (
+    <PageLayout
+      title="Create Event"
+      actions={
+        <Link to="/myEvents" className="btn btn-ghost btn-sm">
+          Cancel
+        </Link>
+      }
+    >
+      <StepRail current={stage} />
+      {children}
+    </PageLayout>
+  );
+}
+
 /**
  * Create-event wizard. The organization (when missing) and a venue are always
  * resolved before the event details.
  */
 export default function EventCreationPage() {
-  const { user } = useAuth();
-  const [createdOrgHere, setCreatedOrgHere] = useState(false);
+  const { user, login } = useAuth();
 
   const membershipOrgId = user?.organization_members.find(isAdministrator)?.organization_id;
 
   if (user === undefined) {
     return (
-      <PageLayout title="Create Event">
+      <FlowLayout stage="organization">
         <SkeletonRows rows={3} />
-      </PageLayout>
+      </FlowLayout>
     );
   }
 
   if (!user) {
     return (
-      <PageLayout
-        title="Create Event"
-        actions={
-          <Link to="/myEvents" className="btn btn-ghost btn-sm">
-            Cancel
-          </Link>
-        }
-      >
-        {null}
-      </PageLayout>
+      <FlowLayout stage="organization">
+        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
+          <p className="text-base-content/70">You need an account to host events.</p>
+          <button
+            type="button"
+            className="btn btn-primary mt-4"
+            onClick={() => login(`${window.location.origin}/createEvent`)}
+          >
+            Sign in
+          </button>
+        </div>
+      </FlowLayout>
     );
   }
 
   if (!membershipOrgId) {
     return (
-      <PageLayout
-        title="Create Event"
-        actions={
-          <Link to="/myEvents" className="btn btn-ghost btn-sm">
-            Cancel
-          </Link>
-        }
-      >
-        <p className="-mt-2 mb-7 text-sm text-base-content/60">Step 1 of 3: create your organization</p>
+      <FlowLayout stage="organization">
+        <StepHeader
+          title="Set up your organization"
+          description="Events are hosted by an organization. Use the name your attendees will see on tickets — you can rename it later."
+        />
         {/* refreshUser() inside the form updates the membership, advancing the wizard. */}
-        <OrganizationForm embedded onCreated={() => setCreatedOrgHere(true)} />
-      </PageLayout>
+        <OrganizationForm embedded />
+      </FlowLayout>
     );
   }
 
-  return <EventWizard organizationId={membershipOrgId} numberedWithOrgStep={createdOrgHere} />;
+  return <EventWizard organizationId={membershipOrgId} />;
 }
 
-function EventWizard({
-  organizationId,
-  numberedWithOrgStep,
-}: {
-  organizationId: string;
-  numberedWithOrgStep: boolean;
-}) {
+function EventWizard({ organizationId }: { organizationId: string }) {
   const { data: org, isPending, isError, refetch } = useGetOrganization({ organizationId });
 
   // Venues created inside this flow, prepended to the fetched list.
@@ -83,92 +92,86 @@ function EventWizard({
 
   if (isPending) {
     return (
-      <PageLayout title="Create Event">
+      <FlowLayout stage="venue">
         <SkeletonRows rows={4} />
-      </PageLayout>
+      </FlowLayout>
     );
   }
 
   if (isError || !org) {
     return (
-      <PageLayout title="Create Event">
+      <FlowLayout stage="venue">
         <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
           <p className="text-base-content/70">Unable to load your organization.</p>
           <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
             Try again
           </button>
         </div>
-      </PageLayout>
+      </FlowLayout>
     );
   }
 
   const venues: VenueOption[] = [
     ...createdVenues,
-    ...org.venues.filter((venue) => !createdVenues.some((created) => created.id === venue.id)),
+    ...org.venues
+      .filter((venue) => !createdVenues.some((created) => created.id === venue.id))
+      .map((venue) => ({ id: venue.id, display_name: venue.display_name })),
   ];
   const venueMode = venueModeOverride ?? (venues.length > 0 ? 'select' : 'create');
+  const choice = venueChoice || venues[0]?.id || '';
   const selectedVenue = venues.find((venue) => venue.id === selectedVenueId);
-  const phase = selectedVenueId === null ? 'venue' : 'event';
-  const totalSteps = numberedWithOrgStep ? 3 : 2;
-  const venueStepNumber = numberedWithOrgStep ? 2 : 1;
-  const eventStepNumber = venueStepNumber + 1;
-
-  const stepHeading = (step: number, title: string) => (
-    <p className="-mt-2 mb-7 text-sm text-base-content/60">
-      Step {step} of {totalSteps}: {title}
-    </p>
-  );
 
   const hostingAs = (
-    <p className="-mt-2 mb-7 text-sm text-base-content/60">
-      Hosting as <span className="font-semibold text-base-content">{org.display_name}</span>
-    </p>
-  );
-
-  const actions = (
     <>
-      {phase === 'event' && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedVenueId(null)}>
-          Back
-        </button>
-      )}
-      <Link to="/myEvents" className="btn btn-ghost btn-sm">
-        Cancel
-      </Link>
+      Hosting as <span className="font-medium text-base-content">{org.display_name}</span>
     </>
   );
 
-  if (phase === 'event' && selectedVenue) {
+  if (selectedVenue) {
     return (
-      <PageLayout title="Create Event" actions={actions}>
-        {hostingAs}
-        {stepHeading(eventStepNumber, 'event details')}
-        <EventForm venue={selectedVenue} />
-      </PageLayout>
+      <FlowLayout stage="event">
+        <StepHeader
+          title="Event details"
+          description={
+            <>
+              {hostingAs} at <span className="font-medium text-base-content">{selectedVenue.display_name}</span>.
+            </>
+          }
+          actions={
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedVenueId(null)}>
+              Change venue
+            </button>
+          }
+        />
+        <EventForm venue={selectedVenue} embedded />
+      </FlowLayout>
     );
   }
 
   if (venueMode === 'select') {
-    const choice = venueChoice || venues[0]?.id || '';
-
     return (
-      <PageLayout title="Create Event" actions={actions}>
-        {hostingAs}
-        {stepHeading(venueStepNumber, 'choose a venue')}
+      <FlowLayout stage="venue">
+        <StepHeader
+          title="Choose a venue"
+          description={<>{hostingAs}. Pick where this event happens.</>}
+          actions={
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVenueModeOverride('create')}>
+              + Add a new venue
+            </button>
+          }
+        />
 
-        <div className="mb-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-          <div className="mb-5 border-b border-base-300 pb-3">
-            <h2 className="text-lg font-semibold">Venue</h2>
-            <p className="mt-1 text-xs text-base-content/55">
-              Pick one of your venues, or create a new one for this event.
-            </p>
-          </div>
+        <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
+          <label htmlFor="venueChoice" className="mb-2 block text-sm font-medium">
+            Venue <span className="text-error">*</span>
+          </label>
 
           <select
+            id="venueChoice"
             className="select select-bordered w-full"
-            aria-label="Venue"
             value={choice}
             onChange={(event) => setVenueChoice(event.target.value)}
+            required
           >
             {venues.map((venue) => (
               <option key={venue.id} value={venue.id}>
@@ -176,37 +179,41 @@ function EventWizard({
               </option>
             ))}
           </select>
-
-          <div className="mt-4 flex flex-wrap justify-end gap-3">
-            <button type="button" className="btn btn-outline" onClick={() => setVenueModeOverride('create')}>
-              Create New Venue
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!choice}
-              onClick={() => setSelectedVenueId(choice)}
-            >
-              Continue
-            </button>
-          </div>
         </div>
-      </PageLayout>
+
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!choice}
+            onClick={() => setSelectedVenueId(choice)}
+          >
+            Continue
+          </button>
+        </div>
+      </FlowLayout>
     );
   }
 
   return (
-    <PageLayout title="Create Event" actions={actions}>
-      {hostingAs}
-      {stepHeading(venueStepNumber, venues.length > 0 ? 'create a new venue' : 'add your first venue')}
-
-      {venues.length > 0 && (
-        <div className="mb-5">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVenueModeOverride('select')}>
-            ← Back to venue selection
-          </button>
-        </div>
-      )}
+    <FlowLayout stage="venue">
+      <StepHeader
+        title={venues.length > 0 ? 'Add a venue' : 'Add your first venue'}
+        description={
+          venues.length > 0 ? (
+            'This venue is added to your organization and used for this event.'
+          ) : (
+            <>{hostingAs}. Add a venue before your event can go on sale.</>
+          )
+        }
+        actions={
+          venues.length > 0 && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVenueModeOverride('select')}>
+              Choose an existing venue
+            </button>
+          )
+        }
+      />
 
       <APIProvider
         apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
@@ -222,6 +229,6 @@ function EventWizard({
           }}
         />
       </APIProvider>
-    </PageLayout>
+    </FlowLayout>
   );
 }
