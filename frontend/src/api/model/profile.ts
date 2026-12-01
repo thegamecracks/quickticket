@@ -4,8 +4,6 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import type { ProfileAddress } from './profileAddress';
-import type { ProfileOrganizationMember } from './profileOrganizationMember';
 
 export interface Profile {
   id: string;
@@ -14,6 +12,4 @@ export interface Profile {
   first_name: string;
   last_name: string;
   email: string;
-  addresses: ProfileAddress[];
-  organization_members: ProfileOrganizationMember[];
 }

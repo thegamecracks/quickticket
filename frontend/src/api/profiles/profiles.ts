@@ -18,7 +18,7 @@ import type {
 } from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
 import { specApi } from '../../lib/api';
-import type { HTTPValidationError, Profile } from '../model';
+import type { HTTPValidationError, Profile, ProfileAddress, ProfileOrganizationMember } from '../model';
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -118,6 +118,209 @@ export function useProfileMe<TData = Awaited<ReturnType<typeof profileMe>>, TErr
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getProfileMeQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Retrieve the user's addresses.
+ * @summary Profile Addresses
+ */
+export const profileAddresses = (signal?: AbortSignal) => {
+  return specApi<ProfileAddress[]>({ url: `/api/profile/@me/addresses`, method: 'GET', signal });
+};
+
+export const getProfileAddressesQueryKey = () => {
+  return [`/api/profile/@me/addresses`] as const;
+};
+
+export const getProfileAddressesQueryOptions = <
+  TData = Awaited<ReturnType<typeof profileAddresses>>,
+  TError = HTTPValidationError,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>>;
+}) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getProfileAddressesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof profileAddresses>>> = ({ signal }) => profileAddresses(signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof profileAddresses>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ProfileAddressesQueryResult = NonNullable<Awaited<ReturnType<typeof profileAddresses>>>;
+export type ProfileAddressesQueryError = HTTPValidationError;
+
+/**
+ * Retrieve the user's addresses.
+ * @summary Profile Addresses
+ */
+export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = HTTPValidationError>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profileAddresses>>,
+          TError,
+          Awaited<ReturnType<typeof profileAddresses>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Retrieve the user's addresses.
+ * @summary Profile Addresses
+ */
+export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = HTTPValidationError>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profileAddresses>>,
+          TError,
+          Awaited<ReturnType<typeof profileAddresses>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Retrieve the user's addresses.
+ * @summary Profile Addresses
+ */
+export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = HTTPValidationError>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Retrieve the user's addresses.
+ * @summary Profile Addresses
+ */
+export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = HTTPValidationError>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getProfileAddressesQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Retrieve the user's organization members.
+ * @summary Profile Organization Members
+ */
+export const profileOrganizationMembers = (signal?: AbortSignal) => {
+  return specApi<ProfileOrganizationMember[]>({ url: `/api/profile/@me/organizations/members`, method: 'GET', signal });
+};
+
+export const getProfileOrganizationMembersQueryKey = () => {
+  return [`/api/profile/@me/organizations/members`] as const;
+};
+
+export const getProfileOrganizationMembersQueryOptions = <
+  TData = Awaited<ReturnType<typeof profileOrganizationMembers>>,
+  TError = HTTPValidationError,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileOrganizationMembers>>, TError, TData>>;
+}) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getProfileOrganizationMembersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof profileOrganizationMembers>>> = ({ signal }) =>
+    profileOrganizationMembers(signal);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof profileOrganizationMembers>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ProfileOrganizationMembersQueryResult = NonNullable<Awaited<ReturnType<typeof profileOrganizationMembers>>>;
+export type ProfileOrganizationMembersQueryError = HTTPValidationError;
+
+/**
+ * Retrieve the user's organization members.
+ * @summary Profile Organization Members
+ */
+export function useProfileOrganizationMembers<
+  TData = Awaited<ReturnType<typeof profileOrganizationMembers>>,
+  TError = HTTPValidationError,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileOrganizationMembers>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profileOrganizationMembers>>,
+          TError,
+          Awaited<ReturnType<typeof profileOrganizationMembers>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Retrieve the user's organization members.
+ * @summary Profile Organization Members
+ */
+export function useProfileOrganizationMembers<
+  TData = Awaited<ReturnType<typeof profileOrganizationMembers>>,
+  TError = HTTPValidationError,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileOrganizationMembers>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof profileOrganizationMembers>>,
+          TError,
+          Awaited<ReturnType<typeof profileOrganizationMembers>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Retrieve the user's organization members.
+ * @summary Profile Organization Members
+ */
+export function useProfileOrganizationMembers<
+  TData = Awaited<ReturnType<typeof profileOrganizationMembers>>,
+  TError = HTTPValidationError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileOrganizationMembers>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Retrieve the user's organization members.
+ * @summary Profile Organization Members
+ */
+export function useProfileOrganizationMembers<
+  TData = Awaited<ReturnType<typeof profileOrganizationMembers>>,
+  TError = HTTPValidationError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileOrganizationMembers>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getProfileOrganizationMembersQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
