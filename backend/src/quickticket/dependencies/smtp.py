@@ -60,7 +60,7 @@ class LogEmailSender(EmailSender):
         log.info("Would send email", stacklevel=2)
 
 
-def get_email_sender(settings: SettingsDep, state: StateDep) -> EmailSender:
+async def get_email_sender(settings: SettingsDep, state: StateDep) -> EmailSender:
     email_sender = cast(EmailSender | None, getattr(state, "email_sender", None))
     if email_sender is not None:
         return email_sender

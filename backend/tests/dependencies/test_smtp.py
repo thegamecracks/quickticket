@@ -42,40 +42,46 @@ def message() -> EmailMessage:
     return message
 
 
-def test_get_email_sender_defaults_to_logging(state: State) -> None:
+async def test_get_email_sender_defaults_to_logging(state: State) -> None:
     settings = Settings(_env_file=None, smtp=None)
 
-    sender = get_email_sender(settings, state)
+    sender = await get_email_sender(settings, state)
 
     assert isinstance(sender, LogEmailSender)
     assert state.email_sender is sender
 
 
-def test_get_email_sender_uses_smtp_settings(state: State, smtp_settings: SMTPSettings) -> None:
+async def test_get_email_sender_uses_smtp_settings(
+    state: State,
+    smtp_settings: SMTPSettings,
+) -> None:
     settings = Settings(_env_file=None, smtp=smtp_settings)
 
-    sender = get_email_sender(settings, state)
+    sender = await get_email_sender(settings, state)
 
     assert isinstance(sender, SMTPEmailSender)
     assert sender.smtp_settings is settings.smtp
     assert state.email_sender is sender
 
 
-def test_get_email_sender_reuses_cached_sender(state: State, smtp_settings: SMTPSettings) -> None:
-    first = get_email_sender(Settings(_env_file=None, smtp=None), state)
-    second = get_email_sender(Settings(_env_file=None, smtp=smtp_settings), state)
+async def test_get_email_sender_reuses_cached_sender(
+    state: State,
+    smtp_settings: SMTPSettings,
+) -> None:
+    first = await get_email_sender(Settings(_env_file=None, smtp=None), state)
+    second = await get_email_sender(Settings(_env_file=None, smtp=smtp_settings), state)
 
     assert second is first
 
 
-def test_get_email_sender_returns_preset_sender(
+async def test_get_email_sender_returns_preset_sender(
     state: State,
     smtp_settings: SMTPSettings,
 ) -> None:
     preset = LogEmailSender()
     state.email_sender = preset
 
-    sender = get_email_sender(Settings(_env_file=None, smtp=smtp_settings), state)
+    sender = await get_email_sender(Settings(_env_file=None, smtp=smtp_settings), state)
 
     assert sender is preset
 
