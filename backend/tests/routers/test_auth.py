@@ -372,6 +372,15 @@ async def test_logout_without_provider_support_ends_session(
     assert (await client.get("/api/profile/@me")).status_code == 401
 
 
+def expire_stored_tokens(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the tokens the fake provider issued look expired."""
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        TokenValidator,
+        lambda: ExpiredTokenValidator(nonce="", expired=frozenset({"access-token", "id-token"})),
+    )
+
+
 async def test_failed_refresh_clears_tokens(
     client: AsyncClient,
     app: FastAPI,
@@ -384,11 +393,7 @@ async def test_failed_refresh_clears_tokens(
     await complete_login_with_real_auth(client, app, monkeypatch, auth)
 
     # The stored tokens are expired and the provider refuses to refresh them.
-    monkeypatch.setitem(
-        app.dependency_overrides,
-        TokenValidator,
-        lambda: ExpiredTokenValidator(nonce="", expired=frozenset({"access-token", "id-token"})),
-    )
+    expire_stored_tokens(app, monkeypatch)
 
     refreshed: list[str] = []
 
@@ -411,6 +416,53 @@ async def test_failed_refresh_clears_tokens(
         assert identity.refresh_token is None
         assert identity.refresh_token_expiry is None
         assert identity.id_token is None
+
+
+async def test_expired_tokens_are_refreshed(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    expire_stored_tokens(app, monkeypatch)
+
+    refreshed: list[str] = []
+
+    async def refresh_token(self: OAuth2Client, refresh_token: str) -> TokenExchangeResponse:
+        refreshed.append(refresh_token)
+        return TokenExchangeResponse(
+            access_token="access-token-2",  # noqa: S106
+            expires_in=300,
+            refresh_expires_in=1800,
+            refresh_token="refresh-token-2",  # noqa: S106
+            token_type="Bearer",  # noqa: S106
+            id_token="id-token-2",  # noqa: S106
+            scope="openid email profile",
+            expires_at=4102444800,
+        )
+
+    monkeypatch.setattr(OAuth2Client, "refresh_token", refresh_token)
+
+    response = await client.get("/api/profile/@me")
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "testuser"
+    assert refreshed == ["refresh-token"]
+
+    # The refreshed tokens replace the expired ones and are reused afterwards.
+    assert (await client.get("/api/profile/@me")).status_code == 200
+    assert refreshed == ["refresh-token"]
+
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token == "access-token-2"  # noqa: S105
+        assert identity.refresh_token == "refresh-token-2"  # noqa: S105
+        assert identity.id_token == "id-token-2"  # noqa: S105
 
 
 async def test_logout_clears_stored_tokens(
