@@ -28,6 +28,10 @@ class CookieSession(BaseModel):
             raise ValueError("user_id and login_at must be set together")
         return self
 
+    def clear_login(self) -> None:
+        self.user_id = None
+        self.login_at = None
+
 
 async def get_cookie_session(request: Request) -> AsyncGenerator[CookieSession]:
     try:

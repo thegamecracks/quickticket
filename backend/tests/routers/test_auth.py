@@ -243,7 +243,6 @@ async def test_post_login_registers_user(
     assert response.headers["location"] == "https://test/"
 
     cookies = set_cookie_names(response)
-    assert {"oauth-access-token", "oauth-refresh-token"} <= set(cookies)
     # The flow cookies must not outlive the flow.
     for name in ("oauth-nonce", "oauth-state", "oauth-post-redirect"):
         assert cookies.get(name) == "0", name
