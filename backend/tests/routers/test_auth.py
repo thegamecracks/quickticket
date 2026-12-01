@@ -313,7 +313,7 @@ async def test_post_login_registers_user(
         assert identity.sub == "test-sub"
 
 
-async def test_logout_ends_session(
+async def test_logout_without_post_logout_keeps_session(
     client: AsyncClient,
     app: FastAPI,
     auth: AuthController,
@@ -329,8 +329,7 @@ async def test_logout_ends_session(
     assert response.headers["location"].startswith("https://idp.example/logout?")
 
     response = await client.get("/api/profile/@me")
-    assert response.status_code == 401
-    assert response.json() == {"detail": "Not authenticated"}
+    assert response.status_code == 200
 
 
 async def test_post_logout_ends_session(
@@ -360,6 +359,7 @@ async def test_logout_without_provider_support_ends_session(
     auth: AuthController,
     openid_provider_without_logout: OpenIDProvider,
     auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await complete_login_with_real_auth(client, app, monkeypatch, auth)
@@ -370,6 +370,15 @@ async def test_logout_without_provider_support_ends_session(
     assert response.headers["location"] == "https://test/"
 
     assert (await client.get("/api/profile/@me")).status_code == 401
+
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token is None
+        assert identity.access_token_expiry is None
+        assert identity.refresh_token is None
+        assert identity.refresh_token_expiry is None
+        assert identity.id_token is None
 
 
 def expire_stored_tokens(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -465,7 +474,7 @@ async def test_expired_tokens_are_refreshed(
         assert identity.id_token == "id-token-2"  # noqa: S105
 
 
-async def test_logout_clears_stored_tokens(
+async def test_post_logout_clears_stored_tokens(
     client: AsyncClient,
     app: FastAPI,
     auth: AuthController,
@@ -476,8 +485,12 @@ async def test_logout_clears_stored_tokens(
 ) -> None:
     await complete_login_with_real_auth(client, app, monkeypatch, auth)
 
-    response = await client.post("/api/auth/logout")
-    assert response.status_code == 303
+    logout = await client.post("/api/auth/logout")
+    assert logout.status_code == 303
+    state = parse_qs(urlparse(logout.headers["location"]).query)["state"][0]
+
+    response = await client.get("/api/auth/post-logout", params={"state": state})
+    assert response.status_code == 307
 
     # Logging out must not leave a usable refresh token behind.
     async with make_session.begin() as session:

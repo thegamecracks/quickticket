@@ -180,13 +180,15 @@ async def oauth_validate(
     },
 )
 async def oauth_logout(
+    # Dependencies
+    client: OAuth2ClientDep,
+    request: Request,
+    registration: RegistrationControllerDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
     cookies: OAuthCookieControllerDep,
     cookie_session: CookieSessionDep,
+    # Optional
     redirect_uri: RedirectUriDep,
-    client: OAuth2ClientDep,
-    registration: RegistrationControllerDep,
-    request: Request,
-    identity_tokens: OptionalIdentityAndTokensDep,
 ) -> NoReturn:
     """Redirect the user to logout at the OpenID provider.
 
@@ -199,12 +201,6 @@ async def oauth_logout(
     id_token_hint = None
     if identity is not None:  # Token can be expired/invalid
         id_token_hint = await identity.awaitable_attrs.id_token
-        # Do not leave a usable refresh token behind after logging out.
-        registration.clear_tokens(identity)
-
-    # End the session immediately. The user may never reach the provider's logout
-    # page, so waiting for /post-logout would leave them logged in here.
-    cookie_session.clear_login()
 
     try:
         url, state = client.create_logout_url(
@@ -213,7 +209,7 @@ async def oauth_logout(
         )
     except RPLogoutUnsupported:
         # Can't ask user to logout on the OpenID provider
-        cookies.delete_all()
+        _mark_user_as_logged_out(registration, identity_tokens, cookies, cookie_session)
         return cookies.force_redirect(redirect_uri, 307)
 
     cookies.set_state(state, max_age=LOGOUT_EXPIRY)
@@ -241,6 +237,8 @@ async def oauth_post_logout(
     ],
     state_cookie: Annotated[str, OAuthStateCookie],
     # Dependencies
+    registration: RegistrationControllerDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
     cookies: OAuthCookieControllerDep,
     cookie_session: CookieSessionDep,
     # Optional
@@ -251,6 +249,19 @@ async def oauth_post_logout(
         log.debug("?state= query mismatch with state cookie, possible CSRF")
         raise HTTPException(400, "Invalid or expired state")
 
+    _mark_user_as_logged_out(registration, identity_tokens, cookies, cookie_session)
+    return cookies.force_redirect(redirect_uri, 307)
+
+
+def _mark_user_as_logged_out(
+    registration: RegistrationControllerDep,
+    identity_tokens: OptionalIdentityAndTokensDep,
+    cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
+) -> None:
     cookies.delete_all()
     cookie_session.clear_login()
-    return cookies.force_redirect(redirect_uri, 307)
+
+    identity, _ = identity_tokens
+    if identity is not None:
+        registration.clear_tokens(identity)
