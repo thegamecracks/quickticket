@@ -5,8 +5,8 @@
 // Datetimes are ISO 8601 strings, as the API will return them.
 // Money amounts are integers in the currency's smallest unit (cents).
 
-import type { Address, Notification, ProfileOrganizationMember, User } from '../features/account/types';
-import { OrganizationMemberPermissions } from '../features/account/types';
+import type { Profile, ProfileAddress } from '../api/model';
+import type { Notification } from '../features/account/types';
 import type { Event, Venue } from '../features/events/types';
 import type { Ticket } from '../features/tickets/types';
 import type { Money } from './types';
@@ -17,10 +17,9 @@ const CAD = (amount: number): Money => ({ amount, currency: 'CAD' });
 // Addresses (from mockdata.sql `address`)
 // ---------------------------------------------------------------------------
 
-export const MockAddresses: Address[] = [
+export const MockAddresses: ProfileAddress[] = [
   {
     id: 'fdb0140f-fee0-4ffc-a0ca-1cbaaff1294e',
-    user_id: 'eec50538-0edc-469b-b441-01b95b2f86c1',
     line_1: '200 Bloor St. E.',
     line_2: '',
     city: 'Whitehorse',
@@ -29,7 +28,6 @@ export const MockAddresses: Address[] = [
   },
   {
     id: '9b1554f1-e8fe-40f6-977d-6f7fef50efa9',
-    user_id: '0daec970-3840-4aad-b2fb-05c1e4fa635d',
     line_1: '4201 Bank St.',
     line_2: '',
     city: 'Toronto',
@@ -38,7 +36,6 @@ export const MockAddresses: Address[] = [
   },
   {
     id: 'deed70ce-32c8-4bdf-b3a5-3722615ef91d',
-    user_id: '3529c963-84c7-4e26-8017-b1805d0a4280',
     line_1: '200 Bloor St. E.',
     line_2: '',
     city: 'Victoria',
@@ -51,34 +48,18 @@ export const MockAddresses: Address[] = [
 // Users (from mockdata.sql `account`)
 // ---------------------------------------------------------------------------
 
-/** Build a profile membership row (routers.profile `ProfileOrganizationMember`). */
-const mockMembership = (
-  organizationId: string,
-  accountId: string,
-  permissions: number = OrganizationMemberPermissions.ADMINISTRATOR,
-): ProfileOrganizationMember => ({
-  organization_id: organizationId,
-  user_id: accountId,
-  permissions,
-  joined_at: '2026-08-01T12:00:00.000Z',
-});
-
 /** Primary mock user: James Smith, the first account in mockdata.sql. */
-export const MockUser: User = {
+export const MockUser: Profile = {
   id: 'eec50538-0edc-469b-b441-01b95b2f86c1',
   created_at: '2026-09-01T12:00:00.000Z',
   display_name: 'James Smith',
   first_name: 'James',
   last_name: 'Smith',
   email: 'james.smith0@example.com',
-  addresses: [MockAddresses[0]],
-  organization_members: [
-    mockMembership('2cbd7222-4fd3-4cef-9500-79746e76da89', 'eec50538-0edc-469b-b441-01b95b2f86c1'),
-  ],
 };
 
 /** Additional users for lists / ticket holders. */
-export const MockUsers: User[] = [
+export const MockUsers: Profile[] = [
   MockUser,
   {
     id: '0daec970-3840-4aad-b2fb-05c1e4fa635d',
@@ -87,10 +68,6 @@ export const MockUsers: User[] = [
     first_name: 'Julia',
     last_name: 'Lopez',
     email: 'julia.lopez11@example.com',
-    addresses: [MockAddresses[1]],
-    organization_members: [
-      mockMembership('8e21c0af-d7a0-4f06-940c-b23728ae59e1', '0daec970-3840-4aad-b2fb-05c1e4fa635d'),
-    ],
   },
   {
     id: '3529c963-84c7-4e26-8017-b1805d0a4280',
@@ -99,8 +76,6 @@ export const MockUsers: User[] = [
     first_name: 'Elijah',
     last_name: 'Taylor',
     email: 'elijah.taylor16@example.com',
-    addresses: [MockAddresses[2]],
-    organization_members: [],
   },
 ];
 

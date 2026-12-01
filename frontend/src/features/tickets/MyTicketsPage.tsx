@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import type { Profile } from '../../api/model';
 import { LoadMoreButton } from '../../components/LoadMoreButton';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
@@ -7,14 +8,13 @@ import { useAuth } from '../../lib/auth';
 import { calcDateLongTimeMediumRange } from '../../lib/general';
 import { getMockEvent, MockTickets } from '../../lib/mocks';
 import { PAGE_SIZE, type Paged } from '../../lib/pagination';
-import type { User } from '../account/types';
 import type { Ticket } from './types';
 
 // TODO: replace this mock fetcher with the real endpoint once a
 // GET /tickets list endpoint exists:
 //   api.get('/tickets', { params: { limit, next } })
 // It mimics the backend's keyset pagination so only the queryFn changes.
-const fetchMyTicketsPage = (user: User, next: string | null): Paged<Ticket> => {
+const fetchMyTicketsPage = (user: Profile, next: string | null): Paged<Ticket> => {
   const mine = MockTickets.filter((ticket) => ticket.user_id === user.id);
   const offset = next === null ? 0 : Number(next);
   const items = mine.slice(offset, offset + PAGE_SIZE);

@@ -39,3 +39,7 @@ verified in the browser (`bun run dev`).
 - Keep a component in its feature folder until a second feature needs it, then
   promote it to `src/components/`.
 - `VITE_GOOGLE_MAPS_API_KEY` / `VITE_GOOGLE_MAPS_MAP_ID` configure maps.
+
+## Docs
+
+- Orval: https://orval.dev/llms.txt

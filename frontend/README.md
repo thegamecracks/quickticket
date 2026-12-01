@@ -25,7 +25,7 @@ bun run dev  # start the dev server at http://localhost:5173
 For the backend, make sure to set a `.env` file to reach the backend:
 
 ```ini
-VITE_API_URL=http://127.0.0.1:8000/api
+VITE_API_URL=http://localhost:8000/api
 ```
 
 If you also want Google Maps support, you'll need to set

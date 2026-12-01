@@ -1,12 +1,12 @@
 import { Link, useNavigate } from 'react-router';
 
-import { useGetOrganization } from '../../api';
+import { useGetOrganization, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
-import { isAdministrator } from '../account/types';
+import { isAdministrator } from '../../lib/organizations';
 
 /**
  * The signed-in organizer's own organization: its venues (with a link to
@@ -16,9 +16,12 @@ export default function MyOrganizationPage() {
   const { user } = useAuth();
 
   // A user owns at most one organization; any administrator membership is it.
-  const orgId = user?.organization_members.find(isAdministrator)?.organization_id;
+  const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null },
+  });
+  const orgId = members?.find(isAdministrator)?.organization_id;
 
-  if (user === undefined) {
+  if (user === undefined || (user != null && membersPending)) {
     return (
       <PageLayout fallbackTitle="My Organization">
         <SkeletonRows rows={3} />

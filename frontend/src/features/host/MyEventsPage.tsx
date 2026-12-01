@@ -1,21 +1,24 @@
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useGetEventsInfinite } from '../../api';
+import { useGetEventsInfinite, useProfileOrganizationMembers } from '../../api';
 import EventCard from '../../components/EventCard';
 import EventCardSkeleton from '../../components/EventCardSkeleton';
 import PageLayout from '../../components/PageLayout';
 import { Pagination, safePage } from '../../components/Pagination';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
+import { isAdministrator } from '../../lib/organizations';
 import { PAGE_SIZE } from '../../lib/pagination';
-import { isAdministrator } from '../account/types';
 
 export default function MyEventsPage() {
   const { user } = useAuth();
 
-  const orgId = user?.organization_members.find(isAdministrator)?.organization_id;
+  const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null },
+  });
+  const orgId = members?.find(isAdministrator)?.organization_id;
 
-  if (user === undefined) {
+  if (user === undefined || (user != null && membersPending)) {
     return (
       <PageLayout title="My Events">
         <SkeletonRows rows={3} />

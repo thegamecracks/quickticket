@@ -12,14 +12,15 @@ import {
   useCreateVenue,
   useEditVenue,
   useGetVenue,
+  useProfileOrganizationMembers,
 } from '../../api';
 import type { VenueRead, VenueUpdate } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { type GeocodedAddress, geocodeAddress, reverseGeocodeCoords } from '../../lib/geocode';
+import { isAdministrator } from '../../lib/organizations';
 import type { Point } from '../../lib/types';
-import { isAdministrator, isOrganizationAdministrator } from '../account/types';
 
 type AddressFields = GeocodedAddress;
 
@@ -223,7 +224,10 @@ function VenueFormBody({
   const [addressSeeding, setAddressSeeding] = useState(false);
 
   // Only administrators of an organization can create venues in it.
-  const adminMemberships = useMemo(() => user?.organization_members.filter(isAdministrator) ?? [], [user]);
+  const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null, refetchOnMount: 'always' },
+  });
+  const adminMemberships = useMemo(() => members?.filter(isAdministrator) ?? [], [members]);
 
   // The organization picker (and its name lookups) only exist for create
   // mode with multiple admin organizations.
@@ -306,7 +310,7 @@ function VenueFormBody({
     };
   }, [venue, geocodingLib]);
 
-  const canEdit = venue ? isOrganizationAdministrator(user, venue.organization.id) : true;
+  const canEdit = venue ? adminMemberships.some((m) => m.organization_id === venue.organization.id) : true;
 
   const updateField = (field: keyof VenueFormState, value: string) => {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -427,7 +431,7 @@ function VenueFormBody({
 
   const content = (
     <>
-      {user === undefined ? (
+      {user === undefined || (user != null && membersPending) ? (
         <p className="text-base-content/70">Checking permissions...</p>
       ) : !canEdit ? (
         <div role="alert" className="alert alert-error">
