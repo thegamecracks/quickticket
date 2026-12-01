@@ -259,6 +259,14 @@ async def get_or_refresh_identity(
 
     tokens = await _refresh_tokens(validator, client, registration, identity)
     if tokens is None:
+        _clear_tokens(identity)
+        # If an exception is raised downstream, our token clearing will get
+        # rolled back unless we commit early. Keep in mind this may unintentionally
+        # commit entities from upstream dependencies too.
+        #
+        # Alternative solution would be using a second session, but nested sessions
+        # don't work in unit tests due to in-memory SQLite with savepoints.
+        await session.commit()
         return None, None
 
     return identity, tokens

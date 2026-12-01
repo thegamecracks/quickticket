@@ -1,13 +1,15 @@
 import hashlib
 from base64 import urlsafe_b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from authlib.integrations.base_client import OAuthError
 from fastapi import FastAPI
 from httpx2 import AsyncClient, Response as HTTPResponse
+from joserfc.errors import ExpiredTokenError
 from pydantic import HttpUrl
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -182,6 +184,23 @@ class FakeTokenValidator:
         )
 
 
+@dataclass
+class ExpiredTokenValidator(FakeTokenValidator):
+    """Report the raw tokens the fake provider issued as expired."""
+
+    expired: frozenset[str] = field(default_factory=frozenset)
+
+    def parse_access_token(self, raw: str) -> AccessToken:
+        if raw in self.expired:
+            raise ExpiredTokenError("exp")
+        return super().parse_access_token(raw)
+
+    def parse_id_token(self, raw: str) -> IdToken:
+        if raw in self.expired:
+            raise ExpiredTokenError("exp")
+        return super().parse_id_token(raw)
+
+
 @pytest.fixture
 def auth_settings(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Settings:
     """Add the OpenID and frontend settings the login flow requires."""
@@ -351,6 +370,47 @@ async def test_logout_without_provider_support_ends_session(
     assert response.headers["location"] == "https://test/"
 
     assert (await client.get("/api/profile/@me")).status_code == 401
+
+
+async def test_failed_refresh_clears_tokens(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    # The stored tokens are expired and the provider refuses to refresh them.
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        TokenValidator,
+        lambda: ExpiredTokenValidator(nonce="", expired=frozenset({"access-token", "id-token"})),
+    )
+
+    refreshed: list[str] = []
+
+    async def refresh_token(self: OAuth2Client, refresh_token: str) -> TokenExchangeResponse:
+        refreshed.append(refresh_token)
+        raise OAuthError(error="invalid_grant")
+
+    monkeypatch.setattr(OAuth2Client, "refresh_token", refresh_token)
+
+    response = await client.get("/api/profile/@me")
+    assert response.status_code == 401
+    assert refreshed == ["refresh-token"]
+
+    # The dead tokens must not be retried on every request.
+    async with make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token is None
+        assert identity.access_token_expiry is None
+        assert identity.refresh_token is None
+        assert identity.refresh_token_expiry is None
+        assert identity.id_token is None
 
 
 async def test_profile_returns_registered_user(
