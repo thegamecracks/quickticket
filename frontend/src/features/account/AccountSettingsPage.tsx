@@ -1,8 +1,13 @@
+import { useProfileAddresses, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { useAuth } from '../../lib/auth';
-import { isAdministrator } from './types';
+import { isAdministrator } from '../../lib/organizations';
+
 export default function AccountSettingsPage() {
   const { user } = useAuth();
+  const { data: addresses } = useProfileAddresses({ query: { enabled: user != null } });
+  const { data: members } = useProfileOrganizationMembers({ query: { enabled: user != null } });
+
   return (
     <PageLayout title="Account Settings">
       <div className="flex flex-col text-accent space-y-5">
@@ -15,16 +20,14 @@ export default function AccountSettingsPage() {
         </p>
         <p>
           Addresses:{' '}
-          {user?.addresses.length
-            ? user.addresses.map((a) => `${a.line_1}, ${a.city}, ${a.province} ${a.postal_code}`).join(' | ')
+          {addresses?.length
+            ? addresses.map((a) => `${a.line_1}, ${a.city}, ${a.province} ${a.postal_code}`).join(' | ')
             : 'none'}
         </p>
         <p>
           Organizations:{' '}
-          {user?.organization_members.length
-            ? user.organization_members
-                .map((m) => (isAdministrator(m) ? `${m.organization_id} (admin)` : m.organization_id))
-                .join(', ')
+          {members?.length
+            ? members.map((m) => (isAdministrator(m) ? `${m.organization_id} (admin)` : m.organization_id)).join(', ')
             : 'none'}
         </p>
       </div>

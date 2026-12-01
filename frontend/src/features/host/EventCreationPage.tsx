@@ -2,12 +2,12 @@ import { APIProvider } from '@vis.gl/react-google-maps';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
-import { useGetOrganization } from '../../api';
+import { useGetOrganization, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { isAdministrator } from '../account/types';
 import { type CreateEventStage, StepHeader, StepRail } from './CreateEventFlow';
+import { isAdministrator } from '../../lib/organizations';
 import EventForm from './EventForm';
 import { OrganizationForm } from './OrganizationForm';
 import { VenueForm } from './VenueForm';
@@ -38,9 +38,12 @@ function FlowLayout({ stage, children }: { stage: CreateEventStage; children: Re
 export default function EventCreationPage() {
   const { user, login } = useAuth();
 
-  const membershipOrgId = user?.organization_members.find(isAdministrator)?.organization_id;
+  const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null },
+  });
+  const membershipOrgId = members?.find(isAdministrator)?.organization_id;
 
-  if (user === undefined) {
+  if (user === undefined || (user != null && membersPending)) {
     return (
       <FlowLayout stage="organization">
         <SkeletonRows rows={3} />

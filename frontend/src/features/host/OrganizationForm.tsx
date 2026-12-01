@@ -2,12 +2,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { type SubmitEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { getGetOrganizationQueryKey, useCreateOrganization, useEditOrganization, useGetOrganization } from '../../api';
+import {
+  getGetOrganizationQueryKey,
+  useCreateOrganization,
+  useEditOrganization,
+  useGetOrganization,
+  useProfileOrganizationMembers,
+} from '../../api';
 import type { OrganizationRead } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { isAdministrator, isOrganizationAdministrator } from '../account/types';
+import { isAdministrator } from '../../lib/organizations';
 
 // Mirrors backend validators.DisplayNameField (3–128 characters).
 const DISPLAY_NAME_MIN = 3;
@@ -95,7 +101,7 @@ function OrganizationFormBody({
 }) {
   const isEdit = Boolean(organization);
   const navigate = useNavigate();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, isOrganizationAdministrator } = useAuth();
 
   const [displayName, setDisplayName] = useState(organization?.display_name ?? '');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -115,8 +121,11 @@ function OrganizationFormBody({
   const saving = createOrganization.isPending || editOrganization.isPending;
 
   // A user can only ever own one organization (the backend rejects a second).
-  const adminMemberships = user?.organization_members.filter(isAdministrator) ?? [];
-  const canEdit = organization ? isOrganizationAdministrator(user, organization.id) : true;
+  const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null },
+  });
+  const adminMemberships = members?.filter(isAdministrator) ?? [];
+  const canEdit = organization ? isOrganizationAdministrator(organization.id) : true;
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -180,7 +189,7 @@ function OrganizationFormBody({
 
   const content = (
     <>
-      {user === undefined ? (
+      {user === undefined || (user != null && membersPending) ? (
         <p className="text-base-content/70">Checking permissions...</p>
       ) : !canEdit ? (
         <div role="alert" className="alert alert-error">
