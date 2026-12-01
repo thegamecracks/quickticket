@@ -2,7 +2,14 @@
 @import "./styles/markdown.css";
 
 @plugin "daisyui" {
-  themes:
-    light --default,
-    dark --prefersdark;
+  themes: all;
+}
+
+/*
+ * Secondary/muted text. 85% of base-content is the lowest opacity that keeps
+ * text-small body copy at WCAG AA (4.5:1) in every theme: at 70% six themes
+ * (retro, valentine, coffee, winter, caramellatte, silk) fell below it.
+ */
+@utility text-muted {
+  color: color-mix(in oklab, var(--color-base-content) 85%, transparent);
 }
