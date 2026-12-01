@@ -104,6 +104,22 @@ class OpenIDIdentity(Base, kw_only=True, repr=False):
     """The user that linked this provider's identity."""
 
     # Optional
+    access_token: Mapped[str | None] = mapped_column(default=None)
+    """The last known access token received from this provider.
+
+    Needed to authenticate to the Authorization Server.
+
+    """
+    access_token_expiry: Mapped[datetime | None] = mapped_column(default=None)
+    """When the access token will expire, e.g. 5 minutes."""
+    refresh_token: Mapped[str | None] = mapped_column(default=None)
+    """The last known refresh token received from this provider.
+
+    Needed to refresh the access token from the Authorization Server.
+
+    """
+    refresh_token_expiry: Mapped[datetime | None] = mapped_column(default=None)
+    """When the refresh token will expire, e.g. 1 day."""
     id_token: Mapped[str | None] = mapped_column(default=None)
     """The last known ID token received from this provider.
 
