@@ -22,6 +22,7 @@ from quickticket.dependencies.cookies import (
     OAuthNonceCookie,
     OAuthStateCookie,
 )
+from quickticket.dependencies.session import CookieSessionDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.oauth import RPLogoutUnsupported
 
@@ -180,6 +181,7 @@ async def oauth_validate(
 )
 async def oauth_logout(
     cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
     redirect_uri: RedirectUriDep,
     client: OAuth2ClientDep,
     request: Request,
@@ -196,6 +198,10 @@ async def oauth_logout(
     id_token_hint = None
     if identity is not None:  # Token can be expired/invalid
         id_token_hint = await identity.awaitable_attrs.id_token
+
+    # End the session immediately. The user may never reach the provider's logout
+    # page, so waiting for /post-logout would leave them logged in here.
+    cookie_session.clear_login()
 
     try:
         url, state = client.create_logout_url(
@@ -233,6 +239,7 @@ async def oauth_post_logout(
     state_cookie: Annotated[str, OAuthStateCookie],
     # Dependencies
     cookies: OAuthCookieControllerDep,
+    cookie_session: CookieSessionDep,
     # Optional
     redirect_uri: PostRedirectUriDep,
 ) -> NoReturn:
@@ -242,4 +249,5 @@ async def oauth_post_logout(
         raise HTTPException(400, "Invalid or expired state")
 
     cookies.delete_all()
+    cookie_session.clear_login()
     return cookies.force_redirect(redirect_uri, 307)

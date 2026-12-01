@@ -37,16 +37,34 @@ DISCOVERY = {
 """Discovery document for a provider that never needs to be contacted."""
 
 
-@pytest.fixture
-def openid_provider(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> OpenIDProvider:
-    """Fake only the network boundary, leaving the OAuth2 client real."""
+def install_provider(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    discovery: dict[str, Any],
+) -> OpenIDProvider:
     provider = OpenIDProvider(
         client_id="test-client",
         client_secret="test-secret",  # noqa: S106
-        discovery=DISCOVERY,
+        discovery=discovery,
     )
     monkeypatch.setitem(app.dependency_overrides, get_openid_provider, lambda: provider)
     return provider
+
+
+@pytest.fixture
+def openid_provider(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> OpenIDProvider:
+    """Fake only the network boundary, leaving the OAuth2 client real."""
+    return install_provider(app, monkeypatch, DISCOVERY)
+
+
+@pytest.fixture
+def openid_provider_without_logout(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> OpenIDProvider:
+    """A provider that does not support RP-initiated logout."""
+    discovery = {key: value for key, value in DISCOVERY.items() if key != "end_session_endpoint"}
+    return install_provider(app, monkeypatch, discovery)
 
 
 def code_challenge(code_verifier: str) -> str:
@@ -219,6 +237,20 @@ async def complete_login(
     return await client.get("/api/auth/post-login", params={"state": query["state"][0]})
 
 
+async def complete_login_with_real_auth(
+    client: AsyncClient,
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    auth: AuthController,
+) -> HTTPResponse:
+    """Complete a login and stop faking ``get_user`` for subsequent requests."""
+    response = await complete_login(client, app, monkeypatch, auth)
+    assert response.status_code == 303
+    # Exercise the real session -> user resolution.
+    monkeypatch.delitem(app.dependency_overrides, get_user, raising=False)
+    return response
+
+
 def set_cookie_names(response: HTTPResponse) -> dict[str, str]:
     """Map each Set-Cookie header's name to its Max-Age attribute."""
     return {
@@ -260,6 +292,65 @@ async def test_post_login_registers_user(
         assert identity is not None
         assert identity.issuer == "https://idp.example"
         assert identity.sub == "test-sub"
+
+
+async def test_logout_ends_session(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+    assert (await client.get("/api/profile/@me")).status_code == 200
+
+    response = await client.post("/api/auth/logout")
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("https://idp.example/logout?")
+
+    response = await client.get("/api/profile/@me")
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+async def test_post_logout_ends_session(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+    assert (await client.get("/api/profile/@me")).status_code == 200
+
+    logout = await client.post("/api/auth/logout")
+    state = parse_qs(urlparse(logout.headers["location"]).query)["state"][0]
+
+    response = await client.get("/api/auth/post-logout", params={"state": state})
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://test/"
+
+    assert (await client.get("/api/profile/@me")).status_code == 401
+
+
+async def test_logout_without_provider_support_ends_session(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider_without_logout: OpenIDProvider,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+    assert (await client.get("/api/profile/@me")).status_code == 200
+
+    response = await client.post("/api/auth/logout")
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://test/"
+
+    assert (await client.get("/api/profile/@me")).status_code == 401
 
 
 async def test_profile_returns_registered_user(

@@ -43,7 +43,9 @@ async def get_cookie_session(request: Request) -> AsyncGenerator[CookieSession]:
     try:
         yield session
     finally:
-        request.session.update(session.model_dump(mode="json"))
+        dumped = session.model_dump(mode="json", exclude_none=True)
+        request.session.clear()
+        request.session.update(dumped)
 
 
 CookieSessionDep = Annotated[
