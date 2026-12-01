@@ -516,3 +516,66 @@ async def test_profile_returns_registered_user(
     response = await client.get("/api/profile/@me")
     assert response.status_code == 401
     assert response.json() == {"detail": "Not authenticated"}
+
+
+@pytest.fixture
+def fake_token_validator(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answer token validation without fetching the provider's JWKs."""
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        TokenValidator,
+        lambda: FakeTokenValidator(nonce=""),
+    )
+
+
+@pytest.fixture
+def builtin_auth_settings(
+    app: FastAPI,
+    auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Settings:
+    """Enable the builtin frontend, which is what exposes the deprecated route."""
+    settings = auth_settings.model_copy(
+        update={"frontend": auth_settings.frontend.model_copy(update={"builtin": True})},
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    return settings
+
+
+async def test_validate_returns_access_token(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    builtin_auth_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    response = await client.get("/api/auth/validate")
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"access_token"}
+    assert data["access_token"]["raw"] == "access-token"
+    assert data["access_token"]["claims"]["sub"] == "test-sub"
+
+
+async def test_validate_requires_authentication(
+    client: AsyncClient,
+    openid_provider: OpenIDProvider,
+    builtin_auth_settings: Settings,
+    fake_token_validator: None,
+) -> None:
+    response = await client.get("/api/auth/validate")
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+async def test_validate_not_found_without_builtin_frontend(
+    client: AsyncClient,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    fake_token_validator: None,
+) -> None:
+    response = await client.get("/api/auth/validate")
+    assert response.status_code == 404
