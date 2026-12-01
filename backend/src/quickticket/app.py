@@ -24,6 +24,7 @@ from fastapi_injectable import register_app
 from PIL.Image import DecompressionBombError, UnidentifiedImageError
 from securecookies import SecureCookiesMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from starlette_csrf.middleware import CSRFMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -120,6 +121,17 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
     # them to the current response object. For this to work, it must wrap all other middleware
     # that may return its own response object, like the profiling response above.
     app.add_middleware(BaseHTTPMiddleware, dispatch=preserve_headers)
+
+    session_secret = settings.security.session_secret.get_secret_value()
+    if session_secret.startswith("insecure"):
+        log.warning("session_secret not set, using insecure hardcoded value")
+
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=session_secret,
+        session_cookie="quickticket_session",
+        # max_age=14 * 86400,
+    )
 
     # https://securecookies.thearchitector.dev/securecookies.html
     # Cookie encryption should generally be the outermost middleware.

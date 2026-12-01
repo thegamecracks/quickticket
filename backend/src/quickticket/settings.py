@@ -221,6 +221,8 @@ class SecuritySettings(BaseSettings):
         BACKEND__SECURITY__COOKIE_ENCRYPTION_SECRETS=["my-new-base64-secret", "Qfw1bmzNtFba8qLxYZzxtEDfgd4P58LCDKiuMezO6lU="]
 
     """  # noqa: E501
+    session_secret: Secret[str] = Secret("insecure_PNDrrgaiuPFXrfHCKhgfMv6sB9OzKcI1")
+    """The secret used for signing session cookies."""
     token_leeway: int = 30
     """The tolerance for time desync between the OpenID provider and the backend.
 
