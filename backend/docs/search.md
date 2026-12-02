@@ -45,8 +45,9 @@ organization) when it runs, and replaces the whole document with
 `POST /indexes/events/documents`. Because the document is rebuilt from current
 state:
 
-- duplicate tasks are redundant writes rather than corruption, so tasks are not
-  de-duplicated by ID;
+- duplicate tasks are redundant writes rather than corruption, so the queue does
+  not de-duplicate tasks by ID: `SearchIndexer` already collapses repeats within
+  a request, and everything beyond that is the queue's to tolerate;
 - out-of-order tasks still converge, so the queue does not need ordering, which
   asynctasq cannot provide anyway: `Dispatcher.dispatch` mints a fresh uuid4 per
   task and the worker runs ten tasks concurrently;
