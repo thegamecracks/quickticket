@@ -46,8 +46,7 @@ def create_banner_routes[T: BannerEntity](
 
     :param entity_cls:
         The entity class to add routes for. Must inherit from :class:`Base`.
-    :param get_organization_id:
-        The function for retrieving the entity's associated organization.
+    :param get_organization_id: The function to get the entity's organization.
     :returns: A router serving the entity's banner routes.
     :raises HTTPException: If the entity does not exist.
     """
