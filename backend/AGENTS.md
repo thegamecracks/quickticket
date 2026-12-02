@@ -57,6 +57,7 @@ def create_banner_routes[T: BannerEntity](
 - Cross-module architecture and known gaps → [`../docs/architecture/backend.md`](../docs/architecture/backend.md).
 - Changing a model or its request/response DTOs → [`docs/models.md`](docs/models.md).
 - Writing a migration → [`docs/migrations.md`](docs/migrations.md).
+- Touching search, its API keys, or Meilisearch → [`docs/search.md`](docs/search.md).
 - Planning, writing, or debugging tests → [`docs/testing.md`](docs/testing.md).
 - Writing a dependency → [`docs/dependencies.md`](docs/dependencies.md).
 - Running the app, SQLite/OpenID setup, Docker, worker → [`README.md`](README.md).
