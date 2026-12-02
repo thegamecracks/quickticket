@@ -31,6 +31,28 @@ line numbers.
 `tests/` mirrors `src/`: `src/quickticket/models/types.py` →
 `tests/models/test_types.py`.
 
+## Conventions
+
+Docstrings are Sphinx-style: a one-line summary, a blank line, prose saying why
+the code exists, then the fields.
+
+```python
+def create_banner_routes[T: BannerEntity](
+    entity_cls: type[T],
+    *,
+    get_organization_id: Callable[[T], OrganizationID],
+) -> APIRouter:
+    """Create a router for modifying an entity's banner.
+
+    :param entity_cls:
+        The entity class to add routes for. Must inherit from :class:`Base`.
+    :param get_organization_id:
+        The function for retrieving the entity's associated organization.
+    :returns: A router serving the entity's banner routes.
+    :raises HTTPException: If the entity does not exist.
+    """
+```
+
 ## Deeper docs
 
 - Changing a model → [`docs/agents/migrations.md`](docs/agents/migrations.md).
