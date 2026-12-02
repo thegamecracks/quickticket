@@ -327,6 +327,26 @@ async def test_fetch_search_key_reports_server_error() -> None:
             )
 
 
+class FakeClient:
+    """Stand in for httpx2.Client so the CLI test can inspect its kwargs."""
+
+    def __init__(self, **kwargs: object) -> None:
+        self.kwargs = kwargs
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        pass
+
+
+@pytest.fixture
+def search_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
+
+
 def test_init_key_requires_search_settings(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -346,12 +366,11 @@ def test_init_key_requires_search_settings(
 
 
 def test_init_key_reports_invalid_search_settings(
+    search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
-    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
     monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "short")
 
     result = CliRunner().invoke(main, ["search", "init-key"])
@@ -361,29 +380,17 @@ def test_init_key_reports_invalid_search_settings(
 
 
 def test_init_key_provisions_key(
+    search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     calls: list[tuple[dict[str, object], str]] = []
-
-    class FakeClient:
-        def __init__(self, **kwargs: object) -> None:
-            self.kwargs = kwargs
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            pass
 
     def fake_provision(client: FakeClient) -> str:
         calls.append((client.kwargs, "uid"))
         return SEARCH_KEY_UID
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
-    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
-    monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
     monkeypatch.setattr("httpx2.Client", FakeClient)
     monkeypatch.setattr("quickticket.search.provision_search_key", fake_provision)
 
@@ -403,26 +410,14 @@ def test_init_key_provisions_key(
 
 
 def test_init_key_reports_provisioning_failure(
+    search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    class FakeClient:
-        def __init__(self, **kwargs: object) -> None:
-            pass
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            pass
-
     def fake_provision(client: FakeClient) -> str:
         raise SearchKeyError("Meilisearch is unreachable")
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
-    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
-    monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
     monkeypatch.setattr("httpx2.Client", FakeClient)
     monkeypatch.setattr("quickticket.search.provision_search_key", fake_provision)
 
