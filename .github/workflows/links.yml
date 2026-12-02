@@ -3,36 +3,36 @@ name: Links
 on:
   push:
     paths:
-      - '.github/workflows/links.yml'
-      - '**.md'
-      - '**.mkd'
-      - '**.mdx'
-      - '**.mdown'
-      - '**.mdwn'
-      - '**.mkdn'
-      - '**.mkdown'
-      - '**.markdown'
-      - '**.html'
-      - '**.htm'
-      - '**.css'
-      - '**.txt'
-      - '**.xml'
+      - ".github/workflows/links.yml"
+      - "**.md"
+      - "**.mkd"
+      - "**.mdx"
+      - "**.mdown"
+      - "**.mdwn"
+      - "**.mkdn"
+      - "**.mkdown"
+      - "**.markdown"
+      - "**.html"
+      - "**.htm"
+      - "**.css"
+      - "**.txt"
+      - "**.xml"
   pull_request:
     paths:
-      - '.github/workflows/links.yml'
-      - '**.md'
-      - '**.mkd'
-      - '**.mdx'
-      - '**.mdown'
-      - '**.mdwn'
-      - '**.mkdn'
-      - '**.mkdown'
-      - '**.markdown'
-      - '**.html'
-      - '**.htm'
-      - '**.css'
-      - '**.txt'
-      - '**.xml'
+      - ".github/workflows/links.yml"
+      - "**.md"
+      - "**.mkd"
+      - "**.mdx"
+      - "**.mdown"
+      - "**.mdwn"
+      - "**.mkdn"
+      - "**.mkdown"
+      - "**.markdown"
+      - "**.html"
+      - "**.htm"
+      - "**.css"
+      - "**.txt"
+      - "**.xml"
 
 permissions: {}
 

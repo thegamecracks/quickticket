@@ -3,18 +3,18 @@ name: Backend tests
 on:
   push:
     branches:
-      - 'main'
+      - "main"
     paths:
-      - '.github/workflows/backend-test.yml'
-      - 'backend/**.py'
-      - 'backend/pyproject.toml'
-      - 'backend/uv.lock'
+      - ".github/workflows/backend-test.yml"
+      - "backend/**.py"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
   pull_request:
     paths:
-      - '.github/workflows/backend-test.yml'
-      - 'backend/**.py'
-      - 'backend/pyproject.toml'
-      - 'backend/uv.lock'
+      - ".github/workflows/backend-test.yml"
+      - "backend/**.py"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
 
 permissions: {}
 

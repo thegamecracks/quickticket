@@ -28,16 +28,16 @@ event changes such as weather warnings, delays, and cancellations.
 
 ## Resources
 
-| Dev Tools | Descriptions |
-|--:|:--|
+|                        Dev Tools | Descriptions |
+| -------------------------------: | :----------- |
 | [lychee](https://lychee.cli.rs/) | Link checker |
 
-| Deployment Tools | Descriptions |
-|--:|:--|
-| [Kubernetes](https://kubernetes.io/docs/) | Deployment |
+|                           Deployment Tools | Descriptions              |
+| -----------------------------------------: | :------------------------ |
+|  [Kubernetes](https://kubernetes.io/docs/) | Deployment                |
 | [Traefik](https://doc.traefik.io/traefik/) | Ingress (IngressRouteTCP) |
 
-| GitHub Actions | Descriptions |
-|--:|:--|
-| [ghcr-cleanup-action](https://github.com/dataaxiom/ghcr-cleanup-action) | GHCR image retention |
-| [zizmor](https://zizmor.sh/) | GitHub Actions security linter |
+|                                                          GitHub Actions | Descriptions                   |
+| ----------------------------------------------------------------------: | :----------------------------- |
+| [ghcr-cleanup-action](https://github.com/dataaxiom/ghcr-cleanup-action) | GHCR image retention           |
+|                                            [zizmor](https://zizmor.sh/) | GitHub Actions security linter |

@@ -37,23 +37,23 @@ diverse, inclusive, and healthy community.
 Examples of behavior that contributes to a positive environment for our
 community include:
 
-* Demonstrating empathy and kindness toward other people
-* Being respectful of differing opinions, viewpoints, and experiences
-* Giving and gracefully accepting constructive feedback
-* Accepting responsibility and apologizing to those affected by our mistakes,
+- Demonstrating empathy and kindness toward other people
+- Being respectful of differing opinions, viewpoints, and experiences
+- Giving and gracefully accepting constructive feedback
+- Accepting responsibility and apologizing to those affected by our mistakes,
   and learning from the experience
-* Focusing on what is best not just for us as individuals, but for the
+- Focusing on what is best not just for us as individuals, but for the
   overall community
 
 Examples of unacceptable behavior include:
 
-* The use of sexualized language or imagery, and sexual attention or
+- The use of sexualized language or imagery, and sexual attention or
   advances of any kind
-* Trolling, insulting or derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or email
+- Trolling, insulting or derogatory comments, and personal or political attacks
+- Public or private harassment
+- Publishing others' private information, such as a physical or email
   address, without their explicit permission
-* Other conduct which could reasonably be considered inappropriate in a
+- Other conduct which could reasonably be considered inappropriate in a
   professional setting
 
 ## Enforcement Responsibilities
@@ -126,7 +126,7 @@ Violating these terms may lead to a permanent ban.
 ### 4. Permanent Ban
 
 **Community Impact**: Demonstrating a pattern of violation of community
-standards, including sustained inappropriate behavior,  harassment of an
+standards, including sustained inappropriate behavior, harassment of an
 individual, or aggression toward or disparagement of classes of individuals.
 
 **Consequence**: A permanent ban from any sort of public interaction within
@@ -207,7 +207,7 @@ use of tools under this policy.
 The reason for our "human-in-the-loop" contribution policy is that processing
 patches, PRs, RFCs, and comments to QuickTicket is not free -- it takes a lot of
 maintainer time and energy to review those contributions! Sending the
-unreviewed output of an LLM to open source project maintainers *extracts* work
+unreviewed output of an LLM to open source project maintainers _extracts_ work
 from them in the form of design and code review, so we call this kind of
 contribution an "extractive contribution".
 
@@ -219,8 +219,8 @@ from the book [Working in Public][public] by Nadia Eghbal:
 
 > \"When attention is being appropriated, producers need to weigh the costs and
 > benefits of the transaction. To assess whether the appropriation of attention
-> is net-positive, it's useful to distinguish between *extractive* and
-> *non-extractive* contributions. Extractive contributions are those where the
+> is net-positive, it's useful to distinguish between _extractive_ and
+> _non-extractive_ contributions. Extractive contributions are those where the
 > marginal cost of reviewing and merging that contribution is greater than the
 > marginal benefit to the project's producers. In the case of a code
 > contribution, it might be a pull request that's too complex or unwieldy to
@@ -287,14 +287,14 @@ the principles of this policy:
 Our policy was informed by experiences in other communities:
 
 - [Fedora Council Policy Proposal: Policy on AI-Assisted Contributions (fetched
-  2025-10-01)][fedora]: Some of the text above was copied from the Fedora
+2025-10-01)][fedora]: Some of the text above was copied from the Fedora
   project policy proposal, which is licensed under the [Creative Commons
-  Attribution 4.0 International License][cca]. This link serves as attribution.
+Attribution 4.0 International License][cca]. This link serves as attribution.
 - [Rust draft policy on burdensome PRs][rust-burdensome]
 - [Seth Larson's post][security-slop]
   on slop security reports in the Python ecosystem
 - The METR paper [Measuring the Impact of Early-2025 AI on Experienced
-  Open-Source Developer Productivity][metr-paper].
+Open-Source Developer Productivity][metr-paper].
 - [QEMU bans use of AI content generators][qemu-ban]
 - [Slop is the new name for unwanted AI-generated content][ai-slop]
 

@@ -152,44 +152,44 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 
 ## Resources
 
-| Libraries | Descriptions |
-|--:|:--|
-| [aiosmtplib](https://aiosmtplib.readthedocs.io/) | Async SMTP client |
-| [aiosqlite](https://aiosqlite.omnilib.dev/en/stable/) | SQLite driver |
-| [alembic](https://alembic.sqlalchemy.org/en/latest/index.html) | Database migrations |
-| [anyio](https://anyio.readthedocs.io/) | Async I/O primitives |
-| [asgi-lifespan](https://github.com/florimondmanca/asgi-lifespan) | ASGI lifespan controller |
-| [asynctasq](https://github.com/adamrefaey/asynctasq) | Task queue |
-| [authlib](https://docs.authlib.org/en/latest/index.html) | OAuth2 client |
-| [click](https://click.palletsprojects.com/en/stable/) | CLI toolkit |
-| [coverage](https://coverage.readthedocs.io/en/latest/) | Code coverage |
-| [fastapi](https://fastapi.tiangolo.com/) | HTTP API framework |
-| [fastapi-injectable](https://fastapi-injectable.readthedocs.io/en/latest/index.html) | Reusable DI |
-| [httpx2](https://pydantic.dev/docs/httpx2/get-started/) | HTTP client |
-| [jinja2](https://jinja.palletsprojects.com/en/stable/) | Template engine |
-| [joserfc](https://jose.authlib.org/en/guide/jwt/) | JWT parsing and validation |
-| [limits](https://limits.readthedocs.io/en/stable/) | ratelimiter |
-| [obstore](https://developmentseed.org/obstore/latest/) | S3 client |
-| [pillow](https://pillow.readthedocs.io/en/stable/) | Image manipulation |
-| [psycopg](https://www.psycopg.org/psycopg3/docs/) | PostgreSQL driver |
-| [pydantic](https://pydantic.dev/docs/validation/latest/get-started/) | Data validation and serialization |
-| [pydantic-extra-types](https://github.com/pydantic/pydantic-extra-types) | Extra validation |
-| [pydantic-settings](https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/) | Settings management |
-| [pyinstrument](https://pyinstrument.readthedocs.io/en/latest/guide.html#profile-a-web-request-in-fastapi) | Sampling profiler |
-| [pytest](https://docs.pytest.org/en/stable/) | Test framework |
-| [redis](https://redis.io/docs/latest/develop/clients/redis-py/) | Redis client |
-| [rich](https://rich.readthedocs.io/en/stable/) | Rich text formatting |
-| [ruff](https://docs.astral.sh/ruff/) | Lint and format |
-| [sqlalchemy](https://docs.sqlalchemy.org/en/21/) | Database engine and ORM |
-| [starlette-csrf](https://github.com/frankie567/starlette-csrf) | CSRF double submit cookies |
-| [starlette-securecookies](https://github.com/thearchitector/starlette-securecookies) | Cookie encryption |
-| [ty](https://docs.astral.sh/ty/) | Type checker |
-| [tzdata](https://tzdata.python.org/) | IANA timezones |
-| [uvicorn](https://uvicorn.dev/) | ASGI webserver |
+|                                                                                                 Libraries | Descriptions                      |
+| --------------------------------------------------------------------------------------------------------: | :-------------------------------- |
+|                                                          [aiosmtplib](https://aiosmtplib.readthedocs.io/) | Async SMTP client                 |
+|                                                     [aiosqlite](https://aiosqlite.omnilib.dev/en/stable/) | SQLite driver                     |
+|                                            [alembic](https://alembic.sqlalchemy.org/en/latest/index.html) | Database migrations               |
+|                                                                    [anyio](https://anyio.readthedocs.io/) | Async I/O primitives              |
+|                                          [asgi-lifespan](https://github.com/florimondmanca/asgi-lifespan) | ASGI lifespan controller          |
+|                                                      [asynctasq](https://github.com/adamrefaey/asynctasq) | Task queue                        |
+|                                                  [authlib](https://docs.authlib.org/en/latest/index.html) | OAuth2 client                     |
+|                                                     [click](https://click.palletsprojects.com/en/stable/) | CLI toolkit                       |
+|                                                    [coverage](https://coverage.readthedocs.io/en/latest/) | Code coverage                     |
+|                                                                  [fastapi](https://fastapi.tiangolo.com/) | HTTP API framework                |
+|                      [fastapi-injectable](https://fastapi-injectable.readthedocs.io/en/latest/index.html) | Reusable DI                       |
+|                                                   [httpx2](https://pydantic.dev/docs/httpx2/get-started/) | HTTP client                       |
+|                                                    [jinja2](https://jinja.palletsprojects.com/en/stable/) | Template engine                   |
+|                                                         [joserfc](https://jose.authlib.org/en/guide/jwt/) | JWT parsing and validation        |
+|                                                        [limits](https://limits.readthedocs.io/en/stable/) | ratelimiter                       |
+|                                                    [obstore](https://developmentseed.org/obstore/latest/) | S3 client                         |
+|                                                        [pillow](https://pillow.readthedocs.io/en/stable/) | Image manipulation                |
+|                                                         [psycopg](https://www.psycopg.org/psycopg3/docs/) | PostgreSQL driver                 |
+|                                      [pydantic](https://pydantic.dev/docs/validation/latest/get-started/) | Data validation and serialization |
+|                                  [pydantic-extra-types](https://github.com/pydantic/pydantic-extra-types) | Extra validation                  |
+|              [pydantic-settings](https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/) | Settings management               |
+| [pyinstrument](https://pyinstrument.readthedocs.io/en/latest/guide.html#profile-a-web-request-in-fastapi) | Sampling profiler                 |
+|                                                              [pytest](https://docs.pytest.org/en/stable/) | Test framework                    |
+|                                           [redis](https://redis.io/docs/latest/develop/clients/redis-py/) | Redis client                      |
+|                                                            [rich](https://rich.readthedocs.io/en/stable/) | Rich text formatting              |
+|                                                                      [ruff](https://docs.astral.sh/ruff/) | Lint and format                   |
+|                                                          [sqlalchemy](https://docs.sqlalchemy.org/en/21/) | Database engine and ORM           |
+|                                            [starlette-csrf](https://github.com/frankie567/starlette-csrf) | CSRF double submit cookies        |
+|                      [starlette-securecookies](https://github.com/thearchitector/starlette-securecookies) | Cookie encryption                 |
+|                                                                          [ty](https://docs.astral.sh/ty/) | Type checker                      |
+|                                                                      [tzdata](https://tzdata.python.org/) | IANA timezones                    |
+|                                                                           [uvicorn](https://uvicorn.dev/) | ASGI webserver                    |
 
-| Services | Descriptions |
-|--:|:--|
-| [Garage S3](https://garagehq.deuxfleurs.fr/) | Self-hosted S3 |
-| [Keycloak](https://www.keycloak.org/guides) | OpenID provider |
+|                                                         Services | Descriptions        |
+| ---------------------------------------------------------------: | :------------------ |
+|                     [Garage S3](https://garagehq.deuxfleurs.fr/) | Self-hosted S3      |
+|                      [Keycloak](https://www.keycloak.org/guides) | OpenID provider     |
 | [PostgreSQL](https://www.postgresql.org/docs/current/index.html) | Relational database |
-| [Redis](https://redis.io/docs/latest/develop/) | Key-value store |
+|                   [Redis](https://redis.io/docs/latest/develop/) | Key-value store     |

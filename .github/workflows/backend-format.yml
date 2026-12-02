@@ -8,20 +8,20 @@ name: Backend format
 on:
   push:
     branches:
-      - 'main'
+      - "main"
     paths:
-      - '.github/workflows/backend-format.yml'
-      - 'backend/**.py'
-      - 'backend/**.md'
-      - 'backend/pyproject.toml'
-      - 'backend/uv.lock'
+      - ".github/workflows/backend-format.yml"
+      - "backend/**.py"
+      - "backend/**.md"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
   pull_request:
     paths:
-      - '.github/workflows/backend-format.yml'
-      - 'backend/**.py'
-      - 'backend/**.md'
-      - 'backend/pyproject.toml'
-      - 'backend/uv.lock'
+      - ".github/workflows/backend-format.yml"
+      - "backend/**.py"
+      - "backend/**.md"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
 
 permissions: {}
 

@@ -9,7 +9,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate   # RWO PVC — never two pods at once
+    type: Recreate # RWO PVC — never two pods at once
   selector:
     matchLabels:
       app: quickticket-postgres-prod
@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:18.4-alpine   # all PG majors get 5yr fixes; 18 = EOL 2030, keep dev/prod in sync
+          image: postgres:18.4-alpine # all PG majors get 5yr fixes; 18 = EOL 2030, keep dev/prod in sync
           ports:
             - containerPort: 5432
               name: pg

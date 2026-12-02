@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:18.4-alpine   # all PG majors get 5yr fixes; 18 = EOL 2030, keep dev/prod in sync
+          image: postgres:18.4-alpine # all PG majors get 5yr fixes; 18 = EOL 2030, keep dev/prod in sync
           ports:
             - containerPort: 5432
               name: pg

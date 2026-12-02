@@ -5,16 +5,16 @@
 A seam is the public boundary a test observes through. Tests live at these
 seams, so a refactor that preserves behavior leaves the suite passing.
 
-| Seam | Catches | Misses |
-| --- | --- | --- |
-| HTTP routes under `/api` | status codes, payloads, unknown-field rejection, authorization, cookies | middleware order, app wiring |
-| `ImageService.upload_banner`, `upload_thumbnail`, `get_url` | image processing, dedupe, object key layout | request validation |
-| `get_request_limits` | rule matching (method, route shape, root path) given a supplied rule table | enforcement (covered by the 429 tests) |
-| Paging params and `assert_keyset_walk` | filter bounds, keyset continuity, page invariants | per-endpoint ordering |
-| Auth routes, driven with the client's cookie jar | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session | JWT signatures and claims (faked at `TokenValidator`) |
-| `get_cookie_session` (stub `Request`) | which attributes are written back to the session, cleared login removal, malformed session reset | cookie transport, encryption, middleware order |
-| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors | real SMTP auth/TLS handshake, log wording |
-| `send_ticket_receipt(ticket_id).run()` | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation | dispatch/serialization, worker retry policy |
+| Seam                                                              | Catches                                                                                                                                                 | Misses                                                |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| HTTP routes under `/api`                                          | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                 | middleware order, app wiring                          |
+| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`       | image processing, dedupe, object key layout                                                                                                             | request validation                                    |
+| `get_request_limits`                                              | rule matching (method, route shape, root path) given a supplied rule table                                                                              | enforcement (covered by the 429 tests)                |
+| Paging params and `assert_keyset_walk`                            | filter bounds, keyset continuity, page invariants                                                                                                       | per-endpoint ordering                                 |
+| Auth routes, driven with the client's cookie jar                  | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session | JWT signatures and claims (faked at `TokenValidator`) |
+| `get_cookie_session` (stub `Request`)                             | which attributes are written back to the session, cleared login removal, malformed session reset                                                        | cookie transport, encryption, middleware order        |
+| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                 | real SMTP auth/TLS handshake, log wording             |
+| `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                     | dispatch/serialization, worker retry policy           |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -31,13 +31,13 @@ Every hit is either a bug or one of the two accepted exceptions below.
 Assert the behavior at the seam in the right column instead of at these
 internals:
 
-| Internal | Assert instead |
-| --- | --- |
-| `_process_image` | `ImageService` results, or the image route |
-| `MAX_*` and `MIN_*` constants | the rejection the limit produces |
-| Response field counts (`len(data) == 13`) | the response key set, or the fields that matter |
-| `inspect.signature`, `str(stmt.compile(...))` | the behavior the signature or SQL enables |
-| `TokenValidator`, `OAuth2Client.fetch_token` | the auth flow's outcome, with the provider faked at discovery |
+| Internal                                      | Assert instead                                                |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| `_process_image`                              | `ImageService` results, or the image route                    |
+| `MAX_*` and `MIN_*` constants                 | the rejection the limit produces                              |
+| Response field counts (`len(data) == 13`)     | the response key set, or the fields that matter               |
+| `inspect.signature`, `str(stmt.compile(...))` | the behavior the signature or SQL enables                     |
+| `TokenValidator`, `OAuth2Client.fetch_token`  | the auth flow's outcome, with the provider faked at discovery |
 
 Two accepted exceptions, where no seam observes the behavior:
 `_create_ratelimit_headers` in `tests/dependencies/test_ratelimits.py` (pure
@@ -133,7 +133,7 @@ test. To exercise the real resolution, delete that override with
 `monkeypatch.delitem(app.dependency_overrides, get_user)`.
 
 Sessions are signed and encrypted on the wire, so the route tests assert what
-the session *means* (a 401 after logout) and `tests/dependencies/test_session.py`
+the session _means_ (a 401 after logout) and `tests/dependencies/test_session.py`
 asserts what the dependency writes back, rather than decrypting `Set-Cookie`
 headers. Pinning the envelope belongs in `tests/test_app.py`.
 

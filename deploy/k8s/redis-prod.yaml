@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: redis
-          image: redis:8.2.9-alpine   # extended-support release (5yr fixes)
+          image: redis:8.2.9-alpine # extended-support release (5yr fixes)
           ports:
             - containerPort: 6379
               name: redis

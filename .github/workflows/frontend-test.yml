@@ -3,30 +3,30 @@ name: Frontend tests
 on:
   push:
     branches:
-      - 'main'
+      - "main"
     paths:
-      - '.github/workflows/frontend-test.yml'
-      - 'frontend/src/**'
-      - 'frontend/public/**'
-      - 'frontend/.oxlintrc.json'
-      - 'frontend/biome.json'
-      - 'frontend/bun.lock'
-      - 'frontend/index.html'
-      - 'frontend/package.json'
-      - 'frontend/tsconfig*.json'
-      - 'frontend/vite.config.ts'
+      - ".github/workflows/frontend-test.yml"
+      - "frontend/src/**"
+      - "frontend/public/**"
+      - "frontend/.oxlintrc.json"
+      - "frontend/biome.json"
+      - "frontend/bun.lock"
+      - "frontend/index.html"
+      - "frontend/package.json"
+      - "frontend/tsconfig*.json"
+      - "frontend/vite.config.ts"
   pull_request:
     paths:
-      - '.github/workflows/frontend-test.yml'
-      - 'frontend/src/**'
-      - 'frontend/public/**'
-      - 'frontend/.oxlintrc.json'
-      - 'frontend/biome.json'
-      - 'frontend/bun.lock'
-      - 'frontend/index.html'
-      - 'frontend/package.json'
-      - 'frontend/tsconfig*.json'
-      - 'frontend/vite.config.ts'
+      - ".github/workflows/frontend-test.yml"
+      - "frontend/src/**"
+      - "frontend/public/**"
+      - "frontend/.oxlintrc.json"
+      - "frontend/biome.json"
+      - "frontend/bun.lock"
+      - "frontend/index.html"
+      - "frontend/package.json"
+      - "frontend/tsconfig*.json"
+      - "frontend/vite.config.ts"
 
 permissions: {}
 
