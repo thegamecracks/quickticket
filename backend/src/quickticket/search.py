@@ -243,7 +243,7 @@ class SearchClient:
         spec: SearchKeySpec = DEFAULT_SEARCH_KEY_SPEC,
         retry_timeout: float = 30.0,
         retry_interval: float = 1.0,
-    ) -> str:
+    ) -> None:
         """Create or reconcile the search-only API key.
 
         Meilisearch generates a key's value from its UID and the master key,
@@ -252,14 +252,11 @@ class SearchClient:
         recreates it when they do not, and only updates its name and
         description in place.
 
-        Returns:
-            The UID of the search-only key.
-
         Raises:
             SearchKeyError: If the key cannot be provisioned.
 
         """
-        return await _retry(
+        await _retry(
             "provisioning the search-only API key",
             lambda: self._provision_key_once(spec=spec),
             error=SearchKeyError,
@@ -326,7 +323,7 @@ class SearchClient:
             missing_ok=True,
         )
 
-    async def _provision_key_once(self, *, spec: SearchKeySpec) -> str:
+    async def _provision_key_once(self, *, spec: SearchKeySpec) -> None:
         key = await self._call(
             "get API key",
             self._client.get_key(spec.uid),
@@ -340,7 +337,7 @@ class SearchClient:
                 error=SearchKeyError,
             )
             log.info("Provisioned search-only API key (uid=%s)", spec.uid)
-            return spec.uid
+            return
 
         same_actions = set(key.actions) == set(spec.actions)
         same_indexes = set(key.indexes) == set(spec.indexes)
@@ -357,7 +354,7 @@ class SearchClient:
                 self._client.create_key(spec.to_create()),
                 error=SearchKeyError,
             )
-            return spec.uid
+            return
 
         if key.name != spec.name or key.description != spec.description:
             await self._call(
@@ -370,7 +367,6 @@ class SearchClient:
             log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
 
         log.info("Search-only API key is up to date (uid=%s)", spec.uid)
-        return spec.uid
 
     async def _provision_index_once(self, *, spec: SearchIndexSpec) -> None:
         info = await self._call(

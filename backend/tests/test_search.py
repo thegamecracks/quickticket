@@ -69,9 +69,8 @@ async def test_provision_search_key_creates_key() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=0)
+        await client.provision_key(retry_timeout=0)
 
-    assert uid == SEARCH_KEY_UID
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/keys/{SEARCH_KEY_UID}"),
         ("POST", "/keys"),
@@ -114,9 +113,8 @@ async def test_provision_search_key_uses_spec() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(spec=spec, retry_timeout=0)
+        await client.provision_key(spec=spec, retry_timeout=0)
 
-    assert uid == spec.uid
     assert json.loads(requests[-1].content) == {
         "uid": spec.uid,
         "name": spec.name,
@@ -137,9 +135,8 @@ async def test_provision_search_key_leaves_matching_key_alone() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=0)
+        await client.provision_key(retry_timeout=0)
 
-    assert uid == SEARCH_KEY_UID
     assert [request.method for request in requests] == ["GET"]
 
 
@@ -158,9 +155,8 @@ async def test_provision_search_key_updates_metadata_in_place() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=0)
+        await client.provision_key(retry_timeout=0)
 
-    assert uid == SEARCH_KEY_UID
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/keys/{SEARCH_KEY_UID}"),
         ("PATCH", f"/keys/{SEARCH_KEY_UID}"),
@@ -188,9 +184,8 @@ async def test_provision_search_key_replaces_key_with_other_permissions() -> Non
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=0)
+        await client.provision_key(retry_timeout=0)
 
-    assert uid == SEARCH_KEY_UID
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/keys/{SEARCH_KEY_UID}"),
         ("DELETE", f"/keys/{SEARCH_KEY_UID}"),
@@ -239,9 +234,8 @@ async def test_provision_search_key_retries_connection_errors() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=1, retry_interval=0)
+        await client.provision_key(retry_timeout=1, retry_interval=0)
 
-    assert uid == SEARCH_KEY_UID
     assert attempts == 2
 
 
@@ -261,9 +255,8 @@ async def test_provision_search_key_retries_concurrent_creation() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=1, retry_interval=0)
+        await client.provision_key(retry_timeout=1, retry_interval=0)
 
-    assert uid == SEARCH_KEY_UID
     assert attempts == 3
 
 
@@ -281,9 +274,8 @@ async def test_provision_search_key_retries_server_errors() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        uid = await client.provision_key(retry_timeout=1, retry_interval=0)
+        await client.provision_key(retry_timeout=1, retry_interval=0)
 
-    assert uid == SEARCH_KEY_UID
     assert attempts == 2
 
 
