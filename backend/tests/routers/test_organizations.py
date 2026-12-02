@@ -105,7 +105,7 @@ async def test_create_organization_one_owner_only(
     first = response.json()
 
     response = await client.post("/api/organizations", json={"display_name": "Second Organization"})
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert response.json() == {"detail": "Already owns an organization"}
 
     async with make_session.begin() as session:

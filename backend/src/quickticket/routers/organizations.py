@@ -187,7 +187,7 @@ async def create_organization(
 ) -> Organization:
     """Create a new organization."""
     if await _owns_organization(session, user):
-        raise HTTPException(400, "Already owns an organization")
+        raise HTTPException(409, "Already owns an organization")
 
     created = Organization(
         display_name=organization.display_name,

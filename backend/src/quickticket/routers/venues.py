@@ -212,7 +212,7 @@ async def create_venue(
     )
     assert venue_count is not None
     if venue_count >= VENUE_LIMIT:
-        raise HTTPException(400, f"Reached maximum venue limit: {VENUE_LIMIT}")
+        raise HTTPException(409, f"Reached maximum venue limit: {VENUE_LIMIT}")
 
     # TODO: allow venue drafts?
     venue_orm = Venue(

@@ -520,7 +520,7 @@ async def test_create_venue_reached_limit(
             location_coords={"lat": 48.8584, "lng": 2.2945},
         ),
     )
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert response.json() == {"detail": f"Reached maximum venue limit: {VENUE_LIMIT}"}
 
 
