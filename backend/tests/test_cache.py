@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock
 
 import aiosqlite
 import pytest
-import time_machine
 from fastapi.datastructures import State
 from redis.asyncio import Redis
 
 from quickticket.cache import Cache, RedisCache, SQLiteCache
 from quickticket.dependencies.cache import get_cache
 from quickticket.settings import CacheSettings, Settings
+from tests.conftest import MakeTraveller
 
 
 async def test_sqlite_cache() -> None:
@@ -36,7 +36,7 @@ async def test_sqlite_cache() -> None:
         await cache.client.rollback()
 
 
-async def test_sqlite_cache_expiry() -> None:
+async def test_sqlite_cache_expiry(make_traveller: MakeTraveller) -> None:
     async with AsyncExitStack() as stack:
         cache = await get_cache(
             state=State(),
@@ -44,12 +44,12 @@ async def test_sqlite_cache_expiry() -> None:
             settings=Settings(cache=CacheSettings(url="sqlite:///:memory:")),
         )
         async with cache:
-            with time_machine.travel(datetime(2024, 1, 1, tzinfo=UTC), tick=False) as traveller:
-                await cache.set("a", "Hello world!", expiry=timedelta(seconds=1))
-                assert await cache.get("a") == "Hello world!"
+            traveller = make_traveller(datetime(2024, 1, 1, tzinfo=UTC))
+            await cache.set("a", "Hello world!", expiry=timedelta(seconds=1))
+            assert await cache.get("a") == "Hello world!"
 
-                traveller.shift(timedelta(seconds=2))
-                assert await cache.get("a") is None
+            traveller.shift(timedelta(seconds=2))
+            assert await cache.get("a") is None
 
 
 def _make_cache(backend: str) -> tuple[Cache, Any]:
