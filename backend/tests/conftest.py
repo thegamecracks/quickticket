@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
+import httpx2
 import pytest
 import time_machine
 from asgi_lifespan import LifespanManager
@@ -36,6 +37,8 @@ from quickticket.dependencies.db import (
     get_async_sessionmaker,
 )
 from quickticket.dependencies.images import MIN_FILESIZE
+from quickticket.dependencies.search import get_search_key_ttl
+from quickticket.dependencies.state import get_http_client, get_settings
 from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import Base, Location, Point, User
 from quickticket.settings import (
@@ -45,6 +48,7 @@ from quickticket.settings import (
     LogSettings,
     OpenAPISettings,
     S3Settings,
+    SearchSettings,
     SecuritySettings,
     Settings,
 )
@@ -369,6 +373,79 @@ async def app(
 async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(app), base_url="https://test") as client:
         yield client
+
+
+HttpHandler = Callable[[httpx2.Request], httpx2.Response]
+"""A handler for the app's MockTransport-backed HTTP client."""
+
+
+@pytest.fixture
+def mock_http_client(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[HttpHandler], list[httpx2.Request]]:
+    """Replace the app's HTTP client with a MockTransport handler.
+
+    Returns an installer that swaps in the handler and yields the list
+    recording every request the app sends through it.
+    """
+
+    def install(handler: HttpHandler) -> list[httpx2.Request]:
+        requests: list[httpx2.Request] = []
+
+        def record(request: httpx2.Request) -> httpx2.Response:
+            requests.append(request)
+            return handler(request)
+
+        async def get_client() -> AsyncGenerator[httpx2.AsyncClient]:
+            async with httpx2.AsyncClient(transport=httpx2.MockTransport(record)) as client:
+                yield client
+
+        monkeypatch.setitem(app.dependency_overrides, get_http_client, get_client)
+        return requests
+
+    return install
+
+
+@pytest.fixture
+def search_settings() -> SearchSettings:
+    return SearchSettings(
+        url="http://search:7700",
+        public_url="http://127.0.0.1:7700",
+        master_api_key="SearchMasterAPIKey",
+    )
+
+
+@pytest.fixture
+def use_search(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    mock_http_client: Callable[[HttpHandler], list[httpx2.Request]],
+) -> Callable[..., list[httpx2.Request]]:
+    """Configure the app's search settings, and optionally its HTTP client."""
+
+    def use(
+        search: SearchSettings | None,
+        handler: HttpHandler | None = None,
+        *,
+        ttl: float | None = None,
+    ) -> list[httpx2.Request]:
+        base = app.dependency_overrides[get_settings]()
+        settings = base.model_copy(update={"search": search})
+        monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+
+        if ttl is not None:
+
+            async def get_ttl() -> float:
+                return ttl
+
+            monkeypatch.setitem(app.dependency_overrides, get_search_key_ttl, get_ttl)
+
+        if handler is None:
+            return []
+        return mock_http_client(handler)
+
+    return use
 
 
 @pytest.fixture(scope="session")

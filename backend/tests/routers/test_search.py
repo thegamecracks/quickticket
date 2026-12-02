@@ -1,56 +1,10 @@
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import Callable
 
 import httpx2
-import pytest
-from fastapi import FastAPI
 from httpx2 import AsyncClient
 
-from quickticket.dependencies.search import get_search_key_ttl
-from quickticket.dependencies.state import get_http_client, get_settings
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
-
-Handler = Callable[[httpx2.Request], httpx2.Response]
-
-
-def use_search(
-    app: FastAPI,
-    monkeypatch: pytest.MonkeyPatch,
-    search: SearchSettings | None,
-    handler: Handler | None = None,
-    *,
-    ttl: float | None = None,
-) -> None:
-    base = app.dependency_overrides[get_settings]()
-    settings = base.model_copy(update={"search": search})
-    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
-
-    if ttl is not None:
-
-        async def get_ttl() -> float:
-            return ttl
-
-        monkeypatch.setitem(app.dependency_overrides, get_search_key_ttl, get_ttl)
-
-    if handler is None:
-        return
-
-    async def get_client() -> AsyncGenerator[httpx2.AsyncClient]:
-        async with httpx2.AsyncClient(
-            transport=httpx2.MockTransport(handler),
-        ) as client:
-            yield client
-
-    monkeypatch.setitem(app.dependency_overrides, get_http_client, get_client)
-
-
-def search_settings() -> SearchSettings:
-    return SearchSettings(
-        url="http://search:7700",
-        public_url="http://127.0.0.1:7700",
-        master_api_key="SearchMasterAPIKey",
-    )
-
 
 SEARCH_KEY_RESPONSE = {
     "uid": SEARCH_KEY_UID,
@@ -64,19 +18,19 @@ SEARCH_KEY_RESPONSE = {
     "updatedAt": "2024-01-01T00:00:00Z",
 }
 
+UseSearch = Callable[..., list[httpx2.Request]]
+
+
+def respond_with_key(request: httpx2.Request) -> httpx2.Response:
+    return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
+
 
 async def test_get_search_config(
-    app: FastAPI,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
 ) -> None:
-    requests: list[httpx2.Request] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
-
-    use_search(app, monkeypatch, search_settings(), handler)
+    requests = use_search(search_settings, respond_with_key)
 
     response = await client.get("/api/search/config")
 
@@ -92,11 +46,10 @@ async def test_get_search_config(
 
 
 async def test_get_search_config_unconfigured(
-    app: FastAPI,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
+    use_search: UseSearch,
 ) -> None:
-    use_search(app, monkeypatch, None)
+    use_search(None)
 
     response = await client.get("/api/search/config")
 
@@ -105,14 +58,14 @@ async def test_get_search_config_unconfigured(
 
 
 async def test_get_search_config_unavailable(
-    app: FastAPI,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
 ) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("Connection refused", request=request)
 
-    use_search(app, monkeypatch, search_settings(), handler)
+    use_search(search_settings, handler)
 
     response = await client.get("/api/search/config")
 
@@ -121,14 +74,14 @@ async def test_get_search_config_unavailable(
 
 
 async def test_get_search_config_missing_key(
-    app: FastAPI,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
 ) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(404, json={"code": "api_key_not_found"})
 
-    use_search(app, monkeypatch, search_settings(), handler)
+    use_search(search_settings, handler)
 
     response = await client.get("/api/search/config")
 
@@ -136,17 +89,11 @@ async def test_get_search_config_missing_key(
 
 
 async def test_get_search_config_caches_key(
-    app: FastAPI,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
 ) -> None:
-    requests: list[httpx2.Request] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
-
-    use_search(app, monkeypatch, search_settings(), handler)
+    requests = use_search(search_settings, respond_with_key)
 
     assert (await client.get("/api/search/config")).status_code == 200
     assert (await client.get("/api/search/config")).status_code == 200
@@ -154,17 +101,11 @@ async def test_get_search_config_caches_key(
 
 
 async def test_get_search_config_refetches_expired_key(
-    app: FastAPI,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
 ) -> None:
-    requests: list[httpx2.Request] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
-
-    use_search(app, monkeypatch, search_settings(), handler, ttl=0.0)
+    requests = use_search(search_settings, respond_with_key, ttl=0.0)
 
     assert (await client.get("/api/search/config")).status_code == 200
     assert (await client.get("/api/search/config")).status_code == 200
