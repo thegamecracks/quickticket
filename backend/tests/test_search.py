@@ -12,6 +12,7 @@ from quickticket.search import (
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
     SearchKeyError,
+    SearchKeySpec,
     fetch_search_key,
     provision_search_key,
 )
@@ -63,6 +64,47 @@ def test_provision_search_key_creates_key() -> None:
         "description": SEARCH_KEY_DESCRIPTION,
         "actions": ["search"],
         "indexes": ["events", "venues", "organizations"],
+        "expiresAt": None,
+    }
+
+
+def test_provision_search_key_uses_spec() -> None:
+    spec = SearchKeySpec(
+        uid="11111111-1111-4111-8111-111111111111",
+        name="Custom key",
+        description="Custom description",
+        actions=("search",),
+        indexes=("events",),
+    )
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/keys/{spec.uid}":
+            return httpx2.Response(404, json={"code": "api_key_not_found"})
+        if request.method == "POST" and request.url.path == "/keys":
+            return httpx2.Response(
+                201,
+                json=existing_key(
+                    uid=spec.uid,
+                    name=spec.name,
+                    description=spec.description,
+                    actions=list(spec.actions),
+                    indexes=list(spec.indexes),
+                ),
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, spec=spec, retry_timeout=0)
+
+    assert uid == spec.uid
+    assert json.loads(requests[-1].content) == {
+        "uid": spec.uid,
+        "name": spec.name,
+        "description": spec.description,
+        "actions": list(spec.actions),
+        "indexes": list(spec.indexes),
         "expiresAt": None,
     }
 

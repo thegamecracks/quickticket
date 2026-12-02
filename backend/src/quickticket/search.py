@@ -1,17 +1,19 @@
 import logging
 import time
-from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any, cast
 
 import httpx2
 
 __all__ = (
+    "DEFAULT_SEARCH_KEY_SPEC",
     "SEARCH_KEY_ACTIONS",
     "SEARCH_KEY_DESCRIPTION",
     "SEARCH_KEY_INDEXES",
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
     "SearchKeyError",
+    "SearchKeySpec",
     "fetch_search_key",
     "provision_search_key",
 )
@@ -39,6 +41,26 @@ SEARCH_KEY_INDEXES = ("events", "venues", "organizations")
 """The indexes the search-only key may search."""
 
 
+@dataclass(frozen=True, kw_only=True)
+class SearchKeySpec:
+    """The desired definition of the search-only API key."""
+
+    uid: str = SEARCH_KEY_UID
+    """The UID identifying the key."""
+    name: str = SEARCH_KEY_NAME
+    """The name shown in Meilisearch."""
+    description: str = SEARCH_KEY_DESCRIPTION
+    """The description shown in Meilisearch."""
+    actions: tuple[str, ...] = SEARCH_KEY_ACTIONS
+    """The actions the key may perform."""
+    indexes: tuple[str, ...] = SEARCH_KEY_INDEXES
+    """The indexes the key may access."""
+
+
+DEFAULT_SEARCH_KEY_SPEC = SearchKeySpec()
+"""The search-only key QuickTicket manages."""
+
+
 class SearchKeyError(RuntimeError):
     """Raised when the search-only API key cannot be provisioned."""
 
@@ -50,11 +72,7 @@ class _RetryableSearchKeyError(Exception):
 def provision_search_key(
     client: httpx2.Client,
     *,
-    uid: str = SEARCH_KEY_UID,
-    name: str = SEARCH_KEY_NAME,
-    description: str = SEARCH_KEY_DESCRIPTION,
-    actions: Sequence[str] = SEARCH_KEY_ACTIONS,
-    indexes: Sequence[str] = SEARCH_KEY_INDEXES,
+    spec: SearchKeySpec = DEFAULT_SEARCH_KEY_SPEC,
     retry_timeout: float = 30.0,
     retry_interval: float = 1.0,
 ) -> str:
@@ -76,14 +94,7 @@ def provision_search_key(
 
     while True:
         try:
-            return _provision_search_key_once(
-                client,
-                uid=uid,
-                name=name,
-                description=description,
-                actions=actions,
-                indexes=indexes,
-            )
+            return _provision_search_key_once(client, spec=spec)
         except _RetryableSearchKeyError as exc:
             if time.monotonic() >= deadline:
                 raise SearchKeyError(
@@ -97,57 +108,39 @@ def provision_search_key(
 def _provision_search_key_once(
     client: httpx2.Client,
     *,
-    uid: str,
-    name: str,
-    description: str,
-    actions: Sequence[str],
-    indexes: Sequence[str],
+    spec: SearchKeySpec,
 ) -> str:
-    response = _send(client, "GET", f"/keys/{uid}")
+    response = _send(client, "GET", f"/keys/{spec.uid}")
     if response.status_code == 404:
-        _create_key(
-            client,
-            uid=uid,
-            name=name,
-            description=description,
-            actions=actions,
-            indexes=indexes,
-        )
-        return uid
+        _create_key(client, spec=spec)
+        return spec.uid
 
     _check_response(response, "get API key")
     key = cast("dict[str, Any]", response.json())
 
-    if set(key.get("actions", ())) != set(actions) or set(key.get("indexes", ())) != set(
-        indexes,
-    ):
+    if set(key.get("actions", ())) != set(spec.actions) or set(
+        key.get("indexes", ()),
+    ) != set(spec.indexes):
         log.info("Replacing search-only API key because its permissions changed")
-        delete_response = _send(client, "DELETE", f"/keys/{uid}")
+        delete_response = _send(client, "DELETE", f"/keys/{spec.uid}")
         if delete_response.status_code != 404:
             _check_response(delete_response, "delete API key")
 
-        _create_key(
-            client,
-            uid=uid,
-            name=name,
-            description=description,
-            actions=actions,
-            indexes=indexes,
-        )
-        return uid
+        _create_key(client, spec=spec)
+        return spec.uid
 
-    if key.get("name") != name or key.get("description") != description:
+    if key.get("name") != spec.name or key.get("description") != spec.description:
         patch_response = _send(
             client,
             "PATCH",
-            f"/keys/{uid}",
-            json={"name": name, "description": description},
+            f"/keys/{spec.uid}",
+            json={"name": spec.name, "description": spec.description},
         )
         _check_response(patch_response, "update API key")
-        log.info("Updated search-only API key metadata (uid=%s)", uid)
+        log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
 
-    log.info("Search-only API key is up to date (uid=%s)", uid)
-    return uid
+    log.info("Search-only API key is up to date (uid=%s)", spec.uid)
+    return spec.uid
 
 
 async def fetch_search_key(
@@ -186,33 +179,29 @@ async def fetch_search_key(
 def _create_key(
     client: httpx2.Client,
     *,
-    uid: str,
-    name: str,
-    description: str,
-    actions: Sequence[str],
-    indexes: Sequence[str],
+    spec: SearchKeySpec,
 ) -> None:
     response = _send(
         client,
         "POST",
         "/keys",
         json={
-            "uid": uid,
-            "name": name,
-            "description": description,
-            "actions": list(actions),
-            "indexes": list(indexes),
+            "uid": spec.uid,
+            "name": spec.name,
+            "description": spec.description,
+            "actions": list(spec.actions),
+            "indexes": list(spec.indexes),
             "expiresAt": None,
         },
     )
 
     if response.status_code == 409:
         raise _RetryableSearchKeyError(
-            f"An API key with uid {uid} was created concurrently",
+            f"An API key with uid {spec.uid} was created concurrently",
         )
 
     _check_response(response, "create API key")
-    log.info("Provisioned search-only API key (uid=%s)", uid)
+    log.info("Provisioned search-only API key (uid=%s)", spec.uid)
 
 
 def _send(
