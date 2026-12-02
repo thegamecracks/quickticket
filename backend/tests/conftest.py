@@ -3,7 +3,7 @@
 from collections.abc import AsyncGenerator, Callable, Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from io import BytesIO
 from typing import Any
@@ -41,6 +41,7 @@ from quickticket.dependencies.search import get_search_key_ttl
 from quickticket.dependencies.state import get_http_client, get_settings
 from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import Base, Location, Point, User
+from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import (
     CacheSettings,
     DatabaseSettings,
@@ -437,6 +438,25 @@ def search_settings() -> SearchSettings:
     )
 
 
+SEARCH_KEY_RESPONSE = {
+    "uid": SEARCH_KEY_UID,
+    "key": "search-key",
+    "name": "QuickTicket search key",
+    "description": "QuickTicket search-only key",
+    "actions": ["search"],
+    "indexes": ["events", "venues", "organizations"],
+    "expiresAt": None,
+    "createdAt": "2024-01-01T00:00:00Z",
+    "updatedAt": "2024-01-01T00:00:00Z",
+}
+"""The key Meilisearch derives for the search-only key's UID."""
+
+
+def respond_with_key(request: httpx2.Request) -> httpx2.Response:
+    """Respond with the search-only key, as Meilisearch would."""
+    return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
+
+
 @pytest.fixture
 def mock_search_transport(
     monkeypatch: pytest.MonkeyPatch,
@@ -475,7 +495,7 @@ def use_search(
         search: SearchSettings | None,
         handler: HttpHandler | None = None,
         *,
-        ttl: float | None = None,
+        ttl: timedelta | None = None,
     ) -> list[httpx2.Request]:
         base = app.dependency_overrides[get_settings]()
         settings = base.model_copy(update={"search": search})
@@ -483,7 +503,7 @@ def use_search(
 
         if ttl is not None:
 
-            async def get_ttl() -> float:
+            async def get_ttl() -> timedelta:
                 return ttl
 
             monkeypatch.setitem(app.dependency_overrides, get_search_key_ttl, get_ttl)

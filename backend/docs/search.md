@@ -8,10 +8,12 @@ the `events` index in step with the database.
 
 Meilisearch generates a key's value from the key's UID and the master key, so
 the value cannot be chosen or configured. QuickTicket therefore owns a key with
-a fixed UID (`SEARCH_KEY_UID`), reads its value back with the master key, and
-caches it in process for a minute. Every worker derives the same value, and
-clients can share it freely: it is a bearer token, not a session, with no
-per-key limits.
+a fixed UID (`SEARCH_KEY_UID`) and reads its value back with the master key.
+Every worker derives the same value, so the key is cached in the shared cache
+for a minute: one fetch serves the whole deployment. The cached key is scoped
+to the Meilisearch URL it was read from, so deployments that share a cache
+never hand out each other's key. Clients can share the key freely: it is a
+bearer token, not a session, with no per-key limits.
 
 `quickticket search init-key` reconciles that key. Meilisearch refuses to change
 a key's actions or indexes after creation, so the command reuses a key whose
@@ -119,7 +121,8 @@ down is not a broken config.
   why `BACKEND__SEARCH__MASTER_API_KEY` validates the same length.
 - Rotating the master key invalidates every derived key. Re-run `search init-key`
   if the new key's permissions or metadata should differ; otherwise the next
-  config read picks up the new value.
+  config read picks up the new value once the cached key expires, within a
+  minute.
 - Meilisearch always answers with `Access-Control-Allow-Origin: *`. The search
   key is the only gate, so keep it scoped to the `search` action.
 - Container memory readings after a restart are misleading: the index lives in

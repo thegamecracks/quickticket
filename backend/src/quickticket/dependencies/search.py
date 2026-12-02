@@ -1,14 +1,13 @@
 import logging
-import time
 from collections.abc import AsyncGenerator
-from typing import Annotated, cast
+from datetime import timedelta
+from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import Depends, HTTPException
 
-from quickticket.dependencies.state import (
-    SettingsDep,
-    StateDep,
-)
+from quickticket.dependencies.cache import CacheDep
+from quickticket.dependencies.state import SettingsDep
 from quickticket.models import Event, EventID
 from quickticket.search import SearchClient, SearchKeyError
 from quickticket.settings import SearchSettings
@@ -29,8 +28,8 @@ __all__ = (
 
 log = logging.getLogger(__name__)
 
-SEARCH_KEY_TTL = 60.0
-"""How long a fetched search-only key is reused, in seconds."""
+SEARCH_KEY_TTL = timedelta(minutes=1)
+"""How long a fetched search-only key is reused."""
 
 
 async def get_search_settings(settings: SettingsDep) -> SearchSettings:
@@ -40,20 +39,39 @@ async def get_search_settings(settings: SettingsDep) -> SearchSettings:
     return settings.search
 
 
-async def get_search_key_ttl() -> float:
+async def get_search_key_ttl() -> timedelta:
     """Return how long a fetched search-only key is reused."""
     return SEARCH_KEY_TTL
 
 
+async def _get_search_cache_key(search: SearchSettingsDep) -> str:
+    # Scopes the cached key to the instance it was fetched from, so two
+    # deployments sharing a cache cannot hand out each other's key.
+    return f"search/{quote(str(search.url), '')}/key"
+
+
 async def get_search_key(
+    cache: CacheDep,
+    cache_key: _SearchCacheKeyDep,
     search: SearchSettingsDep,
-    state: StateDep,
     ttl: SearchKeyTTLDep,
 ) -> str:
-    cached = cast("tuple[float, str] | None", getattr(state, "search_key", None))
-    now = time.monotonic()
-    if cached is not None and now - cached[0] < ttl:
-        return cached[1]
+    """Return the search-only API key that clients authenticate with.
+
+    The key is the same for every worker and request, so it is shared through
+    the cache instead of being fetched by each process: Meilisearch derives the
+    value from the master key, and a fetch costs a round trip.
+
+    :param cache: The cache holding the key between fetches.
+    :param cache_key: The key the cached value is stored under.
+    :param search: The search settings identifying the Meilisearch instance.
+    :param ttl: How long a fetched key is reused before it is fetched again.
+    :returns: The search-only API key.
+    :raises HTTPException: If the key cannot be fetched from Meilisearch.
+    """
+    cached = await cache.get(cache_key)
+    if isinstance(cached, str):
+        return cached
 
     try:
         async with SearchClient.from_settings(search) as client:
@@ -62,13 +80,14 @@ async def get_search_key(
         log.warning("Failed to fetch the search-only API key: %s", exc)
         raise HTTPException(503, "Search is unavailable") from exc
 
-    state.search_key = (now, key)
+    await cache.set(cache_key, key, expiry=ttl)
     return key
 
 
 SearchSettingsDep = Annotated[SearchSettings, Depends(get_search_settings)]
-SearchKeyTTLDep = Annotated[float, Depends(get_search_key_ttl)]
+SearchKeyTTLDep = Annotated[timedelta, Depends(get_search_key_ttl)]
 SearchKeyDep = Annotated[str, Depends(get_search_key)]
+_SearchCacheKeyDep = Annotated[str, Depends(_get_search_cache_key)]
 
 
 class SearchIndexer:

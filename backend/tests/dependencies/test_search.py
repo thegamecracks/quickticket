@@ -1,12 +1,24 @@
 import logging
+from collections.abc import Callable
+from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import UUID
 
+import httpx2
 import pytest
+from fastapi.datastructures import State
 
-from quickticket.dependencies.search import SearchIndexer
+from quickticket.cache import Cache
+from quickticket.dependencies.cache import get_cache
+from quickticket.dependencies.search import (
+    SearchIndexer,
+    _get_search_cache_key,
+    get_search_key,
+)
 from quickticket.models import Event, EventID
+from quickticket.settings import CacheSettings, SearchSettings, Settings
+from tests.conftest import HttpHandler, MakeTraveller, respond_with_key
 
 FIRST_EVENT_ID = EventID(UUID("11111111-1111-4111-8111-111111111111"))
 SECOND_EVENT_ID = EventID(UUID("22222222-2222-4222-8222-222222222222"))
@@ -26,6 +38,84 @@ def make_event(event_id: EventID) -> Event:
 
 def dispatched_event_ids(dispatcher: AsyncMock) -> list[EventID]:
     return [call.args[0].args[0] for call in dispatcher.dispatch.call_args_list]
+
+
+async def make_cache(stack: AsyncExitStack) -> Cache:
+    """Build the in-memory cache the app uses between key fetches."""
+    return await get_cache(
+        state=State(),
+        stack=stack,
+        settings=Settings(_env_file=None, cache=CacheSettings(url="sqlite:///:memory:")),
+    )
+
+
+async def test_search_key_cache_key_is_scoped_to_the_instance(
+    search_settings: SearchSettings,
+) -> None:
+    cache_key = await _get_search_cache_key(search_settings)
+
+    assert cache_key == "search/http%3A%2F%2Fsearch%3A7700%2F/key"
+    # Deployments sharing a cache must not share a key from another instance.
+    other_instance = search_settings.model_copy(update={"url": "http://other:7700"})
+    assert await _get_search_cache_key(other_instance) != cache_key
+
+
+async def test_get_search_key_caches_key_for_every_worker(
+    search_settings: SearchSettings,
+    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+) -> None:
+    requests = mock_search_transport(respond_with_key)
+    cache_key = await _get_search_cache_key(search_settings)
+    ttl = timedelta(minutes=1)
+
+    async with AsyncExitStack() as stack:
+        cache = await make_cache(stack)
+
+        key = await get_search_key(
+            cache=cache,
+            cache_key=cache_key,
+            search=search_settings,
+            ttl=ttl,
+        )
+
+        assert key == "search-key"
+        assert await cache.get(cache_key) == "search-key"
+        assert len(requests) == 1
+
+        # A second worker sharing the cache reuses the key instead of fetching it.
+        reused = await get_search_key(
+            cache=cache,
+            cache_key=cache_key,
+            search=search_settings,
+            ttl=ttl,
+        )
+
+        assert reused == "search-key"
+        assert len(requests) == 1
+
+
+async def test_get_search_key_expires_after_ttl(
+    search_settings: SearchSettings,
+    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+    make_traveller: MakeTraveller,
+) -> None:
+    mock_search_transport(respond_with_key)
+    cache_key = await _get_search_cache_key(search_settings)
+    traveller = make_traveller(datetime(2024, 1, 1, tzinfo=UTC))
+
+    async with AsyncExitStack() as stack:
+        cache = await make_cache(stack)
+
+        await get_search_key(
+            cache=cache,
+            cache_key=cache_key,
+            search=search_settings,
+            ttl=timedelta(seconds=1),
+        )
+        assert await cache.get(cache_key) == "search-key"
+
+        traveller.shift(timedelta(seconds=2))
+        assert await cache.get(cache_key) is None
 
 
 async def test_flush_dispatches_each_event_once(asynctasq_dispatcher: AsyncMock) -> None:

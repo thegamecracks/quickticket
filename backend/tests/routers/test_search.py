@@ -1,25 +1,11 @@
+from datetime import UTC, datetime, timedelta
+
 import httpx2
 from httpx2 import AsyncClient
 
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
-from tests.conftest import UseSearch
-
-SEARCH_KEY_RESPONSE = {
-    "uid": SEARCH_KEY_UID,
-    "key": "search-key",
-    "name": "QuickTicket search key",
-    "description": "QuickTicket search-only key",
-    "actions": ["search"],
-    "indexes": ["events", "venues", "organizations"],
-    "expiresAt": None,
-    "createdAt": "2024-01-01T00:00:00Z",
-    "updatedAt": "2024-01-01T00:00:00Z",
-}
-
-
-def respond_with_key(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
+from tests.conftest import MakeTraveller, UseSearch, respond_with_key
 
 
 async def test_get_search_config(
@@ -101,9 +87,12 @@ async def test_get_search_config_refetches_expired_key(
     client: AsyncClient,
     search_settings: SearchSettings,
     use_search: UseSearch,
+    make_traveller: MakeTraveller,
 ) -> None:
-    requests = use_search(search_settings, respond_with_key, ttl=0.0)
+    requests = use_search(search_settings, respond_with_key, ttl=timedelta(seconds=1))
+    traveller = make_traveller(datetime(2024, 1, 1, tzinfo=UTC))
 
     assert (await client.get("/api/search/config")).status_code == 200
+    traveller.shift(timedelta(seconds=2))
     assert (await client.get("/api/search/config")).status_code == 200
     assert len(requests) == 2
