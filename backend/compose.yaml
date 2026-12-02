@@ -116,7 +116,7 @@ services:
     image: getmeili/meilisearch:v1.59.0
     restart: always
     ports:
-      - 7700:7700 # frontend needs direct connection for UI components
+      - 127.0.0.1:7700:7700 # frontend needs direct connection for UI components
     volumes:
       - meili-data:/meili_data
     environment:
