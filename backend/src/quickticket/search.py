@@ -1,7 +1,7 @@
 import logging
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -10,16 +10,23 @@ from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
+    "EVENTS_INDEX_SPEC",
+    "EVENTS_INDEX_UID",
+    "SEARCH_INDEX_SPECS",
     "SEARCH_KEY_ACTIONS",
     "SEARCH_KEY_DESCRIPTION",
     "SEARCH_KEY_INDEXES",
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
     "SearchError",
+    "SearchIndex",
+    "SearchIndexError",
+    "SearchIndexSpec",
     "SearchKey",
     "SearchKeyError",
     "SearchKeySpec",
     "fetch_search_key",
+    "provision_search_indexes",
     "provision_search_key",
 )
 
@@ -42,7 +49,10 @@ SEARCH_KEY_DESCRIPTION = "QuickTicket search-only key"
 SEARCH_KEY_ACTIONS = ("search",)
 """The Meilisearch actions granted to the search-only key."""
 
-SEARCH_KEY_INDEXES = ("events", "venues", "organizations")
+EVENTS_INDEX_UID = "events"
+"""The uid of the index holding event documents."""
+
+SEARCH_KEY_INDEXES = (EVENTS_INDEX_UID, "venues", "organizations")
 """The indexes the search-only key may search."""
 
 
@@ -66,6 +76,49 @@ DEFAULT_SEARCH_KEY_SPEC = SearchKeySpec()
 """The search-only key QuickTicket manages."""
 
 
+@dataclass(frozen=True, kw_only=True)
+class SearchIndexSpec:
+    """The desired definition of a search index."""
+
+    uid: str
+    """The uid identifying the index."""
+    primary_key: str = "id"
+    """The document attribute used as the primary key."""
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    """The index settings, as sent to ``PATCH /indexes/{uid}/settings``."""
+
+
+EVENTS_INDEX_SPEC = SearchIndexSpec(
+    uid=EVENTS_INDEX_UID,
+    settings={
+        "searchableAttributes": [
+            "display_name",
+            "description",
+            "category",
+            "venue.display_name",
+            "venue.location_name",
+            "organization.display_name",
+        ],
+        "filterableAttributes": [
+            "category",
+            "starts_at",
+            "ends_at",
+            "ticket_price.amount",
+            "max_attendees",
+            "venue.id",
+            "venue.category",
+            "organization.id",
+            "_geo",
+        ],
+        "sortableAttributes": ["starts_at", "created_at", "ticket_price.amount"],
+    },
+)
+"""The index holding event documents."""
+
+SEARCH_INDEX_SPECS = (EVENTS_INDEX_SPEC,)
+"""The indexes QuickTicket provisions."""
+
+
 class SearchKey(BaseModel):
     """A Meilisearch API key.
 
@@ -87,12 +140,29 @@ class SearchKey(BaseModel):
     updated_at: datetime = Field(alias="updatedAt")
 
 
+class SearchIndex(BaseModel):
+    """A Meilisearch index.
+
+    Validated from the response of `GET /indexes/{uid}`.
+
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    uid: str
+    primary_key: str = Field(alias="primaryKey")
+
+
 class SearchError(RuntimeError):
     """Raised when Meilisearch cannot be reached or rejects a request."""
 
 
 class SearchKeyError(SearchError):
     """Raised when the search-only API key cannot be provisioned or read."""
+
+
+class SearchIndexError(SearchError):
+    """Raised when a search index cannot be provisioned."""
 
 
 class _RetryableSearchError(Exception):
@@ -189,6 +259,74 @@ def _provision_search_key_once(
     return spec.uid
 
 
+def provision_search_indexes(
+    client: httpx2.Client,
+    *,
+    specs: Sequence[SearchIndexSpec] = SEARCH_INDEX_SPECS,
+    retry_timeout: float = 30.0,
+    retry_interval: float = 1.0,
+) -> None:
+    """Create each search index and apply its settings.
+
+    Meilisearch reindexes every document in an index when its searchable,
+    filterable, or sortable attributes change, so settings are applied here
+    rather than by the tasks that sync individual documents.
+
+    Raises:
+        SearchIndexError: If an index cannot be provisioned.
+
+    """
+    for spec in specs:
+        _retry(
+            f"provisioning the {spec.uid} index",
+            lambda spec=spec: _provision_search_index_once(client, spec=spec),
+            error=SearchIndexError,
+            retry_timeout=retry_timeout,
+            retry_interval=retry_interval,
+        )
+        log.info("Search index %s is up to date", spec.uid)
+
+
+def _provision_search_index_once(
+    client: httpx2.Client,
+    *,
+    spec: SearchIndexSpec,
+) -> None:
+    response = _send(client, "GET", f"/indexes/{spec.uid}", error=SearchIndexError)
+    if response.status_code == 404:
+        create_response = _send(
+            client,
+            "POST",
+            "/indexes",
+            json={"uid": spec.uid, "primaryKey": spec.primary_key},
+            error=SearchIndexError,
+        )
+        if create_response.status_code == 409:
+            raise _RetryableSearchError(
+                f"An index with uid {spec.uid} was created concurrently",
+            )
+
+        _check_response(create_response, "create index", error=SearchIndexError)
+        log.info("Created search index %s", spec.uid)
+    else:
+        _check_response(response, "get index", error=SearchIndexError)
+        index = _parse_index(response, expected_uid=spec.uid)
+        if index.primary_key != spec.primary_key:
+            raise SearchIndexError(
+                f"Index {spec.uid!r} has primary key {index.primary_key!r}, "
+                f"expected {spec.primary_key!r}. Delete the index to recreate it.",
+            )
+
+    settings_response = _send(
+        client,
+        "PATCH",
+        f"/indexes/{spec.uid}/settings",
+        json=dict(spec.settings),
+        error=SearchIndexError,
+    )
+    _check_response(settings_response, "update index settings", error=SearchIndexError)
+
+
 async def fetch_search_key(
     client: httpx2.AsyncClient,
     *,
@@ -265,6 +403,21 @@ def _parse_key(response: httpx2.Response, *, expected_uid: str) -> SearchKey:
         )
 
     return key
+
+
+def _parse_index(response: httpx2.Response, *, expected_uid: str) -> SearchIndex:
+    try:
+        response.raise_for_status()
+        index = SearchIndex.model_validate_json(response.content)
+    except (httpx2.HTTPStatusError, ValueError) as exc:
+        raise SearchIndexError(f"Invalid index response: {exc}") from exc
+
+    if index.uid != expected_uid:
+        raise SearchIndexError(
+            f"Meilisearch returned index {index.uid!r}, expected {expected_uid!r}",
+        )
+
+    return index
 
 
 def _send(

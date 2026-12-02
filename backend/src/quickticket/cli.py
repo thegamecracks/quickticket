@@ -54,7 +54,7 @@ def init_key() -> None:
     """Provision the Meilisearch search-only API key."""
     import httpx2  # noqa: PLC0415
 
-    from quickticket.search import SearchKeyError, provision_search_key  # noqa: PLC0415
+    from quickticket.search import SearchError, provision_search_key  # noqa: PLC0415
     from quickticket.settings import Settings  # noqa: PLC0415
 
     try:
@@ -74,7 +74,36 @@ def init_key() -> None:
             timeout=5,
         ) as client:
             provision_search_key(client)
-    except SearchKeyError as exc:
+    except SearchError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@search.command("init-indexes")
+def init_indexes() -> None:
+    """Create the search indexes and apply their settings."""
+    import httpx2  # noqa: PLC0415
+
+    from quickticket.search import SearchError, provision_search_indexes  # noqa: PLC0415
+    from quickticket.settings import Settings  # noqa: PLC0415
+
+    try:
+        settings = Settings()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if settings.search is None:
+        raise click.ClickException("Search is not configured")
+
+    master_api_key = settings.search.master_api_key.get_secret_value()
+    logging.basicConfig(format="{message}", style="{", level=logging.INFO)
+    try:
+        with httpx2.Client(
+            base_url=str(settings.search.url),
+            headers={"Authorization": f"Bearer {master_api_key}"},
+            timeout=5,
+        ) as client:
+            provision_search_indexes(client)
+    except SearchError as exc:
         raise click.ClickException(str(exc)) from exc
 
 

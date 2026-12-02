@@ -8,12 +8,16 @@ from click.testing import CliRunner
 
 from quickticket.cli import main
 from quickticket.search import (
+    EVENTS_INDEX_SPEC,
+    EVENTS_INDEX_UID,
     SEARCH_KEY_DESCRIPTION,
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
+    SearchIndexError,
     SearchKeyError,
     SearchKeySpec,
     fetch_search_key,
+    provision_search_indexes,
     provision_search_key,
 )
 
@@ -471,6 +475,196 @@ def test_init_key_reports_provisioning_failure(
     monkeypatch.setattr("quickticket.search.provision_search_key", fake_provision)
 
     result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 1
+    assert "Meilisearch is unreachable" in result.output
+
+
+def index_response(**overrides: object) -> dict[str, object]:
+    index: dict[str, object] = {
+        "uid": EVENTS_INDEX_UID,
+        "primaryKey": "id",
+        "createdAt": "2024-01-01T00:00:00Z",
+        "updatedAt": "2024-01-01T00:00:00Z",
+    }
+    index.update(overrides)
+    return index
+
+
+def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(404, json={"code": "index_not_found"})
+        if request.method == "POST" and request.url.path == "/indexes":
+            return httpx2.Response(202, json={"taskUid": 0})
+        if (
+            request.method == "PATCH"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
+        ):
+            return httpx2.Response(202, json={"taskUid": 1})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        provision_search_indexes(client, retry_timeout=0)
+
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
+        ("POST", "/indexes"),
+        ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
+    ]
+    assert json.loads(requests[1].content) == {
+        "uid": EVENTS_INDEX_UID,
+        "primaryKey": "id",
+    }
+    assert json.loads(requests[2].content) == EVENTS_INDEX_SPEC.settings
+
+
+def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(200, json=index_response())
+        if (
+            request.method == "PATCH"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
+        ):
+            return httpx2.Response(202, json={"taskUid": 0})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        provision_search_indexes(client, retry_timeout=0)
+
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
+        ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
+    ]
+
+
+def test_provision_search_indexes_rejects_mismatched_primary_key() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(200, json=index_response(primaryKey="uuid"))
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchIndexError, match="primary key"),
+    ):
+        provision_search_indexes(client, retry_timeout=0)
+
+
+def test_provision_search_indexes_retries_concurrent_creation() -> None:
+    requests: list[httpx2.Request] = []
+    attempts = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            attempts += 1
+            if attempts == 1:
+                return httpx2.Response(404, json={"code": "index_not_found"})
+            return httpx2.Response(200, json=index_response())
+        if request.method == "POST" and request.url.path == "/indexes":
+            return httpx2.Response(409, json={"code": "index_already_exists"})
+        if (
+            request.method == "PATCH"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
+        ):
+            return httpx2.Response(202, json={"taskUid": 0})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        provision_search_indexes(client, retry_timeout=1, retry_interval=0)
+
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
+        ("POST", "/indexes"),
+        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
+        ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
+    ]
+
+
+def test_provision_search_indexes_reports_settings_failure() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(200, json=index_response())
+        if (
+            request.method == "PATCH"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
+        ):
+            return httpx2.Response(400, json={"code": "invalid_index_settings"})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchIndexError, match="Failed to update index settings"),
+    ):
+        provision_search_indexes(client, retry_timeout=0)
+
+
+def test_init_indexes_provisions_indexes(
+    search_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    calls: list[dict[str, object]] = []
+
+    def fake_provision(client: FakeClient) -> None:
+        calls.append(client.kwargs)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("httpx2.Client", FakeClient)
+    monkeypatch.setattr("quickticket.search.provision_search_indexes", fake_provision)
+
+    result = CliRunner().invoke(main, ["search", "init-indexes"])
+
+    assert result.exit_code == 0
+    assert calls == [
+        {
+            "base_url": "http://search:7700/",
+            "headers": {"Authorization": "Bearer SearchMasterAPIKey"},
+            "timeout": 5,
+        },
+    ]
+
+
+def test_init_indexes_requires_search_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in (
+        "BACKEND__SEARCH__URL",
+        "BACKEND__SEARCH__PUBLIC_URL",
+        "BACKEND__SEARCH__MASTER_API_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    result = CliRunner().invoke(main, ["search", "init-indexes"])
+
+    assert result.exit_code == 1
+    assert "Search is not configured" in result.output
+
+
+def test_init_indexes_reports_provisioning_failure(
+    search_env: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    def fake_provision(client: FakeClient) -> None:
+        raise SearchIndexError("Meilisearch is unreachable")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("httpx2.Client", FakeClient)
+    monkeypatch.setattr("quickticket.search.provision_search_indexes", fake_provision)
+
+    result = CliRunner().invoke(main, ["search", "init-indexes"])
 
     assert result.exit_code == 1
     assert "Meilisearch is unreachable" in result.output
