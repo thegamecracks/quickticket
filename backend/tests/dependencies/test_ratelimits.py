@@ -1,3 +1,5 @@
+"""Tests for rate limit rules, matching, and headers."""
+
 import re
 from collections.abc import Sequence
 

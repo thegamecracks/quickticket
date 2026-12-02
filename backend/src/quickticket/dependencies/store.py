@@ -1,3 +1,5 @@
+"""Dependency for the configured S3-compatible object store."""
+
 import logging
 from typing import TYPE_CHECKING, Annotated, cast
 

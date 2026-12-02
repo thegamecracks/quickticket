@@ -1,3 +1,5 @@
+"""Tests for OpenID authentication routes."""
+
 import hashlib
 from base64 import urlsafe_b64encode
 from dataclasses import dataclass, field

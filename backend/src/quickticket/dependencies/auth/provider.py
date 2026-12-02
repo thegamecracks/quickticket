@@ -1,3 +1,5 @@
+"""OpenID provider discovery and OAuth client dependencies."""
+
 import logging
 from datetime import timedelta
 from typing import Annotated, Any, NoReturn

@@ -1,3 +1,5 @@
+"""Shared fixtures and helpers for the test suite."""
+
 from collections.abc import AsyncGenerator, Callable, Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass

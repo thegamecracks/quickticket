@@ -1,3 +1,5 @@
+"""Tests for event routes."""
+
 import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID

@@ -1,3 +1,5 @@
+"""Routes for reading and managing organizations."""
+
 import logging
 from typing import Annotated, Any
 from uuid import UUID

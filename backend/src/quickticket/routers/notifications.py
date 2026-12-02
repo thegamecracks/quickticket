@@ -1,3 +1,5 @@
+"""WebSocket route for streaming user notifications."""
+
 import logging
 
 from fastapi import APIRouter, WebSocket

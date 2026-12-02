@@ -1,3 +1,5 @@
+"""Cookie-backed session dependency for tracking logged-in users."""
+
 import logging
 from collections.abc import AsyncGenerator
 from typing import Annotated, Self

@@ -1,3 +1,5 @@
+"""Command-line interface for running and managing the backend."""
+
 import json
 import logging
 

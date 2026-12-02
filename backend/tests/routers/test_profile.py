@@ -1,3 +1,5 @@
+"""Tests for profile routes."""
+
 from datetime import UTC, datetime
 from uuid import UUID
 

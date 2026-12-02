@@ -1,3 +1,5 @@
+"""Validate and model OpenID Connect access and ID tokens."""
+
 import logging
 from dataclasses import dataclass
 from datetime import date

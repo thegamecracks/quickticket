@@ -1,3 +1,5 @@
+"""Tests for organization routes."""
+
 from uuid import UUID
 
 import pytest

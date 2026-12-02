@@ -1,3 +1,5 @@
+"""Tests for storage ORM models and MIME type round-tripping."""
+
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quickticket.models import StorageObject, StorageProvider

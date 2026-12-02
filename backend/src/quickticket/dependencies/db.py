@@ -1,3 +1,5 @@
+"""Database engine, session, and sessionmaker dependencies."""
+
 import logging
 import sqlite3
 from collections.abc import AsyncGenerator, Mapping

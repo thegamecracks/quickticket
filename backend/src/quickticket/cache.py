@@ -1,3 +1,5 @@
+"""Cache backends for storing short-lived key-value data."""
+
 import logging
 from datetime import UTC, datetime, timedelta
 from types import TracebackType

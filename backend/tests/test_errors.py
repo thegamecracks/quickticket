@@ -1,3 +1,5 @@
+"""Tests for application exception formatting and validation."""
+
 import inspect
 from uuid import UUID
 

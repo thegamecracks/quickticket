@@ -1,3 +1,5 @@
+"""Alembic environment configuration for running database migrations."""
+
 import asyncio
 import sys
 from logging.config import fileConfig

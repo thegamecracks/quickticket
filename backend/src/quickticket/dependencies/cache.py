@@ -1,3 +1,5 @@
+"""Dependency that provides the configured cache backend."""
+
 import logging
 from typing import Annotated, cast
 

@@ -1,3 +1,5 @@
+"""Tests for ticket routes."""
+
 from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any

@@ -1,3 +1,5 @@
+"""Routes for reading and managing tickets."""
+
 import logging
 from typing import Annotated, Any
 

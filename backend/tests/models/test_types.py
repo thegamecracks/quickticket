@@ -1,3 +1,5 @@
+"""Tests for custom SQLAlchemy column types."""
+
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest

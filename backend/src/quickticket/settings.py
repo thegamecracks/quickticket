@@ -1,3 +1,5 @@
+"""Application settings loaded from ``BACKEND__*`` environment variables."""
+
 # https://fastapi.tiangolo.com/advanced/settings/
 from fnmatch import fnmatch
 from typing import Literal, Self

@@ -1,3 +1,5 @@
+"""Dependency controllers for organization-scoped authorization."""
+
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession

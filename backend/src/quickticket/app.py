@@ -1,3 +1,5 @@
+"""Create and configure the QuickTicket FastAPI application."""
+
 import importlib.metadata
 import logging
 import re

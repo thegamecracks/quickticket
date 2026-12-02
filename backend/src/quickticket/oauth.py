@@ -1,3 +1,5 @@
+"""OpenID Connect models and OAuth2 client helpers."""
+
 import logging
 
 import authlib.oauth2

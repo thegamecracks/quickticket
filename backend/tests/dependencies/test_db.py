@@ -1,3 +1,5 @@
+"""Tests for database engine and session dependencies."""
+
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import pytest

@@ -1,3 +1,5 @@
+"""Tests for state, settings, and shared resource dependencies."""
+
 from contextlib import AsyncExitStack, asynccontextmanager
 from unittest.mock import MagicMock
 

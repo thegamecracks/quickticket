@@ -1,3 +1,5 @@
+"""Image upload processing and storage service."""
+
 from __future__ import annotations
 
 import logging

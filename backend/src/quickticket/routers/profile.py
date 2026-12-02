@@ -1,3 +1,5 @@
+"""Routes for the current user's profile and related collections."""
+
 import logging
 
 from fastapi import APIRouter

@@ -1,3 +1,5 @@
+"""Keyset pagination parameters and response models."""
+
 from datetime import datetime
 from typing import Annotated, Self
 

@@ -1,3 +1,5 @@
+"""SQLAlchemy models for organizations and their members."""
+
 from __future__ import annotations
 
 from enum import IntFlag

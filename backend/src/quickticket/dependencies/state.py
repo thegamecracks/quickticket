@@ -1,3 +1,5 @@
+"""Dependencies exposing app state, settings, and shared resources."""
+
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack

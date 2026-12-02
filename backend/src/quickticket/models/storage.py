@@ -1,3 +1,5 @@
+"""SQLAlchemy models for storage providers and stored objects."""
+
 from __future__ import annotations
 
 from uuid import uuid7

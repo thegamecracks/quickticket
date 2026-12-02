@@ -1,3 +1,5 @@
+"""Tests for venue routes."""
+
 from collections import defaultdict
 from uuid import UUID
 

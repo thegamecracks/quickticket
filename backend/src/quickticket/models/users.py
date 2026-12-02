@@ -1,3 +1,5 @@
+"""SQLAlchemy models for users, identities, addresses, and notifications."""
+
 from __future__ import annotations
 
 from datetime import datetime

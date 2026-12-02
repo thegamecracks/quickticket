@@ -1,3 +1,5 @@
+"""Tests for application middleware and exception handling."""
+
 from collections.abc import AsyncGenerator
 from http.cookies import SimpleCookie
 from typing import NoReturn

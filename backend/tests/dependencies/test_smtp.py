@@ -1,3 +1,5 @@
+"""Tests for SMTP and logging email senders."""
+
 from email.message import EmailMessage
 from typing import Literal
 from unittest.mock import AsyncMock

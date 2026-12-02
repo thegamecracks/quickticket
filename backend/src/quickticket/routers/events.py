@@ -1,3 +1,5 @@
+"""Routes for reading and managing events."""
+
 import logging
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Self
