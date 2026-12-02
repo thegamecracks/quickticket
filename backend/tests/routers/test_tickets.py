@@ -1,0 +1,390 @@
+from collections.abc import Sequence
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+import pytest
+from httpx2 import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from quickticket.models import Currency, Money, Ticket
+from tests.conftest import (
+    DatasetLoader,
+    assert_keyset_walk,
+    assert_validation_error,
+    isoformat,
+)
+from tests.dataset import Dataset
+
+TICKET_KEYS = frozenset({"created_at", "event", "id", "paid_cost", "user"})
+"""The keys served by :class:`quickticket.routers.tickets.TicketRead`."""
+
+NONEXISTENT_ID = UUID("00000000-0000-0000-0000-000000000000")
+
+# Seeded IDs used by the filter tests.
+USER_ID = UUID("685cb5b2-2a60-4951-840a-114e6db46905")  # holds 3 tickets
+EVENT_ID = UUID("0c1ed79b-e063-45de-bfce-7283f5247bc3")  # holds 9 tickets
+FULL_EVENT_ID = UUID("ecca0ef6-390c-4b3e-9ec5-d7c307b642c5")  # holds 10 tickets
+VENUE_ID = UUID("d60f59fc-721d-42bb-8a35-821de7cdc7d8")  # holds 16 tickets
+ORGANIZATION_ID = UUID("8e21c0af-d7a0-4f06-940c-b23728ae59e1")  # holds 30 tickets
+
+
+def ordered_tickets(dataset: Dataset) -> list[Ticket]:
+    """Return the dataset tickets ordered by creation time, newest first."""
+    return sorted(dataset.tickets, key=lambda ticket: ticket.created_at, reverse=True)
+
+
+def filtered_tickets(
+    dataset: Dataset,
+    *,
+    user_id: UUID | None = None,
+    event_id: UUID | None = None,
+    venue_id: UUID | None = None,
+    organization_id: UUID | None = None,
+) -> list[Ticket]:
+    """Return the dataset tickets matching the given filters, newest first."""
+    events = {event.id: event for event in dataset.events}
+    venues = {venue.id: venue for venue in dataset.venues}
+    matching = []
+    for ticket in ordered_tickets(dataset):
+        event = events[ticket.event_id]
+        venue = venues[event.venue_id]
+        if user_id is not None and ticket.user_id != user_id:
+            continue
+        if event_id is not None and ticket.event_id != event_id:
+            continue
+        if venue_id is not None and venue.id != venue_id:
+            continue
+        if organization_id is not None and venue.organization_id != organization_id:
+            continue
+        matching.append(ticket)
+    return matching
+
+
+def ticket_payload(ticket: Ticket) -> dict[str, Any]:
+    """Build the payload :class:`TicketRead` serves for ``ticket``."""
+    return {
+        "id": str(ticket.id),
+        "paid_cost": ticket.paid_cost.model_dump(),
+        "created_at": isoformat(ticket.created_at),
+        "event": {"id": str(ticket.event_id)},
+        "user": {"id": str(ticket.user_id)},
+    }
+
+
+def assert_page(data: dict[str, Any], expected: Sequence[Ticket]) -> None:
+    """Assert one page of the list endpoint against the expected tickets."""
+    page = list(expected[:10])
+    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in page]
+    # A full page continues at its last key; a partial page is the last page.
+    next_key = isoformat(page[-1].created_at) if len(page) == 10 else None
+    assert data["next"] == next_key
+    assert data["total"] == len(expected)
+
+
+async def test_get_tickets(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    ordered = ordered_tickets(dataset)
+
+    response = await client.get("/api/tickets")
+    assert response.status_code == 200
+    data = response.json()
+
+    # Every seeded ticket is visible until authorization lands.
+    assert set(data) == {"items", "next", "total"}
+    assert_page(data, ordered)
+    for item, ticket in zip(data["items"], ordered[:10], strict=True):
+        assert set(item) == TICKET_KEYS
+        assert item == ticket_payload(ticket)
+
+
+async def test_get_tickets_empty_database(client: AsyncClient) -> None:
+    response = await client.get("/api/tickets")
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [],
+        "next": None,
+        "total": 0,
+    }
+
+
+async def test_get_tickets_pagination_walk(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    ordered = ordered_tickets(dataset_loader.dataset)
+
+    await assert_keyset_walk(
+        client,
+        "/api/tickets",
+        expected_ids=[ticket.id for ticket in ordered],
+        limit=10,
+    )
+
+
+async def test_get_tickets_filtered_pagination_walk(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    expected = filtered_tickets(dataset_loader.dataset, event_id=FULL_EVENT_ID)
+    assert len(expected) == 10
+
+    # The event's ten tickets span four pages of three.
+    await assert_keyset_walk(
+        client,
+        "/api/tickets",
+        expected_ids=[ticket.id for ticket in expected],
+        limit=3,
+        params={"event_id": str(FULL_EVENT_ID)},
+    )
+
+
+async def test_get_tickets_after_is_exclusive(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    ordered = ordered_tickets(dataset_loader.dataset)
+
+    # The boundary ticket is excluded, leaving the three newest tickets.
+    response = await client.get("/api/tickets", params={"after": isoformat(ordered[3].created_at)})
+    assert response.status_code == 200
+    data = response.json()
+
+    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in ordered[:3]]
+    assert str(ordered[3].id) not in {item["id"] for item in data["items"]}
+    assert data["next"] is None
+    assert data["total"] == 3
+
+
+async def test_get_tickets_before_is_exclusive(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    ordered = ordered_tickets(dataset_loader.dataset)
+
+    # The boundary ticket is excluded, leaving the nine oldest tickets.
+    response = await client.get(
+        "/api/tickets",
+        params={"before": isoformat(ordered[-10].created_at)},
+    )
+    assert response.status_code == 200
+    data = response.json()
+
+    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in ordered[-9:]]
+    assert str(ordered[-10].id) not in {item["id"] for item in data["items"]}
+    assert data["next"] is None
+    assert data["total"] == 9
+
+
+@pytest.mark.parametrize(
+    ("params", "expected_loc", "expected_type", "expected_msg"),
+    [
+        (
+            {"after": "2026-10-20T00:00:00Z", "before": "2026-10-19T00:00:00Z"},
+            ("query",),
+            "value_error",
+            "after must be before before",
+        ),
+        (
+            {"limit": "11"},
+            ("query", "limit"),
+            "less_than_equal",
+            "Input should be less than or equal to 10",
+        ),
+        (
+            {"next": "2026-10-20T00:00:00"},
+            ("query", "next"),
+            "timezone_aware",
+            "Input should have timezone info",
+        ),
+    ],
+)
+async def test_get_tickets_rejects_invalid_page_params(
+    client: AsyncClient,
+    params: dict[str, str],
+    expected_loc: tuple[str, ...],
+    expected_type: str,
+    expected_msg: str,
+) -> None:
+    response = await client.get("/api/tickets", params=params)
+
+    assert_validation_error(
+        response,
+        loc=expected_loc,
+        error_type=expected_type,
+        msg_contains=expected_msg,
+    )
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        {"user_id": USER_ID},
+        {"event_id": EVENT_ID},
+        {"venue_id": VENUE_ID},
+        {"organization_id": ORGANIZATION_ID},
+    ],
+    ids=["user", "event", "venue", "organization"],
+)
+async def test_get_tickets_filtered(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+    filters: dict[str, UUID],
+) -> None:
+    await dataset_loader.load()
+    expected = filtered_tickets(dataset_loader.dataset, **filters)
+    assert expected
+
+    response = await client.get(
+        "/api/tickets",
+        params={name: str(value) for name, value in filters.items()},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+@pytest.mark.parametrize(
+    "filters",
+    [
+        # The venue and organization filters join the same paths twice.
+        {"venue_id": VENUE_ID, "organization_id": ORGANIZATION_ID},
+        {"event_id": EVENT_ID, "user_id": USER_ID},
+    ],
+    ids=["venue+organization", "event+user"],
+)
+async def test_get_tickets_filtered_by_multiple(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+    filters: dict[str, UUID],
+) -> None:
+    await dataset_loader.load()
+    expected = filtered_tickets(dataset_loader.dataset, **filters)
+    assert expected
+
+    response = await client.get(
+        "/api/tickets",
+        params={name: str(value) for name, value in filters.items()},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+@pytest.mark.parametrize("filter_name", ["user_id", "event_id", "venue_id", "organization_id"])
+async def test_get_tickets_filtered_by_nonexistent(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+    filter_name: str,
+) -> None:
+    await dataset_loader.load()
+
+    response = await client.get("/api/tickets", params={filter_name: str(NONEXISTENT_ID)})
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [],
+        "next": None,
+        "total": 0,
+    }
+
+
+@pytest.mark.parametrize("filter_name", ["user_id", "event_id", "venue_id", "organization_id"])
+async def test_get_tickets_rejects_malformed_filter_ids(
+    client: AsyncClient,
+    filter_name: str,
+) -> None:
+    response = await client.get("/api/tickets", params={filter_name: "nope"})
+
+    assert_validation_error(
+        response,
+        loc=("query", filter_name),
+        error_type="uuid_parsing",
+        msg_contains="Input should be a valid UUID",
+    )
+
+
+async def test_get_tickets_serves_paid_cost_not_ticket_price(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    event = next(event for event in dataset.events if event.id == EVENT_ID)
+    user = next(user for user in dataset.users if user.id == USER_ID)
+
+    # The event's ticket price is free, so a discounted paid cost distinguishes
+    # the ticket's own price from its event's.
+    ticket = Ticket(
+        event_id=event.id,
+        user_id=user.id,
+        paid_cost=Money(amount=1500, currency=Currency.CAD),
+        created_at=event.starts_at + timedelta(hours=1),
+    )
+    async with make_session.begin() as session:
+        session.add(ticket)
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["paid_cost"] == {"amount": 1500, "currency": "CAD"}
+    assert data["paid_cost"] != event.ticket_price.model_dump()
+
+    listed = await client.get("/api/tickets", params={"event_id": str(event.id)})
+    assert listed.status_code == 200
+    items = listed.json()["items"]
+    assert next(item for item in items if item["id"] == str(ticket.id)) == data
+
+
+async def test_get_ticket(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+
+    # This ticket's event has no other seeded tickets.
+    ticket = dataset.tickets[0]
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert set(data) == TICKET_KEYS
+    assert set(data["event"]) == {"id"}
+    assert set(data["user"]) == {"id"}
+    assert data == ticket_payload(ticket)
+
+    listed = await client.get("/api/tickets", params={"event_id": str(ticket.event_id)})
+    assert listed.status_code == 200
+    assert listed.json()["items"] == [data]
+
+
+async def test_get_ticket_not_found(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+
+    response = await client.get(f"/api/tickets/{NONEXISTENT_ID}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_ticket_rejects_malformed_id(client: AsyncClient) -> None:
+    response = await client.get("/api/tickets/nope")
+
+    assert_validation_error(
+        response,
+        loc=("path", "ticket_id"),
+        error_type="uuid_parsing",
+        msg_contains="Input should be a valid UUID",
+    )
