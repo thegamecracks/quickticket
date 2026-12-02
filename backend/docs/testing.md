@@ -24,6 +24,7 @@ seams, so a refactor that preserves behavior leaves the suite passing.
 | `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                     | dispatch/serialization, worker retry policy           |
 | `sync_event(event_id).run()`                                      | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write errors          | dispatch/serialization, worker retry policy           |
 | `SearchIndexer.flush()`                                           | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                             | dependency scope, commit ordering (covered by routes) |
+| `quickticket search` commands via `CliRunner`                     | settings from env, the unconfigured guard, client `base_url`/`headers`/`timeout`, `SearchError` as exit code 1                                          | a real Meilisearch, process exit codes, log output    |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
