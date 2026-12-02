@@ -23,10 +23,8 @@ x-backend-common: &backend-common
       condition: service_healthy
     db:
       condition: service_healthy
-    # Uncomment to require the search-only API key to be provisioned before
-    # starting the backend and worker. This applies to both services.
-    # search-init:
-    #   condition: service_completed_successfully
+    search-init:
+      condition: service_completed_successfully
   develop:
     watch:
       - action: sync+restart
