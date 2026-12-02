@@ -67,12 +67,13 @@ def _make_cache(backend: str) -> tuple[Cache, Any]:
     [
         pytest.param(timedelta(), id="zero"),
         pytest.param(timedelta(seconds=-1), id="negative"),
+        pytest.param(timedelta(milliseconds=500), id="sub-second"),
     ],
 )
-async def test_cache_rejects_non_positive_expiry(backend: str, expiry: timedelta) -> None:
+async def test_cache_rejects_expiry_under_one_second(backend: str, expiry: timedelta) -> None:
     cache, backend_call = _make_cache(backend)
 
-    with pytest.raises(ValueError, match="expiry must be positive"):
+    with pytest.raises(ValueError, match="expiry must be at least 1 second"):
         await cache.set("key", "value", expiry=expiry)
 
     backend_call.assert_not_called()

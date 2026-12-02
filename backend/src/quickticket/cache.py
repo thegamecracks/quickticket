@@ -10,14 +10,14 @@ log = logging.getLogger(__name__)
 
 
 def _validate_expiry(expiry: timedelta | None) -> None:
-    """Reject non-positive expiries before they reach a cache backend.
+    """Reject expiries shorter than one second before they reach a cache backend.
 
     :param expiry:
         The expiry to validate. ``None`` means the value does not expire.
-    :raises ValueError: If the expiry is zero or negative.
+    :raises ValueError: If the expiry is less than one second.
     """
-    if expiry is not None and expiry <= timedelta(0):
-        raise ValueError("expiry must be positive")
+    if expiry is not None and expiry < timedelta(seconds=1):
+        raise ValueError("expiry must be at least 1 second")
 
 
 # Adapter pattern
@@ -43,8 +43,8 @@ class Cache(Protocol):
         :param value: The value to store.
         :param expiry:
             How long the value should live.
-            Must be positive when provided.
-        :raises ValueError: If ``expiry`` is zero or negative.
+            Must be at least one second when provided.
+        :raises ValueError: If ``expiry`` is less than one second.
         """
         ...
 
