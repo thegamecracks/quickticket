@@ -204,9 +204,9 @@ class ExpiredTokenValidator(FakeTokenValidator):
 
 
 @pytest.fixture
-def auth_settings(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Settings:
+async def auth_settings(app: FastAPI) -> Settings:
     """Add the OpenID and frontend settings the login flow requires."""
-    base: Settings = app.dependency_overrides[get_settings]()
+    base = await get_settings(app.state)
     settings = base.model_copy(
         update={
             "openid": OpenIDSettings(
@@ -221,7 +221,7 @@ def auth_settings(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Settings:
             ),
         },
     )
-    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    app.state.settings = settings
     return settings
 
 

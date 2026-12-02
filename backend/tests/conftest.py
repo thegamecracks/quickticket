@@ -327,7 +327,10 @@ async def app(
     auth: AuthController,
     store: Store,
 ) -> AsyncGenerator[FastAPI]:
+    for k in _base_app.state:
+        state[k] = _base_app.state[k]
     monkeypatch.setattr(_base_app, "state", state)
+
     overrides = _base_app.dependency_overrides
     monkeypatch.setitem(overrides, engine_factory, lambda: engine)
     monkeypatch.setitem(overrides, get_async_sessionmaker, lambda: make_session)
