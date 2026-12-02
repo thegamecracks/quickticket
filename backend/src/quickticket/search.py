@@ -115,7 +115,7 @@ def _provision_search_key_once(
         )
         return uid
 
-    _raise_for_status(response, "get API key")
+    _check_response(response, "get API key")
     key = cast("dict[str, Any]", response.json())
 
     if set(key.get("actions", ())) != set(actions) or set(key.get("indexes", ())) != set(
@@ -124,7 +124,7 @@ def _provision_search_key_once(
         log.info("Replacing search-only API key because its permissions changed")
         delete_response = _send(client, "DELETE", f"/keys/{uid}")
         if delete_response.status_code != 404:
-            _raise_for_status(delete_response, "delete API key")
+            _check_response(delete_response, "delete API key")
 
         _create_key(
             client,
@@ -143,7 +143,7 @@ def _provision_search_key_once(
             f"/keys/{uid}",
             json={"name": name, "description": description},
         )
-        _raise_for_status(patch_response, "update API key")
+        _check_response(patch_response, "update API key")
         log.info("Updated search-only API key metadata (uid=%s)", uid)
 
     log.info("Search-only API key is up to date (uid=%s)", uid)
@@ -171,20 +171,13 @@ async def fetch_search_key(
     except httpx2.TransportError as exc:
         raise SearchKeyError(f"Meilisearch is unreachable: {exc}") from exc
 
-    if response.status_code == 404:
-        raise SearchKeyError(
-            "The search-only API key does not exist. Run `quickticket search init-key`.",
-        )
-
-    if response.status_code in (401, 403):
-        raise SearchKeyError(
-            "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
-        )
-
-    if response.is_error:
-        raise SearchKeyError(
-            f"Failed to get API key: {response.status_code} {response.text}",
-        )
+    _check_response(
+        response,
+        "get API key",
+        missing_message=(
+            "The search-only API key does not exist. Run `quickticket search init-key`."
+        ),
+    )
 
     data = cast("dict[str, Any]", response.json())
     return str(data["key"])
@@ -218,7 +211,7 @@ def _create_key(
             f"An API key with uid {uid} was created concurrently",
         )
 
-    _raise_for_status(response, "create API key")
+    _check_response(response, "create API key")
     log.info("Provisioned search-only API key (uid=%s)", uid)
 
 
@@ -241,7 +234,15 @@ def _send(
     return response
 
 
-def _raise_for_status(response: httpx2.Response, action: str) -> None:
+def _check_response(
+    response: httpx2.Response,
+    action: str,
+    *,
+    missing_message: str | None = None,
+) -> None:
+    if missing_message is not None and response.status_code == 404:
+        raise SearchKeyError(missing_message)
+
     if response.status_code in (401, 403):
         raise SearchKeyError(
             "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
