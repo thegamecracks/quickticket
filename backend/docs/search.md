@@ -1,8 +1,8 @@
 # Search
 
-Clients search Meilisearch directly, so the backend's job is only to hand them
-its URL and a key that can search. That key model is the part worth knowing
-before touching `src/quickticket/search.py` or `routers/search.py`.
+Clients search Meilisearch directly, so the backend never answers a search
+query: it hands clients the instance's URL and a key that can search, and keeps
+the `events` index in step with the database.
 
 ## API keys
 
@@ -19,11 +19,57 @@ permissions match, deletes and recreates one that does not, and only patches
 name and description in place. The backend never writes keys; it only reads the
 one the command provisioned.
 
-Nothing in `src/` creates or fills the `events`, `venues`, or `organizations`
-indexes yet, and the search-only key cannot write to them. The worker task that
-syncs an event, venue, or organization on create/update/delete, and a command to
-rebuild the indexes, are still TODO; until then the config route hands out a
-key for indexes that do not exist.
+Nothing in `src/` fills the `venues` or `organizations` indexes yet, and the
+search-only key cannot write to any of them. The worker task that syncs a venue
+or organization on create/update/delete, and a command to rebuild an index from
+the database, are still TODO.
+
+## Indexing
+
+`quickticket search init-indexes` creates the indexes declared in
+`SEARCH_INDEX_SPECS` (`src/quickticket/search.py`) and applies their settings.
+Settings are applied by that command rather than by the sync tasks, because
+Meilisearch reindexes a whole index whenever its searchable, filterable, or
+sortable attributes change. Documents are written with the master key, since the
+search-only key cannot write.
+
+Routes that change an event call `SearchIndexer.reindex_event()`. The indexer is
+a request-scoped dependency, so its teardown runs after the response is sent,
+which is after the function-scoped session dependency has committed. The task
+therefore never races the transaction that produced the change. Teardown also
+runs for a request that rolls back, so a rolled-back entity may be re-synced;
+the task re-reads the database, which makes that harmless.
+
+`sync_event` carries only the event ID, reads the event (with its venue and
+organization) when it runs, and replaces the whole document with
+`POST /indexes/events/documents`. Because the document is rebuilt from current
+state:
+
+- duplicate tasks are redundant writes rather than corruption, so tasks are not
+  de-duplicated by ID;
+- out-of-order tasks still converge, so the queue does not need ordering, which
+  asynctasq cannot provide anyway: `Dispatcher.dispatch` mints a fresh uuid4 per
+  task and the worker runs ten tasks concurrently;
+- an event whose row is gone has its document deleted, so the task is already
+  safe to dispatch for deletions.
+
+The remaining race is a task that reads, stalls, and then writes landing after a
+task that read newer state. The window is one task's preemption between its read
+and its write.
+
+Known gaps:
+
+- Event documents embed the venue and organization display names, so renaming
+  either leaves that venue's events stale until each one is next synced. Nothing
+  fans a venue or organization change out to its events yet.
+- Deleting an event still returns `501` and does not dispatch a sync.
+- Nothing re-syncs stale events periodically or rebuilds an index from the
+  database.
+- Writes are not awaited. Meilisearch accepts a document and indexes it later,
+  so a document that fails during indexing (an out-of-range coordinate, say) is
+  only visible in Meilisearch's task list. Queue failures are retried by the
+  task queue; dispatch failures are logged and dropped, since the database
+  remains the source of truth.
 
 A missing key, an unreachable instance, or a rejected master key all surface as
 `503 Search is unavailable` from `/api/search/config`, because search being
@@ -31,6 +77,9 @@ down is not a broken config.
 
 ## Deployment notes
 
+- Run `quickticket search init-indexes` once per instance. Without it,
+  Meilisearch creates the index from the first document it receives and the
+  filterable, sortable, and searchable attributes are left at their defaults.
 - `MEILI_ENV=production` rejects a master key shorter than 16 bytes, which is
   why `BACKEND__SEARCH__MASTER_API_KEY` validates the same length.
 - Rotating the master key invalidates every derived key. Re-run `search init-key`
@@ -44,7 +93,12 @@ down is not a broken config.
 
 ## Testing
 
-Provisioning and key reads are tested against `httpx2.MockTransport`, and the
-config route against an overridden `get_http_client`; nothing in the suite needs
-a running Meilisearch. Cover the reconcile branches (create, reuse, patch,
-recreate) whenever provisioning changes.
+Provisioning, key reads, and document writes are tested against
+`httpx2.MockTransport`; nothing in the suite needs a running Meilisearch. Cover
+the reconcile branches (create, reuse, patch, recreate) whenever provisioning
+changes, and both the create and reuse branches of `init-indexes`.
+
+Route tests enable search with the `use_search` fixture and assert the
+dispatched task, not the request the task would send: `tests/tasks/test_search.py`
+owns the document shape. `test_create_event_commits_before_search_sync` pins
+the ordering between the session commit and the dispatch.

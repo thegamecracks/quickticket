@@ -590,6 +590,35 @@ def test_provision_search_indexes_retries_concurrent_creation() -> None:
     ]
 
 
+def test_provision_search_indexes_rejects_malformed_response() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(200, json={"uid": EVENTS_INDEX_UID})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchIndexError, match="Invalid index response"),
+    ):
+        provision_search_indexes(client, retry_timeout=0)
+
+
+def test_provision_search_indexes_rejects_mismatched_uid() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(
+                200,
+                json=index_response(uid="11111111-1111-4111-8111-111111111111"),
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchIndexError, match="expected"),
+    ):
+        provision_search_indexes(client, retry_timeout=0)
+
+
 def test_provision_search_indexes_reports_settings_failure() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":

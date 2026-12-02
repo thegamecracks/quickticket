@@ -8,6 +8,8 @@ from typing import Any
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
+from quickticket.models import Event, EventID
+
 __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
     "EVENTS_INDEX_SPEC",
@@ -25,7 +27,10 @@ __all__ = (
     "SearchKey",
     "SearchKeyError",
     "SearchKeySpec",
+    "build_event_document",
+    "delete_event_document",
     "fetch_search_key",
+    "index_event",
     "provision_search_indexes",
     "provision_search_key",
 )
@@ -418,6 +423,97 @@ def _parse_index(response: httpx2.Response, *, expected_uid: str) -> SearchIndex
         )
 
     return index
+
+
+def build_event_document(event: Event) -> dict[str, Any]:
+    """Build the search document for an event.
+
+    Venue and organization details are embedded so clients can filter and
+    display results without joining against the API. A change to those rows
+    therefore leaves this document stale until the event is next synced.
+
+    """
+    venue = event.venue
+    location_coords = venue.location_coords
+    document: dict[str, Any] = {
+        "id": str(event.id),
+        "created_at": _epoch_seconds(event.created_at),
+        "display_name": event.display_name,
+        "description": event.description,
+        "category": event.category,
+        "starts_at": _epoch_seconds(event.starts_at),
+        "ends_at": _epoch_seconds(event.ends_at),
+        "ticket_price": event.ticket_price.model_dump(mode="json"),
+        "max_attendees": event.max_attendees,
+        "venue": {
+            "id": str(venue.id),
+            "display_name": venue.display_name,
+            "category": venue.category,
+            "location_name": venue.location_name,
+            "location_coords": location_coords.model_dump() if location_coords else None,
+        },
+        "organization": {
+            "id": str(venue.organization.id),
+            "display_name": venue.organization.display_name,
+        },
+    }
+    if location_coords is not None:
+        # Meilisearch only accepts coordinates in its reserved top-level field.
+        document["_geo"] = location_coords.model_dump()
+    return document
+
+
+async def index_event(
+    client: httpx2.AsyncClient,
+    *,
+    url: str,
+    master_api_key: str,
+    event: Event,
+) -> None:
+    """Add or replace an event's search document.
+
+    Meilisearch replaces the whole document, so a document built from the
+    event's current state is correct regardless of when the task runs.
+
+    Raises:
+        SearchError: If Meilisearch rejects the document.
+
+    """
+    response = await client.post(
+        f"{url.rstrip('/')}/indexes/{EVENTS_INDEX_UID}/documents",
+        json=[build_event_document(event)],
+        headers={"Authorization": f"Bearer {master_api_key}"},
+    )
+    _check_response(response, "index event", error=SearchError)
+
+
+async def delete_event_document(
+    client: httpx2.AsyncClient,
+    *,
+    url: str,
+    master_api_key: str,
+    event_id: EventID,
+) -> None:
+    """Remove an event's search document, if it has one.
+
+    Raises:
+        SearchError: If Meilisearch rejects the deletion.
+
+    """
+    response = await client.delete(
+        f"{url.rstrip('/')}/indexes/{EVENTS_INDEX_UID}/documents/{event_id}",
+        headers={"Authorization": f"Bearer {master_api_key}"},
+    )
+    if response.status_code == 404:
+        # The index or the document is already gone.
+        return
+
+    _check_response(response, "delete event document", error=SearchError)
+
+
+def _epoch_seconds(value: datetime) -> int:
+    """Convert a timestamp to the UNIX seconds Meilisearch sorts and filters."""
+    return int(value.timestamp())
 
 
 def _send(

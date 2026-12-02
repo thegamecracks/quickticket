@@ -23,6 +23,7 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
 from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.models import get_organization_controller
+from quickticket.dependencies.search import SearchIndexerDep
 from quickticket.errors import ORMEntityNotFound
 from quickticket.models import (
     Event,
@@ -252,6 +253,7 @@ class EventUpdate(BaseModel):
 async def create_event(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    indexer: SearchIndexerDep,
     event: EventCreate,
     request: Request,
     response: Response,
@@ -281,6 +283,7 @@ async def create_event(
     session.add(event_orm)
     await session.flush()
     await session.refresh(event_orm, ["venue"])
+    indexer.reindex_event(event_orm)
 
     response.headers["Location"] = str(request.url_for("get_event", event_id=event_orm.id))
     return event_orm
@@ -296,6 +299,7 @@ async def create_event(
 async def edit_event(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    indexer: SearchIndexerDep,
     event_id: EventID,
     changes: EventUpdate,
 ) -> Event:
@@ -315,6 +319,7 @@ async def edit_event(
     for name in changes.model_fields_set:
         setattr(event, name, getattr(changes, name))
 
+    indexer.reindex_event(event)
     return event
 
 
@@ -327,6 +332,7 @@ async def delete_event(
     """Delete an event."""
     # TODO: check authorization by organization
     # TODO: block event deletion if any tickets are issued
+    # TODO: dispatch a search sync once deletion is implemented
     raise HTTPException(501)
 
 

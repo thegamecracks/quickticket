@@ -378,6 +378,9 @@ async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
 HttpHandler = Callable[[httpx2.Request], httpx2.Response]
 """A handler for the app's MockTransport-backed HTTP client."""
 
+UseSearch = Callable[..., list[httpx2.Request]]
+"""Configures the app's search settings and returns the recorded requests."""
+
 
 @pytest.fixture
 def mock_http_client(
@@ -421,7 +424,7 @@ def use_search(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
     mock_http_client: Callable[[HttpHandler], list[httpx2.Request]],
-) -> Callable[..., list[httpx2.Request]]:
+) -> UseSearch:
     """Configure the app's search settings, and optionally its HTTP client."""
 
     def use(

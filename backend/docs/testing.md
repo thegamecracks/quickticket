@@ -15,6 +15,8 @@ seams, so a refactor that preserves behavior leaves the suite passing.
 | `get_cookie_session` (stub `Request`)                             | which attributes are written back to the session, cleared login removal, malformed session reset                                                        | cookie transport, encryption, middleware order        |
 | `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                 | real SMTP auth/TLS handshake, log wording             |
 | `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                     | dispatch/serialization, worker retry policy           |
+| `sync_event(event_id).run()`                                      | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write errors          | dispatch/serialization, worker retry policy           |
+| `SearchIndexer.flush()`                                           | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                             | dependency scope, commit ordering (covered by routes) |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -56,9 +58,10 @@ Deliberate gaps, each a candidate seam when its area changes:
 
 - Auth: JWT decoding and claim validation in `dependencies/auth/tokens.py` are faked.
 - `worker.py`, `cli.py`'s `openapi` and `worker` commands, and task
-  dispatch/serialization: `search init-key` and `send_ticket_receipt` are
-  covered when run directly, but no route dispatches a task yet, so the autouse
-  asynctasq fixtures below are the only coverage of dispatch and the worker.
+  serialization: `search init-key`, `search init-indexes`, `send_ticket_receipt`,
+  and `sync_event` are covered when run directly, and the events routes assert
+  the tasks they dispatch, but no test runs a real worker. The autouse asynctasq
+  fixtures below are the only coverage of the queue itself.
 - `models/tickets.py`: ticket counting is covered through
   `GET /events/{id}/tickets-sold`; the model has no direct tests.
 
@@ -145,6 +148,14 @@ Sessions are signed and encrypted on the wire, so the route tests assert what
 the session _means_ (a 401 after logout) and `tests/dependencies/test_session.py`
 asserts what the dependency writes back, rather than decrypting `Set-Cookie`
 headers. Pinning the envelope belongs in `tests/test_app.py`.
+
+### Search
+
+`use_search` configures the app's search settings, and optionally installs a
+`mock_http_client` handler, returning the list of requests the app sent. Pass
+`None` to leave search unconfigured. `tests/test_search.py` tests the Meilisearch
+client functions directly with `httpx2.MockTransport` instead, since they take a
+client rather than a dependency.
 
 ### asynctasq
 
