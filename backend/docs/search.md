@@ -19,6 +19,12 @@ permissions match, deletes and recreates one that does not, and only patches
 name and description in place. The backend never writes keys; it only reads the
 one the command provisioned.
 
+Nothing in `src/` creates or fills the `events`, `venues`, or `organizations`
+indexes yet, and the search-only key cannot write to them. The worker task that
+syncs an event, venue, or organization on create/update/delete, and a command to
+rebuild the indexes, are still TODO; until then the config route hands out a
+key for indexes that do not exist.
+
 A missing key, an unreachable instance, or a rejected master key all surface as
 `503 Search is unavailable` from `/api/search/config`, because search being
 down is not a broken config.
