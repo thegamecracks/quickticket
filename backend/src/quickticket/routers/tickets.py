@@ -3,7 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
@@ -16,6 +16,8 @@ from quickticket.models import (
     Money,
     Organization,
     OrganizationID,
+    OrganizationMember,
+    OrganizationMemberPermissions,
     Ticket,
     TicketID,
     User,
@@ -49,6 +51,27 @@ class TicketRead(BaseModel):
 
     event: PartialEvent
     user: PartialUser
+
+
+def _visible_tickets(user: User) -> ColumnElement[bool]:
+    """Build the filter for tickets the user may see.
+
+    A user sees their own tickets anywhere, and every ticket for events in an
+    organization they own.
+
+    """
+    owned_organization_ids = select(OrganizationMember.organization_id).where(
+        OrganizationMember.user_id == user.id,
+        OrganizationMember.permissions.bitwise_and(OrganizationMemberPermissions.OWNER)
+        == OrganizationMemberPermissions.OWNER,
+    )
+    owned_event_ids = (
+        select(Event.id).join(Event.venue).where(Venue.organization_id.in_(owned_organization_ids))
+    )
+    return or_(
+        Ticket.user_id == user.id,
+        Ticket.event_id.in_(owned_event_ids),
+    )
 
 
 @router.get("", response_model=KeysetPagedResponse[TicketRead, DateTimeSortKey])
@@ -92,8 +115,7 @@ async def get_tickets(
             .where(Organization.id == organization_id)
         )
 
-    # TODO: organization members may see every ticket for their events
-    query = query.where(Ticket.user_id == user.id)
+    query = query.where(_visible_tickets(user))
 
     paged_query = query.order_by(Ticket.created_at.desc()).limit(page.limit)
     if page.next is not None:

@@ -7,7 +7,13 @@ import pytest
 from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from quickticket.models import Currency, Money, Ticket, User
+from quickticket.models import (
+    Currency,
+    Money,
+    OrganizationMemberPermissions,
+    Ticket,
+    User,
+)
 from tests.conftest import (
     AuthController,
     DatasetLoader,
@@ -25,8 +31,13 @@ NONEXISTENT_ID = UUID("00000000-0000-0000-0000-000000000000")
 # Seeded IDs used by the filter tests.
 USER_ID = UUID("685cb5b2-2a60-4951-840a-114e6db46905")  # holds 3 tickets
 EVENT_ID = UUID("0c1ed79b-e063-45de-bfce-7283f5247bc3")  # holds 9 tickets
+FULL_EVENT_ID = UUID("ecca0ef6-390c-4b3e-9ec5-d7c307b642c5")  # holds 10 tickets
 VENUE_ID = UUID("d60f59fc-721d-42bb-8a35-821de7cdc7d8")  # holds 16 tickets
 ORGANIZATION_ID = UUID("8e21c0af-d7a0-4f06-940c-b23728ae59e1")  # holds 30 tickets
+ORG_OWNER_ID = UUID("0daec970-3840-4aad-b2fb-05c1e4fa635d")  # owns ORGANIZATION_ID
+OTHER_ORGANIZATION_ID = UUID("dbdf610b-3e5e-4565-b12a-707eb57b8b35")  # ORG_OWNER_ID holds a ticket
+DOWNGRADED_MEMBER_ID = UUID("7ca2be93-1698-419a-9d8e-066dc81deb7c")
+DOWNGRADED_ORGANIZATION_ID = UUID("f729f07d-833d-48e3-97e3-61d360b18e2e")
 
 
 def ordered_tickets(dataset: Dataset) -> list[Ticket]:
@@ -75,6 +86,11 @@ def ticket_payload(ticket: Ticket) -> dict[str, Any]:
 def attendee(dataset: Dataset) -> User:
     """Return the attendee whose tickets the visibility tests expect."""
     return next(user for user in dataset.users if user.id == USER_ID)
+
+
+def organization_owner(dataset: Dataset) -> User:
+    """Return the owner of :data:`ORGANIZATION_ID` used by the visibility tests."""
+    return next(user for user in dataset.users if user.id == ORG_OWNER_ID)
 
 
 def assert_page(data: dict[str, Any], expected: Sequence[Ticket]) -> None:
@@ -175,6 +191,121 @@ async def test_get_tickets_empty_database(client: AsyncClient) -> None:
         "next": None,
         "total": 0,
     }
+
+
+async def test_get_tickets_org_owner_sees_all_org_tickets(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(dataset, organization_id=ORGANIZATION_ID)
+    assert len(expected) == 30
+
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(ORGANIZATION_ID)},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+async def test_get_tickets_org_owner_sees_own_tickets_in_other_orgs(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(
+        dataset,
+        user_id=ORG_OWNER_ID,
+        organization_id=OTHER_ORGANIZATION_ID,
+    )
+    assert len(expected) == 1
+
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(OTHER_ORGANIZATION_ID)},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+async def test_get_tickets_org_owner_pagination_walk(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(dataset, organization_id=ORGANIZATION_ID)
+
+    await assert_keyset_walk(
+        client,
+        "/api/tickets",
+        expected_ids=[ticket.id for ticket in expected],
+        limit=10,
+        params={"organization_id": str(ORGANIZATION_ID)},
+    )
+
+
+async def test_get_tickets_org_owner_event_pagination_walk(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(dataset, event_id=FULL_EVENT_ID)
+    assert len(expected) == 10
+
+    # The event's ten tickets span four pages of three.
+    await assert_keyset_walk(
+        client,
+        "/api/tickets",
+        expected_ids=[ticket.id for ticket in expected],
+        limit=3,
+        params={"event_id": str(FULL_EVENT_ID)},
+    )
+
+
+async def test_get_tickets_member_without_owner_sees_only_own_tickets(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    dataset = dataset_loader.dataset
+    member = next(
+        member
+        for member in dataset.organization_members
+        if member.organization_id == DOWNGRADED_ORGANIZATION_ID
+        and member.user_id == DOWNGRADED_MEMBER_ID
+    )
+    member.permissions = OrganizationMemberPermissions(0)
+    await dataset_loader.load()
+    auth.user = next(user for user in dataset.users if user.id == DOWNGRADED_MEMBER_ID)
+    expected = filtered_tickets(
+        dataset,
+        user_id=DOWNGRADED_MEMBER_ID,
+        organization_id=DOWNGRADED_ORGANIZATION_ID,
+    )
+    assert len(expected) == 1
+
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(DOWNGRADED_ORGANIZATION_ID)},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
 
 
 async def test_get_tickets_pagination_walk(
