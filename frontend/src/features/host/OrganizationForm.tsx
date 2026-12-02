@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { type SubmitEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -168,22 +167,14 @@ function OrganizationFormBody({
         // Embedded in the create-event wizard: stay put so the next step shows.
         navigate('/myOrganization');
       }
-    } catch (requestError) {
-      let message = organization
-        ? 'Could not save the organization. Please try again.'
-        : 'Failed to create the organization. Please try again.';
-
-      if (axios.isAxiosError(requestError)) {
-        const status = requestError.response?.status;
-
-        if (status === 403) {
-          message = 'You do not have permission to manage this organization.';
-        } else if (status === 400) {
-          message = 'You already own an organization.';
-        }
-      }
-
-      setFeedback({ error: true, text: message });
+    } catch {
+      // The global mutation cache already toasted the backend's reason.
+      setFeedback({
+        error: true,
+        text: organization
+          ? 'Could not save the organization. Please try again.'
+          : 'Failed to create the organization. Please try again.',
+      });
     }
   };
 

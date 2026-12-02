@@ -1,6 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { APIProvider, useMapsLibrary } from '@vis.gl/react-google-maps';
-import axios from 'axios';
 import { type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -388,16 +387,12 @@ function VenueFormBody({
       } else {
         navigate(`/venue/${created.id}`);
       }
-    } catch (requestError) {
-      let message = isEdit
-        ? 'Could not save the venue. Please try again.'
-        : 'Failed to create the venue. Please try again.';
-
-      if (axios.isAxiosError(requestError) && requestError.response?.status === 403) {
-        message = 'You do not have permission to manage this venue.';
-      }
-
-      setFeedback({ error: true, text: message });
+    } catch {
+      // The global mutation cache already toasted the backend's reason.
+      setFeedback({
+        error: true,
+        text: isEdit ? 'Could not save the venue. Please try again.' : 'Failed to create the venue. Please try again.',
+      });
     }
   };
 
