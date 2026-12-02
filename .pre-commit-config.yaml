@@ -16,3 +16,14 @@ repos:
       - id: end-of-file-fixer
       - id: fix-byte-order-marker
       - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      # https://github.com/biomejs/pre-commit
+      - id: biome-format
+        name: biome format
+        entry: bunx @biomejs/biome@2.6.9 check --write --files-ignore-unknown=true --no-errors-on-unmatched
+        language: system
+        types: [text]
+        files: \.(jsx?|tsx?|c(js|ts)|m(js|ts)|d\.(ts|cts|mts)|jsonc?|css|svelte|vue|astro|graphql|gql|md|yml|yaml)$
+        exclude: ^frontend/$
