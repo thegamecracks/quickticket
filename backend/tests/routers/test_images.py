@@ -858,7 +858,7 @@ async def test_set_image_ratelimited(
     first = await put_image(client, seeded.entity, "banner", image)
     assert first.status_code == 200
     assert first.headers["x-ratelimit-limit"] == "1"
-    assert first.headers["x-ratelimit-remaining"] == "1"
+    assert first.headers["x-ratelimit-remaining"] == "0"
 
     second = await put_image(client, seeded.entity, "banner", alt_image)
     assert second.status_code == 429
@@ -953,7 +953,7 @@ async def test_delete_image_ratelimited(
     first = await client.delete(entity_image_url(seeded.entity, "banner"))
     assert first.status_code == 204
     assert first.headers["x-ratelimit-limit"] == "1"
-    assert first.headers["x-ratelimit-remaining"] == "1"
+    assert first.headers["x-ratelimit-remaining"] == "0"
 
     with pytest.raises(FileNotFoundError):
         await store.head_async(object_key)

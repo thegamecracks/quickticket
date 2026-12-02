@@ -157,7 +157,10 @@ async def apply_request_limit(
         )
 
     # Return only the lowest ratelimit
-    limit, stats = min(evaluated, key=lambda t: (t[1].remaining, t[0].amount))
+    limit, _ = min(evaluated, key=lambda t: (t[1].remaining, t[0].amount))
+    # Stats were read before the hits, so re-read the chosen limit to report what
+    # the caller has left rather than what it had before this request.
+    stats = await strategy.get_window_stats(limit, *identifier)
     headers = _create_ratelimit_headers(limit, stats, time.time())
     response.headers.update(headers)
     return headers
