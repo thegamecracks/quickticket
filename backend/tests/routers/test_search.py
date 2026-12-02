@@ -1,10 +1,9 @@
-from collections.abc import Callable
-
 import httpx2
 from httpx2 import AsyncClient
 
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
+from tests.conftest import UseSearch
 
 SEARCH_KEY_RESPONSE = {
     "uid": SEARCH_KEY_UID,
@@ -17,8 +16,6 @@ SEARCH_KEY_RESPONSE = {
     "createdAt": "2024-01-01T00:00:00Z",
     "updatedAt": "2024-01-01T00:00:00Z",
 }
-
-UseSearch = Callable[..., list[httpx2.Request]]
 
 
 def respond_with_key(request: httpx2.Request) -> httpx2.Response:
