@@ -4,9 +4,7 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
-import type { PartialTicket } from './partialTicket';
 
 export interface QuickticketRoutersVenuesPartialEvent {
   id: string;
-  tickets: PartialTicket[];
 }

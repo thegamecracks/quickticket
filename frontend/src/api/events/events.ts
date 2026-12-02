@@ -33,11 +33,13 @@ import type {
   EditEventPathParameters,
   EventCreate,
   EventRead,
+  EventTicketsSold,
   EventUpdate,
   GetEventBannerPathParameters,
   GetEventPathParameters,
   GetEventsParams,
   GetEventThumbnailPathParameters,
+  GetEventTicketsSoldPathParameters,
   HTTPValidationError,
   ImageRead,
   KeysetPagedResponseEventReadAnnotatedDatetimeAwareDatetime,
@@ -490,6 +492,119 @@ export const useEditEvent = <TError = void | HTTPValidationError, TContext = unk
 ): UseMutationResult<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext> => {
   return useMutation(getEditEventMutationOptions(options), queryClient);
 };
+/**
+ * Get the number of tickets sold for an event.
+ * @summary Get Event Tickets Sold
+ */
+export const getEventTicketsSold = ({ eventId }: GetEventTicketsSoldPathParameters, signal?: AbortSignal) => {
+  return specApi<EventTicketsSold>({ url: `/api/events/${eventId}/tickets-sold`, method: 'GET', signal });
+};
+
+export const getGetEventTicketsSoldQueryKey = ({ eventId }: GetEventTicketsSoldPathParameters) => {
+  return [`/api/events/${eventId}/tickets-sold`] as const;
+};
+
+export const getGetEventTicketsSoldQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEventTicketsSold>>,
+  TError = HTTPValidationError,
+>(
+  { eventId }: GetEventTicketsSoldPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventTicketsSold>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetEventTicketsSoldQueryKey({ eventId });
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventTicketsSold>>> = ({ signal }) =>
+    getEventTicketsSold({ eventId }, signal);
+
+  return { queryKey, queryFn, enabled: eventId !== null && eventId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEventTicketsSold>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetEventTicketsSoldQueryResult = NonNullable<Awaited<ReturnType<typeof getEventTicketsSold>>>;
+export type GetEventTicketsSoldQueryError = HTTPValidationError;
+
+/**
+ * Get the number of tickets sold for an event.
+ * @summary Get Event Tickets Sold
+ */
+export function useGetEventTicketsSold<
+  TData = Awaited<ReturnType<typeof getEventTicketsSold>>,
+  TError = HTTPValidationError,
+>(
+  pathParams: GetEventTicketsSoldPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventTicketsSold>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEventTicketsSold>>,
+          TError,
+          Awaited<ReturnType<typeof getEventTicketsSold>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get the number of tickets sold for an event.
+ * @summary Get Event Tickets Sold
+ */
+export function useGetEventTicketsSold<
+  TData = Awaited<ReturnType<typeof getEventTicketsSold>>,
+  TError = HTTPValidationError,
+>(
+  pathParams: GetEventTicketsSoldPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventTicketsSold>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEventTicketsSold>>,
+          TError,
+          Awaited<ReturnType<typeof getEventTicketsSold>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get the number of tickets sold for an event.
+ * @summary Get Event Tickets Sold
+ */
+export function useGetEventTicketsSold<
+  TData = Awaited<ReturnType<typeof getEventTicketsSold>>,
+  TError = HTTPValidationError,
+>(
+  pathParams: GetEventTicketsSoldPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventTicketsSold>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get the number of tickets sold for an event.
+ * @summary Get Event Tickets Sold
+ */
+export function useGetEventTicketsSold<
+  TData = Awaited<ReturnType<typeof getEventTicketsSold>>,
+  TError = HTTPValidationError,
+>(
+  { eventId }: GetEventTicketsSoldPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventTicketsSold>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventTicketsSoldQueryOptions({ eventId }, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 /**
  * Get this entity's banner.
  * @summary Get Event Banner

@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Money } from './money';
-import type { PartialTicket } from './partialTicket';
 
 export interface VenueReadEvent {
   id: string;
@@ -17,5 +16,4 @@ export interface VenueReadEvent {
   ends_at: string;
   ticket_price: Money;
   max_attendees: number;
-  tickets: PartialTicket[];
 }

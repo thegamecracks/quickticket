@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface PartialTicket {
-  id: string;
+export interface EventTicketsSold {
+  tickets_sold: number;
 }
