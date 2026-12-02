@@ -1,0 +1,324 @@
+import json
+from pathlib import Path
+from typing import Self
+
+import httpx2
+import pytest
+from click.testing import CliRunner
+
+from quickticket.cli import main
+from quickticket.search import (
+    SEARCH_KEY_DESCRIPTION,
+    SEARCH_KEY_NAME,
+    SEARCH_KEY_UID,
+    SearchKeyError,
+    provision_search_key,
+)
+
+
+def make_client(transport: httpx2.MockTransport) -> httpx2.Client:
+    return httpx2.Client(
+        transport=transport,
+        base_url="http://search:7700",
+        headers={"Authorization": "Bearer master-key"},
+    )
+
+
+def existing_key(**overrides: object) -> dict[str, object]:
+    key: dict[str, object] = {
+        "uid": SEARCH_KEY_UID,
+        "name": SEARCH_KEY_NAME,
+        "description": SEARCH_KEY_DESCRIPTION,
+        "actions": ["search"],
+        "indexes": ["events", "venues", "organizations"],
+        "expiresAt": None,
+    }
+    key.update(overrides)
+    return key
+
+
+def test_provision_search_key_creates_key() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(404, json={"code": "api_key_not_found"})
+        if request.method == "POST" and request.url.path == "/keys":
+            return httpx2.Response(201, json=existing_key())
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", f"/keys/{SEARCH_KEY_UID}"),
+        ("POST", "/keys"),
+    ]
+    assert json.loads(requests[-1].content) == {
+        "uid": SEARCH_KEY_UID,
+        "name": SEARCH_KEY_NAME,
+        "description": SEARCH_KEY_DESCRIPTION,
+        "actions": ["search"],
+        "indexes": ["events", "venues", "organizations"],
+        "expiresAt": None,
+    }
+
+
+def test_provision_search_key_leaves_matching_key_alone() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(200, json=existing_key())
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert [request.method for request in requests] == ["GET"]
+
+
+def test_provision_search_key_updates_metadata_in_place() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(
+                200,
+                json=existing_key(name="Old name", description="Old description"),
+            )
+        if request.method == "PATCH" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(200, json=existing_key())
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", f"/keys/{SEARCH_KEY_UID}"),
+        ("PATCH", f"/keys/{SEARCH_KEY_UID}"),
+    ]
+    assert json.loads(requests[-1].content) == {
+        "name": SEARCH_KEY_NAME,
+        "description": SEARCH_KEY_DESCRIPTION,
+    }
+
+
+def test_provision_search_key_replaces_key_with_other_permissions() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(
+                200,
+                json=existing_key(actions=["search", "documents.add"]),
+            )
+        if request.method == "DELETE" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(204)
+        if request.method == "POST" and request.url.path == "/keys":
+            return httpx2.Response(201, json=existing_key())
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("GET", f"/keys/{SEARCH_KEY_UID}"),
+        ("DELETE", f"/keys/{SEARCH_KEY_UID}"),
+        ("POST", "/keys"),
+    ]
+
+
+def test_provision_search_key_ignores_permission_order() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(
+                200,
+                json=existing_key(indexes=["venues", "organizations", "events"]),
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        provision_search_key(client, retry_timeout=0)
+
+
+def test_provision_search_key_rejects_invalid_master_key() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return httpx2.Response(401, json={"message": "The provided API key is invalid."})
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchKeyError, match="master API key"),
+    ):
+        provision_search_key(client, retry_timeout=0)
+
+    assert len(requests) == 1
+
+
+def test_provision_search_key_retries_connection_errors() -> None:
+    attempts = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+
+        if attempts == 1:
+            raise httpx2.ConnectError("Connection refused", request=request)
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(200, json=existing_key())
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=1, retry_interval=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert attempts == 2
+
+
+def test_provision_search_key_retries_concurrent_creation() -> None:
+    attempts = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            if attempts == 1:
+                return httpx2.Response(404, json={"code": "api_key_not_found"})
+            return httpx2.Response(200, json=existing_key())
+        if request.method == "POST" and request.url.path == "/keys":
+            return httpx2.Response(409, json={"code": "api_key_already_exists"})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=1, retry_interval=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert attempts == 3
+
+
+def test_provision_search_key_times_out() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("Connection refused", request=request)
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchKeyError, match="Timed out"),
+    ):
+        provision_search_key(client, retry_timeout=0)
+
+
+def test_init_key_requires_search_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in (
+        "BACKEND__SEARCH__URL",
+        "BACKEND__SEARCH__PUBLIC_URL",
+        "BACKEND__SEARCH__MASTER_API_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 1
+    assert "Search is not configured" in result.output
+
+
+def test_init_key_reports_invalid_search_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "short")
+
+    result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 1
+    assert "master_api_key" in result.output
+
+
+def test_init_key_provisions_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    calls: list[tuple[dict[str, object], str]] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+    def fake_provision(client: FakeClient) -> str:
+        calls.append((client.kwargs, "uid"))
+        return SEARCH_KEY_UID
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
+    monkeypatch.setattr("httpx2.Client", FakeClient)
+    monkeypatch.setattr("quickticket.search.provision_search_key", fake_provision)
+
+    result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 0
+    assert calls == [
+        (
+            {
+                "base_url": "http://search:7700/",
+                "headers": {"Authorization": "Bearer SearchMasterAPIKey"},
+                "timeout": 5,
+            },
+            "uid",
+        ),
+    ]
+
+
+def test_init_key_reports_provisioning_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    class FakeClient:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+    def fake_provision(client: FakeClient) -> str:
+        raise SearchKeyError("Meilisearch is unreachable")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
+    monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
+    monkeypatch.setattr("httpx2.Client", FakeClient)
+    monkeypatch.setattr("quickticket.search.provision_search_key", fake_provision)
+
+    result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 1
+    assert "Meilisearch is unreachable" in result.output

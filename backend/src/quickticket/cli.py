@@ -44,6 +44,40 @@ def openapi() -> None:
     click.echo(json.dumps(schema, indent=2))
 
 
+@main.group()
+def search() -> None:
+    """Manage the search service."""
+
+
+@search.command("init-key")
+def init_key() -> None:
+    """Provision the Meilisearch search-only API key."""
+    import httpx2  # noqa: PLC0415
+
+    from quickticket.search import SearchKeyError, provision_search_key  # noqa: PLC0415
+    from quickticket.settings import Settings  # noqa: PLC0415
+
+    try:
+        settings = Settings()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if settings.search is None:
+        raise click.ClickException("Search is not configured")
+
+    master_api_key = settings.search.master_api_key.get_secret_value()
+    logging.basicConfig(format="{message}", style="{", level=logging.INFO)
+    try:
+        with httpx2.Client(
+            base_url=str(settings.search.url),
+            headers={"Authorization": f"Bearer {master_api_key}"},
+            timeout=5,
+        ) as client:
+            provision_search_key(client)
+    except SearchKeyError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @main.command()
 def worker() -> None:
     """Run the task queue worker."""
