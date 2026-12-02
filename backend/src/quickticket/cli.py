@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import click
 from fastapi_cli.cli import main as fastapi_main
 
 if TYPE_CHECKING:
-    import httpx2
+    from collections.abc import Awaitable, Callable
+
+    from quickticket.search import SearchClient
+
+    ProvisionCall = Callable[[SearchClient], Awaitable[object]]
+    """A `SearchClient` method that provisions something on the instance."""
 
 log = logging.getLogger(__name__)
 
@@ -59,29 +63,29 @@ def search() -> None:
 @search.command("init-key")
 def init_key() -> None:
     """Provision the Meilisearch search-only API key."""
-    from quickticket.search import provision_search_key  # noqa: PLC0415
+    from quickticket.search import SearchClient  # noqa: PLC0415
 
-    _provision(provision_search_key)
+    _provision(SearchClient.provision_key)
 
 
 @search.command("init-indexes")
 def init_indexes() -> None:
     """Create the search indexes and apply their settings."""
-    from quickticket.search import provision_search_indexes  # noqa: PLC0415
+    from quickticket.search import SearchClient  # noqa: PLC0415
 
-    _provision(provision_search_indexes)
+    _provision(SearchClient.provision_indexes)
 
 
-def _provision(call: Callable[[httpx2.Client], object]) -> None:
+def _provision(call: ProvisionCall) -> None:
     """Run a provisioning call against the configured Meilisearch instance.
 
     Search being unconfigured, misconfigured, or unreachable is a deployment
     error here, so it surfaces as a ClickException rather than a traceback.
 
     """
-    import httpx2  # noqa: PLC0415
+    import anyio  # noqa: PLC0415
 
-    from quickticket.search import SearchError  # noqa: PLC0415
+    from quickticket.search import SearchClient, SearchError  # noqa: PLC0415
     from quickticket.settings import Settings  # noqa: PLC0415
 
     try:
@@ -92,15 +96,15 @@ def _provision(call: Callable[[httpx2.Client], object]) -> None:
     if settings.search is None:
         raise click.ClickException("Search is not configured")
 
-    master_api_key = settings.search.master_api_key.get_secret_value()
+    search = settings.search
+
+    async def provision() -> None:
+        async with SearchClient.from_settings(search) as client:
+            await call(client)
+
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:
-        with httpx2.Client(
-            base_url=str(settings.search.url),
-            headers={"Authorization": f"Bearer {master_api_key}"},
-            timeout=5,
-        ) as client:
-            call(client)
+        anyio.run(provision)
     except SearchError as exc:
         raise click.ClickException(str(exc)) from exc
 

@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.state import HTTPClientDep, SettingsDep
 from quickticket.models import Event, EventID, Venue
-from quickticket.search import delete_event_document, index_event
+from quickticket.search import SearchClient
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +18,7 @@ async def sync_event(
     event_id: EventID,
     session: AsyncSessionDep,
     settings: SettingsDep,
-    client: HTTPClientDep,
+    http_client: HTTPClientDep,
 ) -> None:
     """Sync an event's search document with the event's current state.
 
@@ -32,21 +32,14 @@ async def sync_event(
         log.debug("Search is not configured, skipping event sync (event_id=%s)", event_id)
         return
 
+    client = SearchClient(http_client, settings.search)
     event = await session.get(
         Event,
         event_id,
         options=[selectinload(Event.venue).selectinload(Venue.organization)],
     )
     if event is None:
-        await delete_event_document(
-            client,
-            settings=settings.search,
-            event_id=event_id,
-        )
+        await client.delete_event_document(event_id)
         return
 
-    await index_event(
-        client,
-        settings=settings.search,
-        event=event,
-    )
+    await client.index_event(event)

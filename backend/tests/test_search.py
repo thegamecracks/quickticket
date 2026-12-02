@@ -1,4 +1,6 @@
 import json
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 import httpx2
 import pytest
@@ -9,12 +11,10 @@ from quickticket.search import (
     SEARCH_KEY_DESCRIPTION,
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
+    SearchClient,
     SearchIndexError,
     SearchKeyError,
     SearchKeySpec,
-    fetch_search_key,
-    provision_search_indexes,
-    provision_search_key,
 )
 from quickticket.settings import SearchSettings
 
@@ -23,15 +23,16 @@ SEARCH_SETTINGS = SearchSettings(
     public_url="http://127.0.0.1:7700",
     master_api_key="SearchMasterAPIKey",
 )
-"""The settings fetch_search_key reads the Meilisearch location from."""
+"""The settings every search client in this module connects with."""
 
 
-def make_client(transport: httpx2.MockTransport) -> httpx2.Client:
-    return httpx2.Client(
-        transport=transport,
-        base_url="http://search:7700",
-        headers={"Authorization": "Bearer master-key"},
-    )
+@asynccontextmanager
+async def make_client(
+    transport: httpx2.MockTransport,
+) -> AsyncGenerator[SearchClient]:
+    """Yield a search client that talks to the mocked transport."""
+    async with httpx2.AsyncClient(transport=transport) as client:
+        yield SearchClient(client, SEARCH_SETTINGS)
 
 
 def existing_key(**overrides: object) -> dict[str, object]:
@@ -50,7 +51,7 @@ def existing_key(**overrides: object) -> dict[str, object]:
     return key
 
 
-def test_provision_search_key_creates_key() -> None:
+async def test_provision_search_key_creates_key() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -61,8 +62,8 @@ def test_provision_search_key_creates_key() -> None:
             return httpx2.Response(201, json=existing_key())
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=0)
 
     assert uid == SEARCH_KEY_UID
     assert [(request.method, request.url.path) for request in requests] == [
@@ -79,7 +80,7 @@ def test_provision_search_key_creates_key() -> None:
     }
 
 
-def test_provision_search_key_uses_spec() -> None:
+async def test_provision_search_key_uses_spec() -> None:
     spec = SearchKeySpec(
         uid="11111111-1111-4111-8111-111111111111",
         name="Custom key",
@@ -106,8 +107,8 @@ def test_provision_search_key_uses_spec() -> None:
             )
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, spec=spec, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(spec=spec, retry_timeout=0)
 
     assert uid == spec.uid
     assert json.loads(requests[-1].content) == {
@@ -120,7 +121,7 @@ def test_provision_search_key_uses_spec() -> None:
     }
 
 
-def test_provision_search_key_leaves_matching_key_alone() -> None:
+async def test_provision_search_key_leaves_matching_key_alone() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -129,14 +130,14 @@ def test_provision_search_key_leaves_matching_key_alone() -> None:
             return httpx2.Response(200, json=existing_key())
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=0)
 
     assert uid == SEARCH_KEY_UID
     assert [request.method for request in requests] == ["GET"]
 
 
-def test_provision_search_key_updates_metadata_in_place() -> None:
+async def test_provision_search_key_updates_metadata_in_place() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -150,8 +151,8 @@ def test_provision_search_key_updates_metadata_in_place() -> None:
             return httpx2.Response(200, json=existing_key())
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=0)
 
     assert uid == SEARCH_KEY_UID
     assert [(request.method, request.url.path) for request in requests] == [
@@ -164,7 +165,7 @@ def test_provision_search_key_updates_metadata_in_place() -> None:
     }
 
 
-def test_provision_search_key_replaces_key_with_other_permissions() -> None:
+async def test_provision_search_key_replaces_key_with_other_permissions() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -180,8 +181,8 @@ def test_provision_search_key_replaces_key_with_other_permissions() -> None:
             return httpx2.Response(201, json=existing_key())
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=0)
 
     assert uid == SEARCH_KEY_UID
     assert [(request.method, request.url.path) for request in requests] == [
@@ -191,7 +192,7 @@ def test_provision_search_key_replaces_key_with_other_permissions() -> None:
     ]
 
 
-def test_provision_search_key_ignores_permission_order() -> None:
+async def test_provision_search_key_ignores_permission_order() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
             return httpx2.Response(
@@ -200,27 +201,25 @@ def test_provision_search_key_ignores_permission_order() -> None:
             )
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        await client.provision_key(retry_timeout=0)
 
 
-def test_provision_search_key_rejects_invalid_master_key() -> None:
+async def test_provision_search_key_rejects_invalid_master_key() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
         return httpx2.Response(401, json={"message": "The provided API key is invalid."})
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchKeyError, match="master API key"),
-    ):
-        provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchKeyError, match="master API key"):
+            await client.provision_key(retry_timeout=0)
 
     assert len(requests) == 1
 
 
-def test_provision_search_key_retries_connection_errors() -> None:
+async def test_provision_search_key_retries_connection_errors() -> None:
     attempts = 0
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -233,14 +232,14 @@ def test_provision_search_key_retries_connection_errors() -> None:
             return httpx2.Response(200, json=existing_key())
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=1, retry_interval=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=1, retry_interval=0)
 
     assert uid == SEARCH_KEY_UID
     assert attempts == 2
 
 
-def test_provision_search_key_retries_concurrent_creation() -> None:
+async def test_provision_search_key_retries_concurrent_creation() -> None:
     attempts = 0
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -255,14 +254,14 @@ def test_provision_search_key_retries_concurrent_creation() -> None:
             return httpx2.Response(409, json={"code": "api_key_already_exists"})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=1, retry_interval=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=1, retry_interval=0)
 
     assert uid == SEARCH_KEY_UID
     assert attempts == 3
 
 
-def test_provision_search_key_retries_server_errors() -> None:
+async def test_provision_search_key_retries_server_errors() -> None:
     attempts = 0
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -275,14 +274,14 @@ def test_provision_search_key_retries_server_errors() -> None:
             return httpx2.Response(200, json=existing_key())
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        uid = provision_search_key(client, retry_timeout=1, retry_interval=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        uid = await client.provision_key(retry_timeout=1, retry_interval=0)
 
     assert uid == SEARCH_KEY_UID
     assert attempts == 2
 
 
-def test_provision_search_key_reports_update_failure() -> None:
+async def test_provision_search_key_reports_update_failure() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
             return httpx2.Response(200, json=existing_key(name="Old name"))
@@ -290,50 +289,36 @@ def test_provision_search_key_reports_update_failure() -> None:
             return httpx2.Response(400, json={"code": "invalid_api_key_name"})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchKeyError, match="Failed to update API key"),
-    ):
-        provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchKeyError, match="Failed to update API key"):
+            await client.provision_key(retry_timeout=0)
 
 
-def test_provision_search_key_times_out() -> None:
+async def test_provision_search_key_times_out() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("Connection refused", request=request)
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchKeyError, match="Timed out"),
-    ):
-        provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchKeyError, match="Timed out"):
+            await client.provision_key(retry_timeout=0)
 
 
 async def test_fetch_search_key_rejects_invalid_master_key() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(401, json={"code": "invalid_api_key"})
 
-    async with httpx2.AsyncClient(
-        transport=httpx2.MockTransport(handler),
-    ) as client:
+    async with make_client(httpx2.MockTransport(handler)) as client:
         with pytest.raises(SearchKeyError, match="master API key"):
-            await fetch_search_key(
-                client,
-                settings=SEARCH_SETTINGS,
-            )
+            await client.fetch_key()
 
 
 async def test_fetch_search_key_reports_server_error() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(500, json={"code": "internal"})
 
-    async with httpx2.AsyncClient(
-        transport=httpx2.MockTransport(handler),
-    ) as client:
+    async with make_client(httpx2.MockTransport(handler)) as client:
         with pytest.raises(SearchKeyError, match="Failed to get API key"):
-            await fetch_search_key(
-                client,
-                settings=SEARCH_SETTINGS,
-            )
+            await client.fetch_key()
 
 
 async def test_fetch_search_key_rejects_mismatched_uid() -> None:
@@ -343,41 +328,29 @@ async def test_fetch_search_key_rejects_mismatched_uid() -> None:
             json=existing_key(uid="11111111-1111-4111-8111-111111111111"),
         )
 
-    async with httpx2.AsyncClient(
-        transport=httpx2.MockTransport(handler),
-    ) as client:
+    async with make_client(httpx2.MockTransport(handler)) as client:
         with pytest.raises(SearchKeyError, match="expected"):
-            await fetch_search_key(
-                client,
-                settings=SEARCH_SETTINGS,
-            )
+            await client.fetch_key()
 
 
 async def test_fetch_search_key_rejects_malformed_response() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
 
-    async with httpx2.AsyncClient(
-        transport=httpx2.MockTransport(handler),
-    ) as client:
+    async with make_client(httpx2.MockTransport(handler)) as client:
         with pytest.raises(SearchKeyError, match="Invalid API key response"):
-            await fetch_search_key(
-                client,
-                settings=SEARCH_SETTINGS,
-            )
+            await client.fetch_key()
 
 
-def test_provision_search_key_rejects_malformed_response() -> None:
+async def test_provision_search_key_rejects_malformed_response() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
             return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchKeyError, match="Invalid API key response"),
-    ):
-        provision_search_key(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchKeyError, match="Invalid API key response"):
+            await client.provision_key(retry_timeout=0)
 
 
 def index_response(**overrides: object) -> dict[str, object]:
@@ -391,7 +364,7 @@ def index_response(**overrides: object) -> dict[str, object]:
     return index
 
 
-def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
+async def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -407,8 +380,8 @@ def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
             return httpx2.Response(202, json={"taskUid": 1})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        provision_search_indexes(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        await client.provision_indexes(retry_timeout=0)
 
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
@@ -422,7 +395,7 @@ def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
     assert json.loads(requests[2].content) == EVENTS_INDEX_SPEC.settings
 
 
-def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
+async def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
     requests: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -436,8 +409,8 @@ def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
             return httpx2.Response(202, json={"taskUid": 0})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        provision_search_indexes(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        await client.provision_indexes(retry_timeout=0)
 
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
@@ -445,20 +418,18 @@ def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
     ]
 
 
-def test_provision_search_indexes_rejects_mismatched_primary_key() -> None:
+async def test_provision_search_indexes_rejects_mismatched_primary_key() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
             return httpx2.Response(200, json=index_response(primaryKey="uuid"))
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchIndexError, match="primary key"),
-    ):
-        provision_search_indexes(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchIndexError, match="primary key"):
+            await client.provision_indexes(retry_timeout=0)
 
 
-def test_provision_search_indexes_retries_concurrent_creation() -> None:
+async def test_provision_search_indexes_retries_concurrent_creation() -> None:
     requests: list[httpx2.Request] = []
     attempts = 0
 
@@ -479,8 +450,8 @@ def test_provision_search_indexes_retries_concurrent_creation() -> None:
             return httpx2.Response(202, json={"taskUid": 0})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with make_client(httpx2.MockTransport(handler)) as client:
-        provision_search_indexes(client, retry_timeout=1, retry_interval=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        await client.provision_indexes(retry_timeout=1, retry_interval=0)
 
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
@@ -490,20 +461,18 @@ def test_provision_search_indexes_retries_concurrent_creation() -> None:
     ]
 
 
-def test_provision_search_indexes_rejects_malformed_response() -> None:
+async def test_provision_search_indexes_rejects_malformed_response() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
             return httpx2.Response(200, json={"uid": EVENTS_INDEX_UID})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchIndexError, match="Invalid index response"),
-    ):
-        provision_search_indexes(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchIndexError, match="Invalid index response"):
+            await client.provision_indexes(retry_timeout=0)
 
 
-def test_provision_search_indexes_rejects_mismatched_uid() -> None:
+async def test_provision_search_indexes_rejects_mismatched_uid() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
             return httpx2.Response(
@@ -512,14 +481,12 @@ def test_provision_search_indexes_rejects_mismatched_uid() -> None:
             )
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchIndexError, match="expected"),
-    ):
-        provision_search_indexes(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchIndexError, match="expected"):
+            await client.provision_indexes(retry_timeout=0)
 
 
-def test_provision_search_indexes_reports_settings_failure() -> None:
+async def test_provision_search_indexes_reports_settings_failure() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
             return httpx2.Response(200, json=index_response())
@@ -530,8 +497,6 @@ def test_provision_search_indexes_reports_settings_failure() -> None:
             return httpx2.Response(400, json={"code": "invalid_index_settings"})
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
-    with (
-        make_client(httpx2.MockTransport(handler)) as client,
-        pytest.raises(SearchIndexError, match="Failed to update index settings"),
-    ):
-        provision_search_indexes(client, retry_timeout=0)
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchIndexError, match="Failed to update index settings"):
+            await client.provision_indexes(retry_timeout=0)

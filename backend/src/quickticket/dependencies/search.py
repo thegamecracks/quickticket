@@ -11,7 +11,7 @@ from quickticket.dependencies.state import (
     StateDep,
 )
 from quickticket.models import Event, EventID
-from quickticket.search import SearchKeyError, fetch_search_key
+from quickticket.search import SearchClient, SearchKeyError
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 
@@ -49,7 +49,7 @@ async def get_search_key_ttl() -> float:
 async def get_search_key(
     search: SearchSettingsDep,
     state: StateDep,
-    client: HTTPClientDep,
+    http_client: HTTPClientDep,
     ttl: SearchKeyTTLDep,
 ) -> str:
     cached = cast("tuple[float, str] | None", getattr(state, "search_key", None))
@@ -58,7 +58,7 @@ async def get_search_key(
         return cached[1]
 
     try:
-        key = await fetch_search_key(client, settings=search)
+        key = await SearchClient(http_client, search).fetch_key()
     except SearchKeyError as exc:
         log.warning("Failed to fetch the search-only API key: %s", exc)
         raise HTTPException(503, "Search is unavailable") from exc
