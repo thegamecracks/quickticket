@@ -97,6 +97,13 @@ def organization_owner(dataset: Dataset) -> User:
     return next(user for user in dataset.users if user.id == ORG_OWNER_ID)
 
 
+def ticket_organization(dataset: Dataset, ticket: Ticket) -> UUID:
+    """Return the organization that hosts the event ``ticket`` belongs to."""
+    venues = {venue.id: venue for venue in dataset.venues}
+    events = {event.id: event for event in dataset.events}
+    return venues[events[ticket.event_id].venue_id].organization_id
+
+
 def assert_page(data: dict[str, Any], expected: Sequence[Ticket]) -> None:
     """Assert one page of the list endpoint against the expected tickets."""
     page = list(expected[:10])
@@ -685,6 +692,127 @@ async def test_get_ticket_unauthenticated(
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Not authenticated"}
+
+
+async def test_get_ticket_attendee_sees_own_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    ticket = next(ticket for ticket in dataset.tickets if ticket.user_id == USER_ID)
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 200
+
+    assert response.json() == ticket_payload(ticket)
+
+
+async def test_get_ticket_hides_another_users_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    own = next(ticket for ticket in dataset.tickets if ticket.user_id == USER_ID)
+    other = next(
+        ticket
+        for ticket in dataset.tickets
+        if ticket.event_id == own.event_id and ticket.user_id != USER_ID
+    )
+
+    response = await client.get(f"/api/tickets/{other.id}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_ticket_org_owner_sees_org_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = next(
+        ticket
+        for ticket in dataset.tickets
+        if ticket_organization(dataset, ticket) == ORGANIZATION_ID
+        and ticket.user_id != ORG_OWNER_ID
+    )
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 200
+
+    assert response.json() == ticket_payload(ticket)
+
+
+async def test_get_ticket_org_owner_sees_own_ticket_in_other_org(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = next(ticket for ticket in dataset.tickets if ticket.user_id == ORG_OWNER_ID)
+    assert ticket_organization(dataset, ticket) == OTHER_ORGANIZATION_ID
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 200
+
+    assert response.json() == ticket_payload(ticket)
+
+
+async def test_get_ticket_org_owner_cannot_see_foreign_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = next(
+        ticket
+        for ticket in dataset.tickets
+        if ticket_organization(dataset, ticket) == OTHER_ORGANIZATION_ID
+        and ticket.user_id != ORG_OWNER_ID
+    )
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_ticket_member_without_owner_cannot_see_org_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    dataset = dataset_loader.dataset
+    member = next(
+        member
+        for member in dataset.organization_members
+        if member.organization_id == DOWNGRADED_ORGANIZATION_ID
+        and member.user_id == DOWNGRADED_MEMBER_ID
+    )
+    member.permissions = OrganizationMemberPermissions(0)
+    await dataset_loader.load()
+    auth.user = next(user for user in dataset.users if user.id == DOWNGRADED_MEMBER_ID)
+    ticket = next(
+        ticket
+        for ticket in dataset.tickets
+        if ticket_organization(dataset, ticket) == DOWNGRADED_ORGANIZATION_ID
+        and ticket.user_id != DOWNGRADED_MEMBER_ID
+    )
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
 
 
 async def test_get_ticket(

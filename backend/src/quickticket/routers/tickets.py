@@ -146,11 +146,13 @@ async def get_ticket(
     session: AsyncSessionDep,
     ticket_id: TicketID,
 ) -> Ticket:
-    """Get an ticket by ID."""
-    ticket = await session.get(Ticket, ticket_id, options=_create_options_for_get_ticket())
+    """Get a ticket by ID."""
+    ticket = await session.scalar(
+        select(Ticket)
+        .where(Ticket.id == ticket_id, _visible_tickets(user))
+        .options(*_create_options_for_get_ticket()),
+    )
     if ticket is None:
         raise HTTPException(404, "Not found")
-
-    # TODO: authorization check
 
     return ticket
