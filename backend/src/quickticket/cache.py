@@ -9,6 +9,17 @@ from redis.asyncio import Redis
 log = logging.getLogger(__name__)
 
 
+def _validate_expiry(expiry: timedelta | None) -> None:
+    """Reject non-positive expiries before they reach a cache backend.
+
+    :param expiry:
+        The expiry to validate. ``None`` means the value does not expire.
+    :raises ValueError: If the expiry is zero or negative.
+    """
+    if expiry is not None and expiry <= timedelta(0):
+        raise ValueError("expiry must be positive")
+
+
 # Adapter pattern
 class Cache(Protocol):
     async def __aenter__(self) -> Self: ...
@@ -19,7 +30,24 @@ class Cache(Protocol):
         exc_tb: TracebackType | None,
     ) -> object: ...
     async def get(self, key: str) -> Any | None: ...
-    async def set(self, key: str, value: Any, *, expiry: timedelta | None = None) -> object: ...
+    async def set(
+        self,
+        key: str,
+        value: Any,
+        *,
+        expiry: timedelta | None = None,
+    ) -> object:
+        """Set a key's value, optionally expiring it after a positive delay.
+
+        :param key: The key to set.
+        :param value: The value to store.
+        :param expiry:
+            How long the value should live.
+            Must be positive when provided.
+        :raises ValueError: If ``expiry`` is zero or negative.
+        """
+        ...
+
     async def delete(self, key: str) -> bool: ...
     async def pop(self, key: str) -> Any | None: ...
 
@@ -52,6 +80,7 @@ class RedisCache(Cache):
         *,
         expiry: timedelta | None = None,
     ) -> None:
+        _validate_expiry(expiry)
         log.debug("cache.set(%r)", key)
         await self.client.set(key, value, ex=expiry)
 
@@ -119,6 +148,7 @@ class SQLiteCache(Cache):
         *,
         expiry: timedelta | None = None,
     ) -> None:
+        _validate_expiry(expiry)
         log.debug("cache.set(%r)", key)
 
         expires_at: float | None = None
