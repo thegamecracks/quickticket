@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Response
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel
 
 from quickticket.dependencies.search import SearchKeyDep, SearchSettingsDep
+from quickticket.settings import BareHttpUrl
 
 router = APIRouter(tags=["Search"])
 
 
 class SearchConfigResponse(BaseModel):
-    url: HttpUrl
+    url: BareHttpUrl
     api_key: str
 
 

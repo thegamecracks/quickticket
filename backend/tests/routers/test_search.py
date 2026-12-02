@@ -69,7 +69,7 @@ async def test_get_search_config(
 
     assert response.status_code == 200
     assert response.json() == {
-        "url": "http://127.0.0.1:7700/",
+        "url": "http://127.0.0.1:7700",
         "api_key": "search-key",
     }
     assert response.headers["Cache-Control"] == "no-store"

@@ -10,6 +10,7 @@ from pydantic import (
     Field,
     HttpUrl,
     NameEmail,
+    PlainSerializer,
     Secret,
     model_validator,
 )
@@ -198,6 +199,14 @@ class S3Settings(BaseSettings):
     """The access key used for authentication."""
     secret_key: Secret[str]
     """The secret key used for authentication."""
+
+
+# HttpUrl serializes with a trailing slash, which clients would then join into
+# double slashes when they append an index path.
+type BareHttpUrl = Annotated[
+    HttpUrl,
+    PlainSerializer(lambda url: str(url).rstrip("/"), return_type=str),
+]
 
 
 class SearchSettings(BaseSettings):
