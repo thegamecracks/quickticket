@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router';
+import { Toaster } from './components/Toaster';
 import AccountSettingsPage from './features/account/AccountSettingsPage';
 import CheckoutPage from './features/checkout/CheckoutPage';
 import EventDetailPage from './features/events/EventDetailPage';
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="settings" element={<AccountSettingsPage />} />
         </Route>
       </Routes>
+      <Toaster />
     </AuthProvider>
   );
 }
