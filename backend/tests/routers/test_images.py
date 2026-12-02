@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
+import time_machine
 from fastapi import FastAPI, Request, UploadFile
 from fastapi.datastructures import Headers
 from httpx2 import AsyncClient, Response
@@ -840,6 +841,9 @@ async def test_set_image_rejects_animation_before_dimensions(
     assert response.json() == {"detail": "Animated image not accepted"}
 
 
+# Freezing exactly on a minute boundary makes the limiter advertise a retry
+# delay of 0, so the frozen instant sits halfway through a window.
+@time_machine.travel(datetime(2027, 1, 1, 0, 0, 30, tzinfo=UTC), tick=False)
 async def test_set_image_ratelimited(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
@@ -860,8 +864,9 @@ async def test_set_image_ratelimited(
     assert second.status_code == 429
     assert second.headers["x-ratelimit-limit"] == "1"
     assert second.headers["x-ratelimit-remaining"] == "0"
-    assert second.headers["retry-after"] == second.headers["x-ratelimit-reset-after"]
-    assert second.json()["detail"].startswith("You are currently ratelimited for ")
+    assert second.headers["retry-after"] == "30"
+    assert second.headers["x-ratelimit-reset-after"] == "30"
+    assert second.json() == {"detail": "You are currently ratelimited for 30.0 seconds."}
 
     async with make_session.begin() as session:
         count = await session.scalar(select(func.count()).select_from(StorageObject))
