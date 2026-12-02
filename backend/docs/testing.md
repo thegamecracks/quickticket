@@ -55,8 +55,9 @@ place where a paging assertion can agree with the code by construction.
 Deliberate gaps, each a candidate seam when its area changes:
 
 - Auth: JWT decoding and claim validation in `dependencies/auth/tokens.py` are faked.
-- `worker.py`, `cli.py`, and task dispatch/serialization: `send_ticket_receipt`
-  is covered when run directly, but no route dispatches it yet, so the autouse
+- `worker.py`, `cli.py`'s `openapi` and `worker` commands, and task
+  dispatch/serialization: `search init-key` and `send_ticket_receipt` are
+  covered when run directly, but no route dispatches a task yet, so the autouse
   asynctasq fixtures below are the only coverage of dispatch and the worker.
 - `models/tickets.py`: ticket counting is covered through
   `GET /events/{id}/tickets-sold`; the model has no direct tests.
