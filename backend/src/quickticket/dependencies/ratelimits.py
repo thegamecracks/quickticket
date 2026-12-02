@@ -97,8 +97,8 @@ async def get_limits_strategy(state: StateDep, storage: LimitsStorageDep) -> Rat
     if strategy is not None:
         return strategy
 
-    state.strategy = SlidingWindowCounterRateLimiter(storage)
-    return state.strategy
+    state.limits_strategy = SlidingWindowCounterRateLimiter(storage)
+    return state.limits_strategy
 
 
 async def get_request_identifier(request: Request, user: OptionalUserDep) -> tuple[str, ...]:
