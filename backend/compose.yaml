@@ -12,10 +12,6 @@ x-backend-common: &backend-common
     BACKEND__S3__REGION: "garage"
     BACKEND__S3__ACCESS_KEY: "${BACKEND__S3__ACCESS_KEY:-GK1f12370a0306fcb1d13c3be2304f2d5b}"
     BACKEND__S3__SECRET_KEY: "${BACKEND__S3__SECRET_KEY:-c6c4ca3c65ccb75e024f6106d1781fc3d38c10875c77ff12820617e1a9fc1f1a}"
-    BACKEND__SEARCH__URL: "http://search:8108"
-    BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:8108"
-    BACKEND__SEARCH__ADMIN_API_KEY: "${BACKEND__SEARCH__ADMIN_API_KEY:-SearchAdminAPIKey}"
-    BACKEND__SEARCH__API_KEY: "${BACKEND__SEARCH__API_KEY:-SearchOnlyAPIKey}"
     FORCE_COLOR: "1"
     ASYNCTASQ_DRIVER: "redis"
     ASYNCTASQ_REDIS_URL: "redis://default:CachePassword@cache:6379"
@@ -24,10 +20,6 @@ x-backend-common: &backend-common
       condition: service_healthy
     db:
       condition: service_healthy
-    # Uncomment to require the search-only API key to be provisioned before
-    # starting the backend and worker. This applies to both services.
-    # search-init:
-    #   condition: service_completed_successfully
   develop:
     watch:
       - action: sync+restart
@@ -113,42 +105,8 @@ services:
       - s3-data:/var/lib/garage
       - ./config/garage.toml:/etc/garage.toml:ro
 
-  search:
-    image: typesense/typesense:30.2
-    restart: always
-    ports:
-      - 8108:8108 # frontend needs direct connection for UI components
-    volumes:
-      - search-data:/data
-    command:
-      - --data-dir
-      - /data
-      # Keep in sync with search-init, which uses the same admin key.
-      - --api-key
-      - "${BACKEND__SEARCH__ADMIN_API_KEY:-SearchAdminAPIKey}"
-      - --enable-cors
-
-  search-init:
-    # One-shot service that provisions the search-only API key from
-    # BACKEND__SEARCH__API_KEY. Re-runs on every `docker compose up`.
-    image: quickticket-backend:latest
-    build:
-      context: .
-    command: ["quickticket", "search", "init-key"]
-    env_file: .env # copy from example.env
-    environment:
-      BACKEND__SEARCH__URL: "http://search:8108"
-      BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:8108"
-      BACKEND__SEARCH__ADMIN_API_KEY: "${BACKEND__SEARCH__ADMIN_API_KEY:-SearchAdminAPIKey}"
-      BACKEND__SEARCH__API_KEY: "${BACKEND__SEARCH__API_KEY:-SearchOnlyAPIKey}"
-    depends_on:
-      search:
-        condition: service_started
-    restart: "no"
-
 volumes:
   backend-data:
   cache-data:
   db-data:
   s3-data:
-  search-data:

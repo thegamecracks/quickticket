@@ -70,6 +70,5 @@ def create_banner_routes[T: BannerEntity](
 - SQLAlchemy: https://docs.sqlalchemy.org/llms.txt
 - Alembic: https://alembic.sqlalchemy.org/llms.txt
 - Authlib: https://authlib.org/llms.txt
-- Typesense: https://typesense.org/docs/llms.txt
 - Meilisearch: https://www.meilisearch.com/docs/llms.txt
 - Other libraries: [README.md#resources](README.md#resources)
