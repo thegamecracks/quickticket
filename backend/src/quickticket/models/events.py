@@ -27,6 +27,7 @@ __all__ = ("Event",)
 
 class Event(Base, kw_only=True, repr=False):
     __tablename__ = "event"
+    __table_args__ = (CheckConstraint("starts_at <= ends_at", "starts_at_before_ends_at"),)
 
     id: Mapped[EventID] = mapped_column("event_id", primary_key=True, default_factory=uuid7)
 
@@ -41,7 +42,6 @@ class Event(Base, kw_only=True, repr=False):
     category: Mapped[str_128]
     starts_at: Mapped[current_timestamp]  # requires user input
     ends_at: Mapped[current_timestamp]  # requires user input
-    # TODO: enforce starts_at <= ends_at at database level
 
     # Optional
     created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
