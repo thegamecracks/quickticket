@@ -1,7 +1,11 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["**", "!**/skills-lock.json"]
+    "includes": [
+      "**",
+      "!**/.agents/skills",
+      "!**/skills-lock.json"
+    ]
   },
   "assist": {
     "actions": {
