@@ -170,6 +170,7 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 |                                                    [jinja2](https://jinja.palletsprojects.com/en/stable/) | Template engine                   |
 |                                                         [joserfc](https://jose.authlib.org/en/guide/jwt/) | JWT parsing and validation        |
 |                                                        [limits](https://limits.readthedocs.io/en/stable/) | ratelimiter                       |
+|                                 [meilisearch-python-sdk](https://meilisearch-python-sdk.paulsanders.dev/) | Meilisearch SDK                   |
 |                                                    [obstore](https://developmentseed.org/obstore/latest/) | S3 client                         |
 |                                                        [pillow](https://pillow.readthedocs.io/en/stable/) | Image manipulation                |
 |                                                         [psycopg](https://www.psycopg.org/psycopg3/docs/) | PostgreSQL driver                 |
