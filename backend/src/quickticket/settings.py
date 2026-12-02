@@ -128,15 +128,15 @@ class LogSettings(BaseSettings):
 
 
 class OpenAPISettings(BaseSettings):
-    url: str | None = "/openapi.json"
+    url: str | None = "/api/openapi.json"
     """The route where the OpenAPI schema will be hosted.
 
     If empty, the route will be disabled, and the Swagger UI docs and ReDoc will also be disabled.
 
     """
-    swagger_url: str = "/docs"
+    swagger_url: str = "/api/docs"
     """The route where Swagger UI documentation will be hosted."""
-    redoc_url: str = "/redoc"
+    redoc_url: str = "/api/redoc"
     """The route where ReDoc documentation will be hosted."""
 
 
