@@ -36,6 +36,10 @@ VENUE_ID = UUID("d60f59fc-721d-42bb-8a35-821de7cdc7d8")  # holds 16 tickets
 ORGANIZATION_ID = UUID("8e21c0af-d7a0-4f06-940c-b23728ae59e1")  # holds 30 tickets
 ORG_OWNER_ID = UUID("0daec970-3840-4aad-b2fb-05c1e4fa635d")  # owns ORGANIZATION_ID
 OTHER_ORGANIZATION_ID = UUID("dbdf610b-3e5e-4565-b12a-707eb57b8b35")  # ORG_OWNER_ID holds a ticket
+OTHER_EVENT_ID = UUID("8f691e68-a0b5-452e-9e27-4b0161dcc62a")  # holds 10 tickets
+OTHER_VENUE_ID = UUID("bc96927a-7495-415f-965a-ca00ffda7fc0")  # holds 10 tickets
+OTHER_USER_ID = UUID("aba1901e-ae2e-4515-9402-b25b84dcb482")  # holds tickets in several orgs
+CALEB_ID = UUID("cf43748d-f2fa-4763-8d7a-82c93b45c23f")  # holds tickets in several orgs
 DOWNGRADED_MEMBER_ID = UUID("7ca2be93-1698-419a-9d8e-066dc81deb7c")
 DOWNGRADED_ORGANIZATION_ID = UUID("f729f07d-833d-48e3-97e3-61d360b18e2e")
 
@@ -302,6 +306,103 @@ async def test_get_tickets_member_without_owner_sees_only_own_tickets(
     response = await client.get(
         "/api/tickets",
         params={"organization_id": str(DOWNGRADED_ORGANIZATION_ID)},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+async def test_get_tickets_attendee_cannot_filter_by_another_user(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+
+    response = await client.get("/api/tickets", params={"user_id": str(OTHER_USER_ID)})
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [],
+        "next": None,
+        "total": 0,
+    }
+
+
+async def test_get_tickets_org_owner_filter_by_user_stays_in_their_orgs(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(
+        dataset,
+        user_id=OTHER_USER_ID,
+        organization_id=ORGANIZATION_ID,
+    )
+    assert len(expected) == 2
+
+    response = await client.get("/api/tickets", params={"user_id": str(OTHER_USER_ID)})
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+async def test_get_tickets_org_owner_cannot_see_foreign_event_tickets(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(dataset, event_id=OTHER_EVENT_ID, user_id=ORG_OWNER_ID)
+    assert len(expected) == 1
+
+    response = await client.get("/api/tickets", params={"event_id": str(OTHER_EVENT_ID)})
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+async def test_get_tickets_org_owner_cannot_see_foreign_venue_tickets(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    expected = filtered_tickets(dataset, venue_id=OTHER_VENUE_ID, user_id=ORG_OWNER_ID)
+    assert len(expected) == 1
+
+    response = await client.get("/api/tickets", params={"venue_id": str(OTHER_VENUE_ID)})
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
+
+
+async def test_get_tickets_attendee_filter_by_foreign_org_stays_own(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = next(user for user in dataset.users if user.id == CALEB_ID)
+    expected = filtered_tickets(
+        dataset,
+        user_id=CALEB_ID,
+        organization_id=OTHER_ORGANIZATION_ID,
+    )
+    assert len(expected) == 1
+
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(OTHER_ORGANIZATION_ID)},
     )
     assert response.status_code == 200
 
