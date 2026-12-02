@@ -71,6 +71,24 @@ async def test_get_search_config_missing_key(
     assert response.status_code == 503
 
 
+async def test_get_search_config_caches_failure(
+    client: AsyncClient,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
+) -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(404, json={"code": "api_key_not_found"})
+
+    requests = use_search(search_settings, handler)
+
+    assert (await client.get("/api/search/config")).status_code == 503
+    response = await client.get("/api/search/config")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Search is unavailable"}
+    assert len(requests) == 1
+
+
 async def test_get_search_config_caches_key(
     client: AsyncClient,
     search_settings: SearchSettings,

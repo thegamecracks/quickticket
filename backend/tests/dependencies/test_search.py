@@ -7,6 +7,7 @@ from uuid import UUID
 
 import httpx2
 import pytest
+from fastapi import HTTPException
 from fastapi.datastructures import State
 
 from quickticket.cache import Cache
@@ -92,6 +93,65 @@ async def test_get_search_key_caches_key_for_every_worker(
 
         assert reused == "search-key"
         assert len(requests) == 1
+
+
+async def test_get_search_key_caches_fetch_failures(
+    search_settings: SearchSettings,
+    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+    make_traveller: MakeTraveller,
+) -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if len(requests) == 1:
+            return httpx2.Response(404, json={"code": "api_key_not_found"})
+        return respond_with_key(request)
+
+    requests = mock_search_transport(handler)
+    cache_key = await _get_search_cache_key(search_settings)
+    traveller = make_traveller(datetime(2024, 1, 1, tzinfo=UTC))
+    ttl = timedelta(minutes=1)
+
+    async with AsyncExitStack() as stack:
+        cache = await make_cache(stack)
+
+        with pytest.raises(HTTPException) as failed:
+            await get_search_key(
+                cache=cache,
+                cache_key=cache_key,
+                search=search_settings,
+                ttl=ttl,
+            )
+
+        assert failed.value.status_code == 503
+        marker = await cache.get(cache_key)
+        assert isinstance(marker, str)
+        assert marker.startswith("ERROR:")
+        assert len(requests) == 1
+
+        # While the marker lives, the failure is answered without probing
+        # Meilisearch again.
+        with pytest.raises(HTTPException) as cached:
+            await get_search_key(
+                cache=cache,
+                cache_key=cache_key,
+                search=search_settings,
+                ttl=ttl,
+            )
+
+        assert cached.value.status_code == 503
+        assert cached.value.detail == "Search is unavailable"
+        assert len(requests) == 1
+
+        # Once it expires, the key is fetched again and can recover.
+        traveller.shift(timedelta(minutes=2))
+        key = await get_search_key(
+            cache=cache,
+            cache_key=cache_key,
+            search=search_settings,
+            ttl=ttl,
+        )
+
+        assert key == "search-key"
+        assert len(requests) == 2
 
 
 async def test_get_search_key_expires_after_ttl(

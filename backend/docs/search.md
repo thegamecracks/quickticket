@@ -108,7 +108,9 @@ Known gaps:
 
 A missing key, an unreachable instance, or a rejected master key all surface as
 `503 Search is unavailable` from `/api/search/config`, because search being
-down is not a broken config.
+down is not a broken config. The failure is cached under the same key for a
+minute, so a down instance is probed once per minute rather than once per
+request, and recovers on its own once the marker expires.
 
 ## Deployment notes
 

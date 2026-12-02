@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, HTTPException
 
+from quickticket.cache import cache_error_message, cache_mark_failed
 from quickticket.dependencies.cache import CacheDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.models import Event, EventID
@@ -14,6 +15,7 @@ from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 
 __all__ = (
+    "SEARCH_KEY_ERROR_TTL",
     "SEARCH_KEY_TTL",
     "SearchIndexer",
     "SearchIndexerDep",
@@ -30,6 +32,9 @@ log = logging.getLogger(__name__)
 
 SEARCH_KEY_TTL = timedelta(minutes=1)
 """How long a fetched search-only key is reused."""
+
+SEARCH_KEY_ERROR_TTL = timedelta(minutes=1)
+"""How long a failed key fetch is remembered before retrying."""
 
 
 async def get_search_settings(settings: SettingsDep) -> SearchSettings:
@@ -60,7 +65,9 @@ async def get_search_key(
 
     The key is the same for every worker and request, so it is shared through
     the cache instead of being fetched by each process: Meilisearch derives the
-    value from the master key, and a fetch costs a round trip.
+    value from the master key, and a fetch costs a round trip. A failed fetch
+    is cached too, so a down instance is probed once per
+    :data:`SEARCH_KEY_ERROR_TTL` rather than on every request.
 
     :param cache: The cache holding the key between fetches.
     :param cache_key: The key the cached value is stored under.
@@ -70,6 +77,9 @@ async def get_search_key(
     :raises HTTPException: If the key cannot be fetched from Meilisearch.
     """
     cached = await cache.get(cache_key)
+    if (error := cache_error_message(cached)) is not None:
+        log.warning("Search is unavailable: %s", error)
+        raise HTTPException(503, "Search is unavailable")
     if isinstance(cached, str):
         return cached
 
@@ -77,7 +87,12 @@ async def get_search_key(
         async with SearchClient.from_settings(search) as client:
             key = await client.fetch_key()
     except SearchKeyError as exc:
-        log.warning("Failed to fetch the search-only API key: %s", exc)
+        await cache_mark_failed(
+            cache,
+            cache_key,
+            f"Failed to fetch the search-only API key: {exc}",
+            expiry=SEARCH_KEY_ERROR_TTL,
+        )
         raise HTTPException(503, "Search is unavailable") from exc
 
     await cache.set(cache_key, key, expiry=ttl)
