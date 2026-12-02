@@ -43,3 +43,11 @@ verified in the browser (`bun run dev`).
 ## Docs
 
 - Orval: https://orval.dev/llms.txt
+- TanStack Query: https://tanstack.com/query/latest/llms.txt
+- daisyUI: https://daisyui.com/llms.txt
+- Axios: https://axios-http.com/llms.txt
+- React: https://react.dev/llms.txt
+- Vite: https://vite.dev/llms.txt
+- Oxlint: https://oxc.rs/llms.txt
+- Bun: https://bun.com/llms.txt
+- Other packages: [README.md#resources](README.md#resources)

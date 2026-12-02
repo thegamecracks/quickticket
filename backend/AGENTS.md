@@ -37,3 +37,14 @@ line numbers.
 - Planning, writing, or debugging tests → [`docs/agents/testing.md`](docs/agents/testing.md).
 - Writing a dependency → [`docs/agents/dependencies.md`](docs/agents/dependencies.md).
 - Running the app, SQLite/OpenID setup, Docker, worker → [`README.md`](README.md).
+
+## Library docs
+
+- uv: https://docs.astral.sh/uv/llms.txt
+- ruff: https://docs.astral.sh/ruff/llms.txt
+- ty: https://docs.astral.sh/ty/llms.txt
+- Pydantic: https://docs.pydantic.dev/llms.txt
+- SQLAlchemy: https://docs.sqlalchemy.org/llms.txt
+- Alembic: https://alembic.sqlalchemy.org/llms.txt
+- Authlib: https://authlib.org/llms.txt
+- Other libraries: [README.md#resources](README.md#resources)

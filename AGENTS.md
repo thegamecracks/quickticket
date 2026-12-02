@@ -9,3 +9,9 @@ Ticket sales platform for small and medium-scale events, in two packages:
 - Naming or renaming a domain concept in code, docs, or UI copy → read
   [`GLOSSARY.md`](GLOSSARY.md).
 - Committing → follow [`docs/agents/git.md`](docs/agents/git.md).
+
+## Docs
+
+- prek: https://prek.j178.dev/llms.txt
+- Docker Compose: https://docs.docker.com/llms.txt
+- Other tooling: [README.md#resources](README.md#resources)

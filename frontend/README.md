@@ -49,3 +49,16 @@ bun run build
 
 `lint` must exit 0 with no new warnings, and `build` must pass.
 There is no test runner yet so you should manually test in your browser.
+
+## Resources
+
+|                                                               Libraries | Descriptions            |
+| ----------------------------------------------------------------------: | :---------------------- |
+|                                  [@biomejs/biome](https://biomejs.dev/) | Formatter and linter    |
+|                              [@heroicons/react](https://heroicons.com/) | Icons                   |
+| [@vis.gl/react-google-maps](https://visgl.github.io/react-google-maps/) | Google Maps components  |
+|               [markdown-it](https://github.com/markdown-it/markdown-it) | Markdown rendering      |
+|                                [react-router](https://reactrouter.com/) | Routing                 |
+|                             [tailwindcss](https://tailwindcss.com/docs) | CSS framework           |
+|                [theme-change](https://github.com/saadeghi/theme-change) | daisyUI theme switching |
+|                      [typescript](https://www.typescriptlang.org/docs/) | Type checker            |
