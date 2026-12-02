@@ -33,7 +33,7 @@ from quickticket.models import (
     User,
     Venue,
 )
-from tests.conftest import AuthController
+from tests.conftest import AuthController, MakeTraveller
 
 ENTITY_CLASSES = pytest.mark.parametrize("entity_cls", [Venue, Event], ids=["venue", "event"])
 IMAGE_KINDS = pytest.mark.parametrize("kind", ["banner", "thumbnail"])
@@ -871,6 +871,42 @@ async def test_set_image_ratelimited(
     async with make_session.begin() as session:
         count = await session.scalar(select(func.count()).select_from(StorageObject))
     assert count == 1
+
+
+async def test_set_image_ratelimited_retry_succeeds(
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+    user: User,
+    image: UploadFile,
+    alt_image: UploadFile,
+    override_image_limits: Callable[[str, str], None],
+    make_traveller: MakeTraveller,
+) -> None:
+    """A client that waits out Retry-After must be let through.
+
+    The frozen instant is fractional so the advertised delay rounds up past the
+    window boundary, the way a real request's arrival time does.
+    """
+    seeded = await seed_entity(make_session, Venue, user)
+    override_image_limits("PUT", "1/minute")
+    traveller = make_traveller(datetime(2027, 1, 1, 0, 0, 30, 500000, tzinfo=UTC))
+
+    first = await put_image(client, seeded.entity, "banner", image)
+    assert first.status_code == 200
+
+    second = await put_image(client, seeded.entity, "banner", alt_image)
+    assert second.status_code == 429
+    retry_after = int(second.headers["retry-after"])
+    assert retry_after > 0
+
+    traveller.shift(timedelta(seconds=retry_after))
+    third = await put_image(client, seeded.entity, "banner", alt_image)
+    assert third.status_code == 200
+
+    # The retry must have stored its image, not just returned a stale success.
+    async with make_session.begin() as session:
+        count = await session.scalar(select(func.count()).select_from(StorageObject))
+    assert count == 2
 
 
 async def test_failed_set_image_counts_towards_ratelimit(
