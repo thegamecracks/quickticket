@@ -12,6 +12,7 @@ __all__ = (
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
     "SearchKeyError",
+    "fetch_search_key",
     "provision_search_key",
 )
 
@@ -147,6 +148,46 @@ def _provision_search_key_once(
 
     log.info("Search-only API key is up to date (uid=%s)", uid)
     return uid
+
+
+async def fetch_search_key(
+    client: httpx2.AsyncClient,
+    *,
+    url: str,
+    master_api_key: str,
+    uid: str = SEARCH_KEY_UID,
+) -> str:
+    """Read the value of the search-only API key.
+
+    Raises:
+        SearchKeyError: If the key cannot be read.
+
+    """
+    try:
+        response = await client.get(
+            f"{url.rstrip('/')}/keys/{uid}",
+            headers={"Authorization": f"Bearer {master_api_key}"},
+        )
+    except httpx2.TransportError as exc:
+        raise SearchKeyError(f"Meilisearch is unreachable: {exc}") from exc
+
+    if response.status_code == 404:
+        raise SearchKeyError(
+            "The search-only API key does not exist. Run `quickticket search init-key`.",
+        )
+
+    if response.status_code in (401, 403):
+        raise SearchKeyError(
+            "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
+        )
+
+    if response.is_error:
+        raise SearchKeyError(
+            f"Failed to get API key: {response.status_code} {response.text}",
+        )
+
+    data = cast("dict[str, Any]", response.json())
+    return str(data["key"])
 
 
 def _create_key(

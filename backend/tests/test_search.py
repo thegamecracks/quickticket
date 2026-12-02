@@ -12,6 +12,7 @@ from quickticket.search import (
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
     SearchKeyError,
+    fetch_search_key,
     provision_search_key,
 )
 
@@ -208,6 +209,41 @@ def test_provision_search_key_retries_concurrent_creation() -> None:
     assert attempts == 3
 
 
+def test_provision_search_key_retries_server_errors() -> None:
+    attempts = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal attempts
+        attempts += 1
+
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            if attempts == 1:
+                return httpx2.Response(503, json={"code": "unavailable"})
+            return httpx2.Response(200, json=existing_key())
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with make_client(httpx2.MockTransport(handler)) as client:
+        uid = provision_search_key(client, retry_timeout=1, retry_interval=0)
+
+    assert uid == SEARCH_KEY_UID
+    assert attempts == 2
+
+
+def test_provision_search_key_reports_update_failure() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(200, json=existing_key(name="Old name"))
+        if request.method == "PATCH" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(400, json={"code": "invalid_api_key_name"})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchKeyError, match="Failed to update API key"),
+    ):
+        provision_search_key(client, retry_timeout=0)
+
+
 def test_provision_search_key_times_out() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("Connection refused", request=request)
@@ -217,6 +253,36 @@ def test_provision_search_key_times_out() -> None:
         pytest.raises(SearchKeyError, match="Timed out"),
     ):
         provision_search_key(client, retry_timeout=0)
+
+
+async def test_fetch_search_key_rejects_invalid_master_key() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(401, json={"code": "invalid_api_key"})
+
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(handler),
+    ) as client:
+        with pytest.raises(SearchKeyError, match="master API key"):
+            await fetch_search_key(
+                client,
+                url="http://search:7700",
+                master_api_key="master-key",
+            )
+
+
+async def test_fetch_search_key_reports_server_error() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500, json={"code": "internal"})
+
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(handler),
+    ) as client:
+        with pytest.raises(SearchKeyError, match="Failed to get API key"):
+            await fetch_search_key(
+                client,
+                url="http://search:7700/",
+                master_api_key="master-key",
+            )
 
 
 def test_init_key_requires_search_settings(
