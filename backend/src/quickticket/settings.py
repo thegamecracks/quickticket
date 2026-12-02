@@ -25,9 +25,12 @@ class CacheSettings(BaseSettings):
     This supports ``sqlite://``, ``redis://``, and  ``rediss://`` (SSL) schemes.
 
     Examples:
-    - sqlite:///quickticket-cache.db
-    - redis://default:password@localhost:6379
-    - rediss://default:password@localhost:6379
+
+    .. code-block:: text
+
+        sqlite:///quickticket-cache.db
+        redis://default:password@localhost:6379
+        rediss://default:password@localhost:6379
 
     .. note::
 
@@ -44,9 +47,12 @@ class DatabaseSettings(BaseSettings):
     https://docs.sqlalchemy.org/en/21/core/engines.html
 
     Examples:
-    - sqlite+aiosqlite:///path/to/quickticket.db
-    - sqlite+aiosqlite:///file::memory:?cache=shared&uri=true
-    - postgresql+psycopg://username:password@localhost:5432/mydatabase?sslmode=verify-full
+
+    .. code-block:: text
+
+        sqlite+aiosqlite:///path/to/quickticket.db
+        sqlite+aiosqlite:///file::memory:?cache=shared&uri=true
+        postgresql+psycopg://username:password@localhost:5432/mydatabase?sslmode=verify-full
 
     .. note::
 
@@ -167,19 +173,23 @@ class S3Settings(BaseSettings):
     """The URL to connect to S3 storage.
 
     Examples:
-    - file:///path/ -> LocalStore
-    - memory:/// -> MemoryStore
-    - s3://bucket/path -> S3Store (also supports s3a)
-    - gs://bucket/path -> GCSStore
-    - az://account/container/path -> AzureStore (also supports adl, azure, abfs, abfss)
-    - http://mydomain/path -> HTTPStore
-    - https://mydomain/path -> HTTPStore
+
+    .. code-block:: text
+
+        file:///path/ -> LocalStore
+        memory:/// -> MemoryStore
+        s3://bucket/path -> S3Store (also supports s3a)
+        gs://bucket/path -> GCSStore
+        az://account/container/path -> AzureStore (also supports adl, azure, abfs, abfss)
+        http://mydomain/path -> HTTPStore
+        https://mydomain/path -> HTTPStore
 
     For custom S3 endpoints, use ``s3+http[s]://host/bucket`` as the format.
 
-    See also:
-    - https://developmentseed.org/obstore/latest/api/store/#obstore.store.from_url
-    - https://docs.aws.amazon.com/general/latest/gr/s3.html
+    .. seealso::
+
+        - https://developmentseed.org/obstore/latest/api/store/#obstore.store.from_url
+        - https://docs.aws.amazon.com/general/latest/gr/s3.html
 
     """
     region: Secret[str]
