@@ -26,6 +26,9 @@ from tests.dataset import Dataset
 TICKET_KEYS = frozenset({"created_at", "event", "id", "paid_cost", "user"})
 """The keys served by :class:`quickticket.routers.tickets.TicketRead`."""
 
+EVENT_KEYS = frozenset({"category", "display_name", "ends_at", "id", "starts_at", "venue"})
+"""The keys served by :class:`quickticket.routers.tickets.PartialEvent`."""
+
 NONEXISTENT_ID = UUID("00000000-0000-0000-0000-000000000000")
 
 # Seeded IDs used by the filter tests.
@@ -76,13 +79,26 @@ def filtered_tickets(
     return matching
 
 
-def ticket_payload(ticket: Ticket) -> dict[str, Any]:
+def event_payload(dataset: Dataset, ticket: Ticket) -> dict[str, Any]:
+    """Build the payload :class:`PartialEvent` serves for ``ticket``'s event."""
+    event = next(event for event in dataset.events if event.id == ticket.event_id)
+    return {
+        "id": str(event.id),
+        "display_name": event.display_name,
+        "category": event.category,
+        "starts_at": isoformat(event.starts_at),
+        "ends_at": isoformat(event.ends_at),
+        "venue": {"id": str(event.venue_id)},
+    }
+
+
+def ticket_payload(dataset: Dataset, ticket: Ticket) -> dict[str, Any]:
     """Build the payload :class:`TicketRead` serves for ``ticket``."""
     return {
         "id": str(ticket.id),
         "paid_cost": ticket.paid_cost.model_dump(),
         "created_at": isoformat(ticket.created_at),
-        "event": {"id": str(ticket.event_id)},
+        "event": event_payload(dataset, ticket),
         "user": {"id": str(ticket.user_id)},
     }
 
@@ -132,7 +148,7 @@ async def test_get_tickets(
     assert_page(data, ordered)
     for item, ticket in zip(data["items"], ordered[:10], strict=True):
         assert set(item) == TICKET_KEYS
-        assert item == ticket_payload(ticket)
+        assert item == ticket_payload(dataset, ticket)
 
 
 async def test_get_tickets_attendee_sees_only_own_tickets(
@@ -707,7 +723,7 @@ async def test_get_ticket_attendee_sees_own_ticket(
     response = await client.get(f"/api/tickets/{ticket.id}")
     assert response.status_code == 200
 
-    assert response.json() == ticket_payload(ticket)
+    assert response.json() == ticket_payload(dataset, ticket)
 
 
 async def test_get_ticket_hides_another_users_ticket(
@@ -748,7 +764,7 @@ async def test_get_ticket_org_owner_sees_org_ticket(
     response = await client.get(f"/api/tickets/{ticket.id}")
     assert response.status_code == 200
 
-    assert response.json() == ticket_payload(ticket)
+    assert response.json() == ticket_payload(dataset, ticket)
 
 
 async def test_get_ticket_org_owner_sees_own_ticket_in_other_org(
@@ -765,7 +781,7 @@ async def test_get_ticket_org_owner_sees_own_ticket_in_other_org(
     response = await client.get(f"/api/tickets/{ticket.id}")
     assert response.status_code == 200
 
-    assert response.json() == ticket_payload(ticket)
+    assert response.json() == ticket_payload(dataset, ticket)
 
 
 async def test_get_ticket_org_owner_cannot_see_foreign_ticket(
@@ -831,9 +847,10 @@ async def test_get_ticket(
     data = response.json()
 
     assert set(data) == TICKET_KEYS
-    assert set(data["event"]) == {"id"}
+    assert set(data["event"]) == EVENT_KEYS
+    assert set(data["event"]["venue"]) == {"id"}
     assert set(data["user"]) == {"id"}
-    assert data == ticket_payload(ticket)
+    assert data == ticket_payload(dataset, ticket)
 
     listed = await client.get("/api/tickets", params={"event_id": str(ticket.event_id)})
     assert listed.status_code == 200

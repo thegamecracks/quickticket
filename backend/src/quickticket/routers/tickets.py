@@ -7,6 +7,7 @@ from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
+from starlette.status import HTTP_400_BAD_REQUEST
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
@@ -36,8 +37,18 @@ router = APIRouter(tags=["Tickets"])
 log = logging.getLogger(__name__)
 
 
+class PartialVenue(BaseModel):
+    id: VenueID
+
+
 class PartialEvent(BaseModel):
     id: EventID
+    display_name: str
+    category: str
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+
+    venue: PartialVenue
 
 
 class PartialUser(BaseModel):
@@ -74,7 +85,11 @@ def _visible_tickets(user: User) -> ColumnElement[bool]:
     )
 
 
-@router.get("", response_model=KeysetPagedResponse[TicketRead, DateTimeSortKey])
+@router.get(
+    "",
+    response_model=KeysetPagedResponse[TicketRead, DateTimeSortKey],
+    responses={HTTP_400_BAD_REQUEST: {"description": "At least one ID filter must be supplied."}},
+)
 async def get_tickets(
     user: RequiredUserDep,
     session: AsyncSessionDep,
@@ -89,6 +104,8 @@ async def get_tickets(
 
     Only tickets owned by the user or from an event owned by the organizer
     are returned.
+
+    At least one ``*_id`` filter must be set. Returns 400 otherwise.
 
     """
     if user_id is None and event_id is None and venue_id is None and organization_id is None:
@@ -135,7 +152,14 @@ async def get_tickets(
 
 def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
     return (
-        joinedload(Ticket.event).load_only(Event.id),
+        joinedload(Ticket.event).load_only(
+            Event.id,
+            Event.display_name,
+            Event.category,
+            Event.starts_at,
+            Event.ends_at,
+        ),
+        joinedload(Ticket.event, Event.venue).load_only(Venue.id),
         joinedload(Ticket.user).load_only(User.id),
     )
 
