@@ -94,6 +94,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # set withCredentials to allow cross-origin cookies for OpenID
         swagger_ui_parameters={"withCredentials": True},
     )
+    app.state.settings = settings  # dependencies/state.py
     api = APIRouter()
     api.include_router(auth.router, prefix="/auth")
     api.include_router(events.router, prefix="/events")

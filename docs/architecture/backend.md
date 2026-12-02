@@ -15,12 +15,6 @@ Architectural decisions with meaningful trade-offs are recorded in
 `create_app_from_settings()`. Tests call the factory directly because logging is
 not part of the behavior under test.
 
-The factory uses its `Settings` object for app configuration and middleware, but
-it does not seed `app.state.settings`. Request dependencies resolve settings
-through `get_settings()`, which caches a separate `Settings()` on `app.state`.
-Tests bridge that gap with `app.dependency_overrides[get_settings] = lambda: settings`.
-In production both instances read the same environment, so they agree.
-
 The ASGI lifespan creates the shared `AsyncExitStack` and the asynctasq
 integration. Long-lived resources are created lazily by dependencies, cached on
 `app.state`, and closed by pushing cleanup onto that stack:

@@ -36,7 +36,6 @@ from quickticket.dependencies.db import (
     get_async_sessionmaker,
 )
 from quickticket.dependencies.images import MIN_FILESIZE
-from quickticket.dependencies.state import get_settings
 from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import Address, Base, User
 from quickticket.settings import (
@@ -277,9 +276,7 @@ def create_base_app(override: Settings | None = None) -> FastAPI:
     else:
         settings = base
 
-    app = create_app_from_settings(settings)
-    app.dependency_overrides[get_settings] = lambda: settings
-    return app
+    return create_app_from_settings(settings)
 
 
 @pytest.fixture(scope="session")
