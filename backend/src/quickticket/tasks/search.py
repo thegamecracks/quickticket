@@ -32,9 +32,6 @@ async def sync_event(
         log.debug("Search is not configured, skipping event sync (event_id=%s)", event_id)
         return
 
-    url = str(settings.search.url)
-    master_api_key = settings.search.master_api_key.get_secret_value()
-
     event = await session.get(
         Event,
         event_id,
@@ -43,15 +40,13 @@ async def sync_event(
     if event is None:
         await delete_event_document(
             client,
-            url=url,
-            master_api_key=master_api_key,
+            settings=settings.search,
             event_id=event_id,
         )
         return
 
     await index_event(
         client,
-        url=url,
-        master_api_key=master_api_key,
+        settings=settings.search,
         event=event,
     )

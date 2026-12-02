@@ -9,6 +9,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
 from quickticket.models import Event, EventID
+from quickticket.settings import SearchSettings
 
 __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
@@ -332,8 +333,7 @@ def _provision_search_index_once(
 async def fetch_search_key(
     client: httpx2.AsyncClient,
     *,
-    url: str,
-    master_api_key: str,
+    settings: SearchSettings,
     uid: str = SEARCH_KEY_UID,
 ) -> str:
     """Read the value of the search-only API key.
@@ -344,8 +344,8 @@ async def fetch_search_key(
     """
     try:
         response = await client.get(
-            f"{url.rstrip('/')}/keys/{uid}",
-            headers={"Authorization": f"Bearer {master_api_key}"},
+            f"{_base_url(settings)}/keys/{uid}",
+            headers=_master_key_headers(settings),
         )
     except httpx2.TransportError as exc:
         raise SearchKeyError(f"Meilisearch is unreachable: {exc}") from exc
@@ -462,8 +462,7 @@ def build_event_document(event: Event) -> dict[str, Any]:
 async def index_event(
     client: httpx2.AsyncClient,
     *,
-    url: str,
-    master_api_key: str,
+    settings: SearchSettings,
     event: Event,
 ) -> None:
     """Add or replace an event's search document.
@@ -476,9 +475,9 @@ async def index_event(
 
     """
     response = await client.post(
-        f"{url.rstrip('/')}/indexes/{EVENTS_INDEX_UID}/documents",
+        f"{_base_url(settings)}/indexes/{EVENTS_INDEX_UID}/documents",
         json=[build_event_document(event)],
-        headers={"Authorization": f"Bearer {master_api_key}"},
+        headers=_master_key_headers(settings),
     )
     _check_response(response, "index event", error=SearchError)
 
@@ -486,8 +485,7 @@ async def index_event(
 async def delete_event_document(
     client: httpx2.AsyncClient,
     *,
-    url: str,
-    master_api_key: str,
+    settings: SearchSettings,
     event_id: EventID,
 ) -> None:
     """Remove an event's search document, if it has one.
@@ -497,8 +495,8 @@ async def delete_event_document(
 
     """
     response = await client.delete(
-        f"{url.rstrip('/')}/indexes/{EVENTS_INDEX_UID}/documents/{event_id}",
-        headers={"Authorization": f"Bearer {master_api_key}"},
+        f"{_base_url(settings)}/indexes/{EVENTS_INDEX_UID}/documents/{event_id}",
+        headers=_master_key_headers(settings),
     )
     if response.status_code == 404:
         # The index or the document is already gone.
@@ -510,6 +508,16 @@ async def delete_event_document(
 def _epoch_seconds(value: datetime) -> int:
     """Convert a timestamp to the UNIX seconds Meilisearch sorts and filters."""
     return int(value.timestamp())
+
+
+def _base_url(settings: SearchSettings) -> str:
+    """Return the Meilisearch URL the backend connects to, without a slash."""
+    return str(settings.url).rstrip("/")
+
+
+def _master_key_headers(settings: SearchSettings) -> dict[str, str]:
+    """Return the headers Meilisearch accepts for master-key requests."""
+    return {"Authorization": f"Bearer {settings.master_api_key.get_secret_value()}"}
 
 
 def _send(

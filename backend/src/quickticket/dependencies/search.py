@@ -58,11 +58,7 @@ async def get_search_key(
         return cached[1]
 
     try:
-        key = await fetch_search_key(
-            client,
-            url=str(search.url),
-            master_api_key=search.master_api_key.get_secret_value(),
-        )
+        key = await fetch_search_key(client, settings=search)
     except SearchKeyError as exc:
         log.warning("Failed to fetch the search-only API key: %s", exc)
         raise HTTPException(503, "Search is unavailable") from exc

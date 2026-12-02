@@ -16,6 +16,14 @@ from quickticket.search import (
     provision_search_indexes,
     provision_search_key,
 )
+from quickticket.settings import SearchSettings
+
+SEARCH_SETTINGS = SearchSettings(
+    url="http://search:7700/",
+    public_url="http://127.0.0.1:7700",
+    master_api_key="SearchMasterAPIKey",
+)
+"""The settings fetch_search_key reads the Meilisearch location from."""
 
 
 def make_client(transport: httpx2.MockTransport) -> httpx2.Client:
@@ -310,8 +318,7 @@ async def test_fetch_search_key_rejects_invalid_master_key() -> None:
         with pytest.raises(SearchKeyError, match="master API key"):
             await fetch_search_key(
                 client,
-                url="http://search:7700",
-                master_api_key="master-key",
+                settings=SEARCH_SETTINGS,
             )
 
 
@@ -325,8 +332,7 @@ async def test_fetch_search_key_reports_server_error() -> None:
         with pytest.raises(SearchKeyError, match="Failed to get API key"):
             await fetch_search_key(
                 client,
-                url="http://search:7700/",
-                master_api_key="master-key",
+                settings=SEARCH_SETTINGS,
             )
 
 
@@ -343,8 +349,7 @@ async def test_fetch_search_key_rejects_mismatched_uid() -> None:
         with pytest.raises(SearchKeyError, match="expected"):
             await fetch_search_key(
                 client,
-                url="http://search:7700",
-                master_api_key="master-key",
+                settings=SEARCH_SETTINGS,
             )
 
 
@@ -358,8 +363,7 @@ async def test_fetch_search_key_rejects_malformed_response() -> None:
         with pytest.raises(SearchKeyError, match="Invalid API key response"):
             await fetch_search_key(
                 client,
-                url="http://search:7700",
-                master_api_key="master-key",
+                settings=SEARCH_SETTINGS,
             )
 
 
