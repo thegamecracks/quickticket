@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quickticket.models import Currency, Money, Ticket
 from tests.conftest import (
+    AuthController,
     DatasetLoader,
     assert_keyset_walk,
     assert_validation_error,
@@ -124,6 +125,23 @@ async def test_get_tickets_requires_an_entity_filter(
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Must supply at least one filter"}
+
+
+async def test_get_tickets_unauthenticated(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    auth.user = None
+
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(ORGANIZATION_ID)},
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
 
 
 async def test_get_tickets_empty_database(client: AsyncClient) -> None:
@@ -377,6 +395,21 @@ async def test_get_tickets_serves_paid_cost_not_ticket_price(
     assert listed.status_code == 200
     items = listed.json()["items"]
     assert next(item for item in items if item["id"] == str(ticket.id)) == data
+
+
+async def test_get_ticket_unauthenticated(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    auth.user = None
+    ticket = dataset_loader.dataset.tickets[0]
+
+    response = await client.get(f"/api/tickets/{ticket.id}")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
 
 
 async def test_get_ticket(

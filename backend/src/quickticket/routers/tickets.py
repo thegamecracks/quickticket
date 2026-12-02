@@ -8,7 +8,7 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 
-from quickticket.dependencies.auth import OptionalUserDep
+from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.models import (
     Event,
@@ -53,7 +53,7 @@ class TicketRead(BaseModel):
 
 @router.get("", response_model=KeysetPagedResponse[TicketRead, DateTimeSortKey])
 async def get_tickets(
-    user: OptionalUserDep,
+    user: RequiredUserDep,
     session: AsyncSessionDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
@@ -119,7 +119,7 @@ def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
 
 @router.get("/{ticket_id}", response_model=TicketRead)
 async def get_ticket(
-    user: OptionalUserDep,
+    user: RequiredUserDep,
     session: AsyncSessionDep,
     ticket_id: TicketID,
 ) -> Ticket:
