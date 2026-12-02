@@ -231,7 +231,7 @@ def _provision_search_key_once(
     *,
     spec: SearchKeySpec,
 ) -> str:
-    response = _send(client, "GET", f"/keys/{spec.uid}", error=SearchKeyError)
+    response = _send(client, "GET", f"/keys/{spec.uid}")
     if response.status_code == 404:
         _create_key(client, spec=spec)
         return spec.uid
@@ -241,7 +241,7 @@ def _provision_search_key_once(
 
     if set(key.actions) != set(spec.actions) or set(key.indexes) != set(spec.indexes):
         log.info("Replacing search-only API key because its permissions changed")
-        delete_response = _send(client, "DELETE", f"/keys/{spec.uid}", error=SearchKeyError)
+        delete_response = _send(client, "DELETE", f"/keys/{spec.uid}")
         if delete_response.status_code != 404:
             _check_response(delete_response, "delete API key", error=SearchKeyError)
 
@@ -254,7 +254,6 @@ def _provision_search_key_once(
             "PATCH",
             f"/keys/{spec.uid}",
             json={"name": spec.name, "description": spec.description},
-            error=SearchKeyError,
         )
         _check_response(patch_response, "update API key", error=SearchKeyError)
         _parse_key(patch_response, expected_uid=spec.uid)
@@ -297,14 +296,13 @@ def _provision_search_index_once(
     *,
     spec: SearchIndexSpec,
 ) -> None:
-    response = _send(client, "GET", f"/indexes/{spec.uid}", error=SearchIndexError)
+    response = _send(client, "GET", f"/indexes/{spec.uid}")
     if response.status_code == 404:
         create_response = _send(
             client,
             "POST",
             "/indexes",
             json={"uid": spec.uid, "primaryKey": spec.primary_key},
-            error=SearchIndexError,
         )
         if create_response.status_code == 409:
             raise _RetryableSearchError(
@@ -327,7 +325,6 @@ def _provision_search_index_once(
         "PATCH",
         f"/indexes/{spec.uid}/settings",
         json=dict(spec.settings),
-        error=SearchIndexError,
     )
     _check_response(settings_response, "update index settings", error=SearchIndexError)
 
@@ -382,7 +379,6 @@ def _create_key(
             "indexes": list(spec.indexes),
             "expiresAt": None,
         },
-        error=SearchKeyError,
     )
 
     if response.status_code == 409:
@@ -520,8 +516,6 @@ def _send(
     client: httpx2.Client,
     method: str,
     url: str,
-    *,
-    error: type[SearchError],
     **kwargs: Any,
 ) -> httpx2.Response:
     try:
