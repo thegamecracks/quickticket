@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import ClassVar, Self
+from typing import ClassVar
 
 import pytest
 from click.testing import CliRunner
@@ -13,8 +13,8 @@ from quickticket.search import (
     SearchKeyError,
 )
 
-CLIENT_KWARGS = {"timeout": CLIENT_TIMEOUT}
-"""The keyword arguments every provisioning command builds its client with."""
+CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": CLIENT_TIMEOUT}
+"""The keyword arguments every provisioning command builds its HTTP client with."""
 
 SUBCOMMANDS = pytest.mark.parametrize("subcommand", ["init-key", "init-indexes"])
 
@@ -36,10 +36,7 @@ class FakeClient:
         self.kwargs = kwargs
         FakeClient.instances.append(self)
 
-    async def __aenter__(self) -> Self:
-        return self
-
-    async def __aexit__(self, *args: object) -> None:
+    async def aclose(self) -> None:
         pass
 
 
@@ -101,13 +98,17 @@ def test_search_init_provisions(
         calls.append(str(self.settings.url))
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("httpx2.AsyncClient", FakeClient)
+    monkeypatch.setattr(
+        "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
+        FakeClient,
+    )
     monkeypatch.setattr(SearchClient, provision, fake_provision)
 
     result = CliRunner().invoke(main, ["search", subcommand])
 
     assert result.exit_code == 0
-    assert [client.kwargs for client in FakeClient.instances] == [CLIENT_KWARGS]
+    (client,) = FakeClient.instances
+    assert {key: client.kwargs[key] for key in CLIENT_KWARGS} == CLIENT_KWARGS
     assert calls == ["http://search:7700/"]
 
 
@@ -135,7 +136,10 @@ def test_search_init_reports_provisioning_failure(
         raise error("Meilisearch is unreachable")
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("httpx2.AsyncClient", FakeClient)
+    monkeypatch.setattr(
+        "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
+        FakeClient,
+    )
     monkeypatch.setattr(SearchClient, provision, fake_provision)
 
     result = CliRunner().invoke(main, ["search", subcommand])

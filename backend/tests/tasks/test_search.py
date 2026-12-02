@@ -29,7 +29,16 @@ async def run_sync(event_id: EventID) -> None:
 
 
 def accept_task(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(202, json={"taskUid": 0})
+    return httpx2.Response(
+        202,
+        json={
+            "taskUid": 0,
+            "indexUid": EVENTS_INDEX_UID,
+            "status": "enqueued",
+            "type": "documentAdditionOrUpdate",
+            "enqueuedAt": "2024-01-01T00:00:00Z",
+        },
+    )
 
 
 def expected_document(dataset: Dataset, event: Event) -> dict[str, Any]:

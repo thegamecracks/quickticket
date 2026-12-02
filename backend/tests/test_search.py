@@ -1,6 +1,7 @@
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from unittest import mock
 
 import httpx2
 import pytest
@@ -17,6 +18,7 @@ from quickticket.search import (
     SearchKeySpec,
 )
 from quickticket.settings import SearchSettings
+from tests.conftest import search_transport_factory
 
 SEARCH_SETTINGS = SearchSettings(
     url="http://search:7700/",
@@ -30,9 +32,13 @@ SEARCH_SETTINGS = SearchSettings(
 async def make_client(
     transport: httpx2.MockTransport,
 ) -> AsyncGenerator[SearchClient]:
-    """Yield a search client that talks to the mocked transport."""
-    async with httpx2.AsyncClient(transport=transport) as client:
-        yield SearchClient(client, SEARCH_SETTINGS)
+    """Yield a search client whose SDK talks to the mocked transport."""
+    with mock.patch(
+        "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
+        search_transport_factory(transport),
+    ):
+        async with SearchClient.from_settings(SEARCH_SETTINGS) as client:
+            yield client
 
 
 def existing_key(**overrides: object) -> dict[str, object]:
@@ -338,7 +344,7 @@ async def test_fetch_search_key_rejects_malformed_response() -> None:
         return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        with pytest.raises(SearchKeyError, match="Invalid API key response"):
+        with pytest.raises(SearchKeyError, match="Invalid response"):
             await client.fetch_key()
 
 
@@ -349,7 +355,7 @@ async def test_provision_search_key_rejects_malformed_response() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        with pytest.raises(SearchKeyError, match="Invalid API key response"):
+        with pytest.raises(SearchKeyError, match="Invalid response"):
             await client.provision_key(retry_timeout=0)
 
 
@@ -364,20 +370,41 @@ def index_response(**overrides: object) -> dict[str, object]:
     return index
 
 
+def task_response(uid: int, task_type: str) -> dict[str, object]:
+    """Build a response the SDK parses as both a TaskInfo and a TaskResult."""
+    return {
+        "taskUid": uid,
+        "uid": uid,
+        "indexUid": EVENTS_INDEX_UID,
+        "status": "succeeded",
+        "type": task_type,
+        "enqueuedAt": "2024-01-01T00:00:00Z",
+    }
+
+
 async def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
     requests: list[httpx2.Request] = []
+    created = False
 
     def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal created
         requests.append(request)
         if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(404, json={"code": "index_not_found"})
+            if not created:
+                return httpx2.Response(404, json={"code": "index_not_found"})
+            return httpx2.Response(200, json=index_response())
         if request.method == "POST" and request.url.path == "/indexes":
+            created = True
             return httpx2.Response(202, json={"taskUid": 0})
+        if request.method == "GET" and request.url.path == "/tasks/0":
+            return httpx2.Response(200, json=task_response(0, "indexCreation"))
         if (
             request.method == "PATCH"
             and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
         ):
-            return httpx2.Response(202, json={"taskUid": 1})
+            return httpx2.Response(202, json=task_response(1, "settingsUpdate"))
+        if request.method == "GET" and request.url.path == "/tasks/1":
+            return httpx2.Response(200, json=task_response(1, "settingsUpdate"))
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
@@ -386,13 +413,19 @@ async def test_provision_search_indexes_creates_index_and_applies_settings() -> 
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
         ("POST", "/indexes"),
+        ("GET", "/tasks/0"),
+        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
         ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
+        ("GET", "/tasks/1"),
     ]
     assert json.loads(requests[1].content) == {
         "uid": EVENTS_INDEX_UID,
         "primaryKey": "id",
     }
-    assert json.loads(requests[2].content) == EVENTS_INDEX_SPEC.settings
+    assert json.loads(requests[4].content) == EVENTS_INDEX_SPEC.settings.model_dump(
+        by_alias=True,
+        exclude_none=True,
+    )
 
 
 async def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
@@ -406,7 +439,7 @@ async def test_provision_search_indexes_applies_settings_to_existing_index() -> 
             request.method == "PATCH"
             and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
         ):
-            return httpx2.Response(202, json={"taskUid": 0})
+            return httpx2.Response(202, json=task_response(0, "settingsUpdate"))
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
@@ -447,7 +480,7 @@ async def test_provision_search_indexes_retries_concurrent_creation() -> None:
             request.method == "PATCH"
             and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
         ):
-            return httpx2.Response(202, json={"taskUid": 0})
+            return httpx2.Response(202, json=task_response(0, "settingsUpdate"))
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
@@ -468,7 +501,7 @@ async def test_provision_search_indexes_rejects_malformed_response() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_client(httpx2.MockTransport(handler)) as client:
-        with pytest.raises(SearchIndexError, match="Invalid index response"):
+        with pytest.raises(SearchIndexError, match="Invalid response"):
             await client.provision_indexes(retry_timeout=0)
 
 

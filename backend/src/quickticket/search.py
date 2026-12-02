@@ -1,14 +1,21 @@
 import logging
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 import anyio
-import httpx2
-from pydantic import BaseModel, ConfigDict, Field
+from meilisearch_python_sdk import AsyncClient
+from meilisearch_python_sdk.errors import (
+    MeilisearchApiError,
+    MeilisearchCommunicationError,
+    MeilisearchTimeoutError,
+)
+from meilisearch_python_sdk.models.client import KeyCreate, KeyUpdate
+from meilisearch_python_sdk.models.settings import MeilisearchSettings
+from pydantic import ValidationError
 
 from quickticket.models import Event, EventID
 from quickticket.settings import SearchSettings
@@ -18,6 +25,7 @@ __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
     "EVENTS_INDEX_SPEC",
     "EVENTS_INDEX_UID",
+    "PROVISION_TASK_TIMEOUT_MS",
     "SEARCH_INDEX_SPECS",
     "SEARCH_KEY_ACTIONS",
     "SEARCH_KEY_DESCRIPTION",
@@ -26,10 +34,8 @@ __all__ = (
     "SEARCH_KEY_UID",
     "SearchClient",
     "SearchError",
-    "SearchIndex",
     "SearchIndexError",
     "SearchIndexSpec",
-    "SearchKey",
     "SearchKeyError",
     "SearchKeySpec",
     "build_event_document",
@@ -37,8 +43,11 @@ __all__ = (
 
 log = logging.getLogger(__name__)
 
-CLIENT_TIMEOUT = 5.0
-"""The request timeout, in seconds, for a client that ``SearchClient`` owns."""
+CLIENT_TIMEOUT = 5
+"""The request timeout, in seconds, for the client that ``SearchClient`` owns."""
+
+PROVISION_TASK_TIMEOUT_MS = 30_000
+"""How long to wait for a provisioning task to finish, in milliseconds."""
 
 SEARCH_KEY_UID = "00000000-0000-4000-8000-000000000000"
 """The UID identifying the search-only key managed by QuickTicket.
@@ -64,6 +73,18 @@ SEARCH_KEY_INDEXES = (EVENTS_INDEX_UID, "venues", "organizations")
 """The indexes the search-only key may search."""
 
 
+class _KeyCreate(KeyCreate):
+    """A key creation request that also carries the key's UID.
+
+    The SDK's ``KeyCreate`` omits ``uid``, which Meilisearch otherwise
+    generates. QuickTicket has to choose it, because the key's value is derived
+    from it.
+
+    """
+
+    uid: str
+
+
 @dataclass(frozen=True, kw_only=True)
 class SearchKeySpec:
     """The desired definition of the search-only API key."""
@@ -79,6 +100,17 @@ class SearchKeySpec:
     indexes: tuple[str, ...] = SEARCH_KEY_INDEXES
     """The indexes the key may access."""
 
+    def to_create(self) -> KeyCreate:
+        """Build the request that creates this key."""
+        return _KeyCreate(
+            uid=self.uid,
+            name=self.name,
+            description=self.description,
+            actions=list(self.actions),
+            indexes=list(self.indexes),
+            expires_at=None,
+        )
+
 
 DEFAULT_SEARCH_KEY_SPEC = SearchKeySpec()
 """The search-only key QuickTicket manages."""
@@ -92,14 +124,14 @@ class SearchIndexSpec:
     """The uid identifying the index."""
     primary_key: str = "id"
     """The document attribute used as the primary key."""
-    settings: Mapping[str, Any] = field(default_factory=dict)
-    """The index settings, as sent to ``PATCH /indexes/{uid}/settings``."""
+    settings: MeilisearchSettings
+    """The index settings, applied after the index is created."""
 
 
 EVENTS_INDEX_SPEC = SearchIndexSpec(
     uid=EVENTS_INDEX_UID,
-    settings={
-        "searchableAttributes": [
+    settings=MeilisearchSettings(
+        searchable_attributes=[
             "display_name",
             "description",
             "category",
@@ -107,7 +139,7 @@ EVENTS_INDEX_SPEC = SearchIndexSpec(
             "venue.location_name",
             "organization.display_name",
         ],
-        "filterableAttributes": [
+        filterable_attributes=[
             "category",
             "starts_at",
             "ends_at",
@@ -118,47 +150,13 @@ EVENTS_INDEX_SPEC = SearchIndexSpec(
             "organization.id",
             "_geo",
         ],
-        "sortableAttributes": ["starts_at", "created_at", "ticket_price.amount"],
-    },
+        sortable_attributes=["starts_at", "created_at", "ticket_price.amount"],
+    ),
 )
 """The index holding event documents."""
 
 SEARCH_INDEX_SPECS = (EVENTS_INDEX_SPEC,)
 """The indexes QuickTicket provisions."""
-
-
-class SearchKey(BaseModel):
-    """A Meilisearch API key.
-
-    Validated from the responses of `GET /keys/{uid}`, `POST /keys`, and
-    `PATCH /keys/{uid}`.
-
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    uid: str
-    key: str
-    name: str | None
-    description: str | None
-    actions: list[str]
-    indexes: list[str]
-    expires_at: datetime | None = Field(alias="expiresAt")
-    created_at: datetime = Field(alias="createdAt")
-    updated_at: datetime = Field(alias="updatedAt")
-
-
-class SearchIndex(BaseModel):
-    """A Meilisearch index.
-
-    Validated from the response of `GET /indexes/{uid}`.
-
-    """
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    uid: str
-    primary_key: str = Field(alias="primaryKey")
 
 
 class SearchError(RuntimeError):
@@ -180,17 +178,21 @@ class _RetryableSearchError(Exception):
 class SearchClient:
     """An authenticated connection to Meilisearch.
 
-    Every request carries the master key, so callers never handle the secret.
-    The two constructors differ only in who closes the HTTP client:
-    `from_settings()` owns one for standalone use such as the CLI, while the
-    plain constructor wraps one the caller owns, as the request dependency and
-    the task queue do.
+    Wraps the SDK's client, which attaches the master key itself, so callers
+    never handle the secret, and translates the SDK's errors into QuickTicket's.
+
+    Every instance owns an HTTP client, so it must be closed: use
+    `from_settings()` wherever one is built and discarded.
 
     """
 
-    def __init__(self, client: httpx2.AsyncClient, settings: SearchSettings) -> None:
-        self._client = client
+    def __init__(self, settings: SearchSettings) -> None:
         self.settings = settings
+        self._client = AsyncClient(
+            str(settings.url),
+            settings.master_api_key.get_secret_value(),
+            timeout=CLIENT_TIMEOUT,
+        )
 
     @classmethod
     @asynccontextmanager
@@ -199,8 +201,15 @@ class SearchClient:
         settings: SearchSettings,
     ) -> AsyncGenerator[SearchClient]:
         """Open a client for the configured Meilisearch instance."""
-        async with httpx2.AsyncClient(timeout=CLIENT_TIMEOUT) as client:
-            yield cls(client, settings)
+        client = cls(settings)
+        try:
+            yield client
+        finally:
+            await client.aclose()
+
+    async def aclose(self) -> None:
+        """Close the HTTP client this instance owns."""
+        await self._client.aclose()
 
     async def fetch_key(self, uid: str = SEARCH_KEY_UID) -> str:
         """Read the value of the search-only API key.
@@ -209,24 +218,24 @@ class SearchClient:
             SearchKeyError: If the key cannot be read.
 
         """
-        try:
-            response = await self._client.get(
-                f"{self._url}/keys/{uid}",
-                headers=self._headers,
-            )
-        except httpx2.TransportError as exc:
-            raise SearchKeyError(f"Meilisearch is unreachable: {exc}") from exc
-
-        _check_response(
-            response,
+        key = await self._call(
             "get API key",
+            self._client.get_key(uid),
             error=SearchKeyError,
-            missing_message=(
-                "The search-only API key does not exist. Run `quickticket search init-key`."
-            ),
+            retryable=False,
+            missing_ok=True,
         )
+        if key is None:
+            raise SearchKeyError(
+                "The search-only API key does not exist. Run `quickticket search init-key`.",
+            )
 
-        return _parse_key(response, expected_uid=uid).key
+        if key.uid != uid:
+            raise SearchKeyError(
+                f"Meilisearch returned API key {key.uid!r}, expected {uid!r}",
+            )
+
+        return key.key
 
     async def provision_key(
         self,
@@ -295,12 +304,13 @@ class SearchClient:
             SearchError: If Meilisearch rejects the document.
 
         """
-        response = await self._client.post(
-            f"{self._url}/indexes/{EVENTS_INDEX_UID}/documents",
-            json=[build_event_document(event)],
-            headers=self._headers,
+        await self._call(
+            "index event",
+            self._client.index(EVENTS_INDEX_UID).add_documents(
+                [build_event_document(event)],
+            ),
+            error=SearchError,
         )
-        _check_response(response, "index event", error=SearchError)
 
     async def delete_event_document(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
@@ -309,139 +319,146 @@ class SearchClient:
             SearchError: If Meilisearch rejects the deletion.
 
         """
-        response = await self._client.delete(
-            f"{self._url}/indexes/{EVENTS_INDEX_UID}/documents/{event_id}",
-            headers=self._headers,
+        await self._call(
+            "delete event document",
+            self._client.index(EVENTS_INDEX_UID).delete_document(str(event_id)),
+            error=SearchError,
+            missing_ok=True,
         )
-        if response.status_code == 404:
-            # The index or the document is already gone.
-            return
-
-        _check_response(response, "delete event document", error=SearchError)
 
     async def _provision_key_once(self, *, spec: SearchKeySpec) -> str:
-        response = await self._send("GET", f"/keys/{spec.uid}")
-        if response.status_code == 404:
-            await self._create_key(spec=spec)
+        key = await self._call(
+            "get API key",
+            self._client.get_key(spec.uid),
+            error=SearchKeyError,
+            missing_ok=True,
+        )
+        if key is None:
+            await self._call(
+                "create API key",
+                self._client.create_key(spec.to_create()),
+                error=SearchKeyError,
+            )
+            log.info("Provisioned search-only API key (uid=%s)", spec.uid)
             return spec.uid
-
-        _check_response(response, "get API key", error=SearchKeyError)
-        key = _parse_key(response, expected_uid=spec.uid)
 
         same_actions = set(key.actions) == set(spec.actions)
         same_indexes = set(key.indexes) == set(spec.indexes)
         if not (same_actions and same_indexes):
             log.info("Replacing search-only API key because its permissions changed")
-            delete_response = await self._send("DELETE", f"/keys/{spec.uid}")
-            if delete_response.status_code != 404:
-                _check_response(
-                    delete_response,
-                    "delete API key",
-                    error=SearchKeyError,
-                )
-
-            await self._create_key(spec=spec)
+            await self._call(
+                "delete API key",
+                self._client.delete_key(spec.uid),
+                error=SearchKeyError,
+                missing_ok=True,
+            )
+            await self._call(
+                "create API key",
+                self._client.create_key(spec.to_create()),
+                error=SearchKeyError,
+            )
             return spec.uid
 
         if key.name != spec.name or key.description != spec.description:
-            patch_response = await self._send(
-                "PATCH",
-                f"/keys/{spec.uid}",
-                json={"name": spec.name, "description": spec.description},
+            await self._call(
+                "update API key",
+                self._client.update_key(
+                    KeyUpdate(key=spec.uid, name=spec.name, description=spec.description),
+                ),
+                error=SearchKeyError,
             )
-            _check_response(patch_response, "update API key", error=SearchKeyError)
-            _parse_key(patch_response, expected_uid=spec.uid)
             log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
 
         log.info("Search-only API key is up to date (uid=%s)", spec.uid)
         return spec.uid
 
-    async def _create_key(self, *, spec: SearchKeySpec) -> None:
-        response = await self._send(
-            "POST",
-            "/keys",
-            json={
-                "uid": spec.uid,
-                "name": spec.name,
-                "description": spec.description,
-                "actions": list(spec.actions),
-                "indexes": list(spec.indexes),
-                "expiresAt": None,
-            },
-        )
-
-        if response.status_code == 409:
-            raise _RetryableSearchError(
-                f"An API key with uid {spec.uid} was created concurrently",
-            )
-
-        _check_response(response, "create API key", error=SearchKeyError)
-        _parse_key(response, expected_uid=spec.uid)
-        log.info("Provisioned search-only API key (uid=%s)", spec.uid)
-
     async def _provision_index_once(self, *, spec: SearchIndexSpec) -> None:
-        response = await self._send("GET", f"/indexes/{spec.uid}")
-        if response.status_code == 404:
-            create_response = await self._send(
-                "POST",
-                "/indexes",
-                json={"uid": spec.uid, "primaryKey": spec.primary_key},
-            )
-            if create_response.status_code == 409:
-                raise _RetryableSearchError(
-                    f"An index with uid {spec.uid} was created concurrently",
-                )
-
-            _check_response(create_response, "create index", error=SearchIndexError)
-            log.info("Created search index %s", spec.uid)
-        else:
-            _check_response(response, "get index", error=SearchIndexError)
-            index = _parse_index(response, expected_uid=spec.uid)
-            if index.primary_key != spec.primary_key:
-                raise SearchIndexError(
-                    f"Index {spec.uid!r} has primary key {index.primary_key!r}, "
-                    f"expected {spec.primary_key!r}. Delete the index to recreate it.",
-                )
-
-        settings_response = await self._send(
-            "PATCH",
-            f"/indexes/{spec.uid}/settings",
-            json=dict(spec.settings),
+        info = await self._call(
+            "get index",
+            self._client.get_raw_index(spec.uid),
+            error=SearchIndexError,
         )
-        _check_response(
-            settings_response,
+        if info is None:
+            await self._call(
+                "create index",
+                self._client.create_index(
+                    spec.uid,
+                    spec.primary_key,
+                    settings=spec.settings,
+                    wait=True,
+                    timeout_in_ms=PROVISION_TASK_TIMEOUT_MS,
+                ),
+                error=SearchIndexError,
+            )
+            log.info("Created search index %s", spec.uid)
+            return
+
+        if info.uid != spec.uid:
+            raise SearchIndexError(
+                f"Meilisearch returned index {info.uid!r}, expected {spec.uid!r}",
+            )
+
+        if info.primary_key != spec.primary_key:
+            raise SearchIndexError(
+                f"Index {spec.uid!r} has primary key {info.primary_key!r}, "
+                f"expected {spec.primary_key!r}. Delete the index to recreate it.",
+            )
+
+        await self._call(
             "update index settings",
+            self._client.index(spec.uid).update_settings(spec.settings),
             error=SearchIndexError,
         )
 
-    async def _send(self, method: str, path: str, **kwargs: Any) -> httpx2.Response:
+    async def _call[T](
+        self,
+        action: str,
+        call: Awaitable[T],
+        *,
+        error: type[SearchError],
+        retryable: bool = True,
+        missing_ok: bool = False,
+    ) -> T | None:
+        """Await a request, translating the SDK's errors into QuickTicket's.
+
+        Returns:
+            The request's result, or ``None`` when ``missing_ok`` is set and
+            Meilisearch reports that the entity does not exist.
+
+        """
         try:
-            response = await self._client.request(
-                method,
-                f"{self._url}{path}",
-                headers=self._headers,
-                **kwargs,
-            )
-        except httpx2.TransportError as exc:
-            raise _RetryableSearchError(str(exc)) from exc
+            return await call
+        except MeilisearchApiError as exc:
+            if exc.status_code == 404 and missing_ok:
+                return None
 
-        if response.status_code >= 500:
-            raise _RetryableSearchError(
-                f"Meilisearch returned {response.status_code}: {response.text}",
-            )
+            raise _translate(exc, action, error=error, retryable=retryable) from exc
+        except (MeilisearchCommunicationError, MeilisearchTimeoutError) as exc:
+            if retryable:
+                raise _RetryableSearchError(str(exc)) from exc
 
-        return response
+            raise error(f"Failed to {action}: {exc}") from exc
+        except ValidationError as exc:
+            raise error(f"Invalid response from Meilisearch: {exc}") from exc
 
-    @property
-    def _url(self) -> str:
-        """Return the Meilisearch URL the backend connects to, without a slash."""
-        return str(self.settings.url).rstrip("/")
 
-    @property
-    def _headers(self) -> dict[str, str]:
-        """Return the headers Meilisearch accepts for master-key requests."""
-        master_api_key = self.settings.master_api_key.get_secret_value()
-        return {"Authorization": f"Bearer {master_api_key}"}
+def _translate(
+    exc: MeilisearchApiError,
+    action: str,
+    *,
+    error: type[SearchError],
+    retryable: bool,
+) -> Exception:
+    """Map a rejected request to the error the caller expects."""
+    if retryable and (exc.status_code >= 500 or exc.status_code == 409):
+        return _RetryableSearchError(f"Meilisearch returned {exc.status_code}: {exc.message}")
+
+    if exc.status_code in (401, 403):
+        return error(
+            "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
+        )
+
+    return error(f"Failed to {action}: {exc.status_code} {exc.message}")
 
 
 async def _retry[T](
@@ -507,52 +524,3 @@ def build_event_document(event: Event) -> dict[str, Any]:
 def _epoch_seconds(value: datetime) -> int:
     """Convert a timestamp to the UNIX seconds Meilisearch sorts and filters."""
     return int(value.timestamp())
-
-
-def _parse_key(response: httpx2.Response, *, expected_uid: str) -> SearchKey:
-    try:
-        response.raise_for_status()
-        key = SearchKey.model_validate_json(response.content)
-    except (httpx2.HTTPStatusError, ValueError) as exc:
-        raise SearchKeyError(f"Invalid API key response: {exc}") from exc
-
-    if key.uid != expected_uid:
-        raise SearchKeyError(
-            f"Meilisearch returned API key {key.uid!r}, expected {expected_uid!r}",
-        )
-
-    return key
-
-
-def _parse_index(response: httpx2.Response, *, expected_uid: str) -> SearchIndex:
-    try:
-        response.raise_for_status()
-        index = SearchIndex.model_validate_json(response.content)
-    except (httpx2.HTTPStatusError, ValueError) as exc:
-        raise SearchIndexError(f"Invalid index response: {exc}") from exc
-
-    if index.uid != expected_uid:
-        raise SearchIndexError(
-            f"Meilisearch returned index {index.uid!r}, expected {expected_uid!r}",
-        )
-
-    return index
-
-
-def _check_response(
-    response: httpx2.Response,
-    action: str,
-    *,
-    error: type[SearchError],
-    missing_message: str | None = None,
-) -> None:
-    if missing_message is not None and response.status_code == 404:
-        raise error(missing_message)
-
-    if response.status_code in (401, 403):
-        raise error(
-            "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
-        )
-
-    if response.is_error:
-        raise error(f"Failed to {action}: {response.status_code} {response.text}")
