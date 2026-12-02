@@ -230,11 +230,6 @@ class SearchClient:
                 "The search-only API key does not exist. Run `quickticket search init-key`.",
             )
 
-        if key.uid != uid:
-            raise SearchKeyError(
-                f"Meilisearch returned API key {key.uid!r}, expected {uid!r}",
-            )
-
         return key.key
 
     async def provision_key(

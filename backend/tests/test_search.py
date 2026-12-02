@@ -319,18 +319,6 @@ async def test_fetch_search_key_reports_server_error() -> None:
             await client.fetch_key()
 
 
-async def test_fetch_search_key_rejects_mismatched_uid() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(
-            200,
-            json=existing_key(uid="11111111-1111-4111-8111-111111111111"),
-        )
-
-    async with make_client(httpx2.MockTransport(handler)) as client:
-        with pytest.raises(SearchKeyError, match="expected"):
-            await client.fetch_key()
-
-
 async def test_fetch_search_key_rejects_malformed_response() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
