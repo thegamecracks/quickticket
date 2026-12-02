@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from typing import Self
 
 import httpx2
@@ -188,17 +189,61 @@ def test_provision_search_key_reports_conflicting_value() -> None:
         provision_search_key(client, api_key="new-search-key", retry_timeout=0)
 
 
-def test_init_key_requires_admin_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SEARCH_ADMIN_API_KEY", raising=False)
-    monkeypatch.setenv("SEARCH_ONLY_API_KEY", "new-search-key")
+def test_init_key_requires_search_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in (
+        "BACKEND__SEARCH__URL",
+        "BACKEND__SEARCH__PUBLIC_URL",
+        "BACKEND__SEARCH__ADMIN_API_KEY",
+        "BACKEND__SEARCH__API_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
     result = CliRunner().invoke(main, ["search", "init-key"])
 
     assert result.exit_code == 1
-    assert "SEARCH_ADMIN_API_KEY is not set" in result.output
+    assert "Search is not configured" in result.output
 
 
-def test_init_key_provisions_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_init_key_reports_invalid_search_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:8108")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:8108")
+    monkeypatch.delenv("BACKEND__SEARCH__ADMIN_API_KEY", raising=False)
+    monkeypatch.delenv("BACKEND__SEARCH__API_KEY", raising=False)
+
+    result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 1
+    assert "api_key" in result.output
+
+
+def test_init_key_requires_admin_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:8108")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:8108")
+    monkeypatch.setenv("BACKEND__SEARCH__API_KEY", "new-search-key")
+    monkeypatch.delenv("BACKEND__SEARCH__ADMIN_API_KEY", raising=False)
+
+    result = CliRunner().invoke(main, ["search", "init-key"])
+
+    assert result.exit_code == 1
+    assert "BACKEND__SEARCH__ADMIN_API_KEY is not set" in result.output
+
+
+def test_init_key_provisions_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     calls: list[tuple[dict[str, object], str]] = []
 
     class FakeClient:
@@ -215,9 +260,11 @@ def test_init_key_provisions_key(monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append((client.kwargs, api_key))
         return 1
 
-    monkeypatch.setenv("SEARCH_URL", "http://search:8108")
-    monkeypatch.setenv("SEARCH_ADMIN_API_KEY", "admin-key")
-    monkeypatch.setenv("SEARCH_ONLY_API_KEY", "new-search-key")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:8108")
+    monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:8108")
+    monkeypatch.setenv("BACKEND__SEARCH__ADMIN_API_KEY", "admin-key")
+    monkeypatch.setenv("BACKEND__SEARCH__API_KEY", "new-search-key")
     monkeypatch.setattr("httpx2.Client", FakeClient)
     monkeypatch.setattr("quickticket.search.provision_search_key", fake_provision)
 
@@ -227,7 +274,7 @@ def test_init_key_provisions_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls == [
         (
             {
-                "base_url": "http://search:8108",
+                "base_url": "http://search:8108/",
                 "headers": {"X-TYPESENSE-API-KEY": "admin-key"},
                 "timeout": 5,
             },

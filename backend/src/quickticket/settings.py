@@ -200,6 +200,17 @@ class S3Settings(BaseSettings):
     """The secret key used for authentication."""
 
 
+class SearchSettings(BaseSettings):
+    url: HttpUrl
+    """The URL used by the backend to connect to Typesense."""
+    public_url: HttpUrl
+    """The URL exposed to clients for connecting to Typesense."""
+    admin_api_key: Secret[str] | None = None
+    """The admin API key used to provision keys and index documents."""
+    api_key: Secret[str]
+    """The search-only API key exposed to clients."""
+
+
 class SecuritySettings(BaseSettings):
     # TODO: validate host / host:port / [ipv6]:port
     allowed_hosts: list[str] = ["127.0.0.1", "localhost"]
@@ -307,6 +318,7 @@ class Settings(BaseSettings):
     openapi: OpenAPISettings = Field(default_factory=OpenAPISettings)
     openid: OpenIDSettings | None = None
     s3: S3Settings | None = None
+    search: SearchSettings | None = None
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     smtp: SMTPSettings | None = None
 

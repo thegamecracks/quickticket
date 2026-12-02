@@ -2,7 +2,6 @@
 
 import json
 import logging
-import os
 
 import click
 from fastapi_cli.cli import main as fastapi_main
@@ -54,26 +53,37 @@ def search() -> None:
 def init_key() -> None:
     """Provision the search-only Typesense API key."""
     import httpx2  # noqa: PLC0415
+    from pydantic import ValidationError  # noqa: PLC0415
 
     from quickticket.search import SearchKeyError, provision_search_key  # noqa: PLC0415
+    from quickticket.settings import Settings  # noqa: PLC0415
 
-    url = os.environ.get("SEARCH_URL", "http://127.0.0.1:8108")
-    admin_api_key = os.environ.get("SEARCH_ADMIN_API_KEY")
-    api_key = os.environ.get("SEARCH_ONLY_API_KEY")
-
-    if not admin_api_key:
-        raise click.ClickException("SEARCH_ADMIN_API_KEY is not set")
-    if not api_key:
-        raise click.ClickException("SEARCH_ONLY_API_KEY is not set")
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if settings.search is None:
+        raise click.ClickException(
+            "Search is not configured. Set BACKEND__SEARCH__URL, "
+            "BACKEND__SEARCH__PUBLIC_URL, and BACKEND__SEARCH__API_KEY.",
+        )
+    if settings.search.admin_api_key is None:
+        raise click.ClickException("BACKEND__SEARCH__ADMIN_API_KEY is not set")
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     try:
         with httpx2.Client(
-            base_url=url,
-            headers={"X-TYPESENSE-API-KEY": admin_api_key},
+            base_url=str(settings.search.url),
+            headers={
+                "X-TYPESENSE-API-KEY": settings.search.admin_api_key.get_secret_value(),
+            },
             timeout=5,
         ) as client:
-            provision_search_key(client, api_key=api_key)
+            provision_search_key(
+                client,
+                api_key=settings.search.api_key.get_secret_value(),
+            )
     except SearchKeyError as exc:
         raise click.ClickException(str(exc)) from exc
 

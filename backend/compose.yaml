@@ -12,6 +12,10 @@ x-backend-common: &backend-common
     BACKEND__S3__REGION: "garage"
     BACKEND__S3__ACCESS_KEY: "${BACKEND__S3__ACCESS_KEY:-GK1f12370a0306fcb1d13c3be2304f2d5b}"
     BACKEND__S3__SECRET_KEY: "${BACKEND__S3__SECRET_KEY:-c6c4ca3c65ccb75e024f6106d1781fc3d38c10875c77ff12820617e1a9fc1f1a}"
+    BACKEND__SEARCH__URL: "http://search:8108"
+    BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:8108"
+    BACKEND__SEARCH__ADMIN_API_KEY: "${BACKEND__SEARCH__ADMIN_API_KEY:-SearchAdminAPIKey}"
+    BACKEND__SEARCH__API_KEY: "${BACKEND__SEARCH__API_KEY:-SearchOnlyAPIKey}"
     FORCE_COLOR: "1"
     ASYNCTASQ_DRIVER: "redis"
     ASYNCTASQ_REDIS_URL: "redis://default:CachePassword@cache:6379"
@@ -121,21 +125,22 @@ services:
       - /data
       # Keep in sync with search-init, which uses the same admin key.
       - --api-key
-      - "${SEARCH_ADMIN_API_KEY:-SearchAdminAPIKey}"
+      - "${BACKEND__SEARCH__ADMIN_API_KEY:-SearchAdminAPIKey}"
       - --enable-cors
 
   search-init:
     # One-shot service that provisions the search-only API key from
-    # SEARCH_ONLY_API_KEY. Re-runs on every `docker compose up`.
+    # BACKEND__SEARCH__API_KEY. Re-runs on every `docker compose up`.
     image: quickticket-backend:latest
     build:
       context: .
     command: ["quickticket", "search", "init-key"]
     env_file: .env # copy from example.env
     environment:
-      SEARCH_URL: "http://search:8108"
-      SEARCH_ADMIN_API_KEY: "${SEARCH_ADMIN_API_KEY:-SearchAdminAPIKey}"
-      SEARCH_ONLY_API_KEY: "${SEARCH_ONLY_API_KEY:-SearchOnlyAPIKey}"
+      BACKEND__SEARCH__URL: "http://search:8108"
+      BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:8108"
+      BACKEND__SEARCH__ADMIN_API_KEY: "${BACKEND__SEARCH__ADMIN_API_KEY:-SearchAdminAPIKey}"
+      BACKEND__SEARCH__API_KEY: "${BACKEND__SEARCH__API_KEY:-SearchOnlyAPIKey}"
     depends_on:
       search:
         condition: service_started

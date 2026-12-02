@@ -145,7 +145,7 @@ def _send(
 def _raise_for_status(response: httpx2.Response, action: str) -> None:
     if response.status_code in (401, 403):
         raise SearchKeyError(
-            "Typesense rejected the admin API key. Check SEARCH_ADMIN_API_KEY.",
+            "Typesense rejected the admin API key. Check BACKEND__SEARCH__ADMIN_API_KEY.",
         )
 
     if response.is_error:
