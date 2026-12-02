@@ -24,7 +24,7 @@ seams, so a refactor that preserves behavior leaves the suite passing.
 | `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                     | dispatch/serialization, worker retry policy           |
 | `sync_event(event_id).run()`                                      | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write errors          | dispatch/serialization, worker retry policy           |
 | `SearchIndexer.flush()`                                           | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                             | dependency scope, commit ordering (covered by routes) |
-| `quickticket search` commands via `CliRunner`                     | settings from env, the unconfigured guard, client `base_url`/`headers`/`timeout`, `SearchError` as exit code 1                                          | a real Meilisearch, process exit codes, log output    |
+| `quickticket search` commands via `CliRunner`                     | settings from env, the unconfigured guard, the client's `timeout`, `SearchError` as exit code 1                                                         | a real Meilisearch, process exit codes, log output    |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -161,9 +161,9 @@ headers. Pinning the envelope belongs in `tests/test_app.py`.
 
 `use_search` configures the app's search settings, and optionally installs a
 `mock_http_client` handler, returning the list of requests the app sent. Pass
-`None` to leave search unconfigured. `tests/test_search.py` tests the Meilisearch
-client functions directly with `httpx2.MockTransport` instead, since they take a
-client rather than a dependency.
+`None` to leave search unconfigured. `tests/test_search.py` tests `SearchClient`
+directly against `httpx2.MockTransport` instead, since it wraps a client rather
+than a dependency.
 
 ### asynctasq
 

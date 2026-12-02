@@ -24,6 +24,15 @@ search-only key cannot write to any of them. The worker task that syncs a venue
 or organization on create/update/delete, and a command to rebuild an index from
 the database, are still TODO.
 
+## Client
+
+Every request to Meilisearch goes through `SearchClient`, which attaches the
+master key itself, so callers never handle the secret or pass a URL around. The
+two constructors differ only in who closes the HTTP client:
+`SearchClient.from_settings()` owns one and applies `CLIENT_TIMEOUT`, which the
+CLI needs, while the plain constructor wraps a client the caller owns — the
+request dependency and the task queue reuse the app's shared HTTP client.
+
 ## Indexing
 
 `quickticket search init-indexes` creates the indexes declared in
