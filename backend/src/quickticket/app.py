@@ -62,6 +62,14 @@ log = logging.getLogger(__name__)
 
 
 def create_app_from_settings(settings: Settings) -> FastAPI:
+    """Create the ASGI application from explicit settings.
+
+    Tests call this directly with their own settings so logging and environment
+    loading stay out of the test path; :func:`app` is the production entry point.
+
+    :param settings: The settings used for app configuration and middleware.
+    :returns: The configured FastAPI application.
+    """
     if settings.log.debug:
         log.warning(
             "Starlette's debug mode is enabled. Disable in production with: BACKEND__LOG__DEBUG=0",
@@ -250,6 +258,13 @@ async def preserve_headers(
     request: Request,
     call_next: Callable[[Request], Awaitable[Response]],
 ) -> Response:
+    """Merge headers from FastAPI's temporary response into the real response.
+
+    Dependencies write headers to a response object that FastAPI discards when
+    the route raises or returns its own response. This middleware restores those
+    headers after exception handlers and inner middleware have run, but before
+    the session and cookie middleware serialize the final response.
+    """
     response = await call_next(request)
 
     temp_response = cast(Response | None, getattr(request.state, "temp_response", None))

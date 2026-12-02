@@ -8,6 +8,7 @@ Ticket sales platform for small and medium-scale events, in two packages:
 - Working in `frontend/` → read [`frontend/AGENTS.md`](frontend/AGENTS.md).
 - Naming or renaming a domain concept in code, docs, or UI copy → read
   [`GLOSSARY.md`](GLOSSARY.md).
+- Architectural decisions → [`docs/adr/`](docs/adr/).
 - Committing → follow [`docs/agents/git.md`](docs/agents/git.md).
 
 ## Docs

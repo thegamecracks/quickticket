@@ -41,6 +41,12 @@ async def get_organization_controller(
     user: User,
     organization_id: OrganizationID,
 ) -> OrganizationController:
+    """Load an organization and the requesting user's membership.
+
+    Missing organizations are entity-not-found errors, while missing
+    memberships are authorization errors. Callers then assert the permissions
+    required by the route.
+    """
     organization = await session.get(Organization, organization_id)
     if organization is None:
         raise ORMEntityNotFound(Organization, organization_id)

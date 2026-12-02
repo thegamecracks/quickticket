@@ -91,6 +91,13 @@ class RPLogoutUnsupported(Exception):
 
 
 class OAuth2Client:
+    """Wrap Authlib's client with QuickTicket's provider policy.
+
+    The client only requests scopes the provider advertises, always uses PKCE
+    with S256, and requires the provider to issue JWT access tokens because
+    validation happens locally.
+    """
+
     def __init__(self, provider: OpenIDProvider) -> None:
         self.provider = provider
 

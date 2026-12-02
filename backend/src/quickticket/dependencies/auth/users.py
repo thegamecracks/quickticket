@@ -37,6 +37,13 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class RegistrationController:
+    """Own user registration and the identity's stored token state.
+
+    The controller links an OpenID identity to a user, updates profile fields
+    from the ID token, and writes the session cookie's login fields. Token
+    clearing lives here too so logout and refresh failure use the same rules.
+    """
+
     cookies: OAuthCookieControllerDep
     cookie_session: CookieSessionDep
     session: AsyncSessionDep

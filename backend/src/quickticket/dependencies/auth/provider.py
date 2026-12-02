@@ -63,6 +63,13 @@ async def get_openid_provider(
     cache_key: _OpenIDCacheKeyDep,
     settings: SettingsDep,
 ) -> OpenIDProvider:
+    """Return the provider discovery document, caching successes and failures.
+
+    Discovery is cached for an hour and failures for a minute with an error
+    marker, so a misconfigured or unreachable provider is probed at most once
+    per minute instead of on every request.
+    """
+
     async def fail(message: str = "") -> NoReturn:
         message = f"OpenID discovery is misconfigured ({message})"
         await _cache_mark_failed(cache, discovery_key, message)
@@ -102,6 +109,13 @@ async def get_openid_provider_jwks(
     http: HTTPClientDep,
     provider: OpenIDProviderDep,
 ) -> KeySet:
+    """Return the provider's signing keys, caching successes and failures.
+
+    Keys are cached for an hour so token validation does not fetch JWKS on every
+    request. A failure is cached briefly with the same error marker as provider
+    discovery, allowing the provider to recover without a restart.
+    """
+
     async def fail(message: str = "") -> NoReturn:
         message = f"OpenID JWKs are misconfigured ({message})"
         await _cache_mark_failed(cache, jwks_key, message)

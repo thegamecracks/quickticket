@@ -23,6 +23,11 @@ async def get_cache(
     stack: AsyncExitStackDep,
     settings: SettingsDep,
 ) -> Cache:
+    """Return the app-wide cache backend, creating it on first use.
+
+    The backend is selected from the cache URL, entered on the app's exit stack,
+    and cached on the app state.
+    """
     cache = cast(Cache | None, getattr(state, "cache", None))
     if cache is not None:
         return cache
