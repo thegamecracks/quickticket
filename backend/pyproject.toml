@@ -95,7 +95,14 @@ ignore = [
     "ANN401",  # Any types
     "ARG",     # unused arguments
     "CPY",     # copyright
-    "D",       # docstrings
+    "D100",    # module docstring
+    "D101",    # class docstring
+    "D102",    # method docstring
+    "D103",    # function docstring
+    "D104",    # package docstring
+    "D105",    # magic docstring
+    "D106",    # nested docstring
+    "D107",    # __init__ docstring
     "EM101",   # raw strings in exceptions
     "EM102",   # f-strings in exceptions
     "ERA001",  # commented code

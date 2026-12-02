@@ -1,7 +1,4 @@
-"""
-2026-10-05
-Fake data for use in testing. AI-generated.
-"""
+"""Fake data for use in testing."""
 
 from __future__ import annotations
 

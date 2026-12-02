@@ -1,4 +1,4 @@
-"""Initial schema
+"""Initial schema.
 
 Revision ID: 72c663dbff18
 Revises:

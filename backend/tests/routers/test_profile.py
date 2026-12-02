@@ -68,7 +68,7 @@ async def other_user(make_session: async_sessionmaker[AsyncSession]) -> User:
 
 
 def address_payload(address: Address) -> dict[str, str]:
-    """The wire shape of an address, without the ORM-only ``user_id``."""
+    """Return the wire shape of an address, without the ORM-only ``user_id``."""
     return {
         "id": str(address.id),
         "line_1": address.line_1,
@@ -80,7 +80,7 @@ def address_payload(address: Address) -> dict[str, str]:
 
 
 def membership_payload(member: OrganizationMember) -> dict[str, str | int]:
-    """The wire shape of an organization membership."""
+    """Return the wire shape of an organization membership."""
     return {
         "organization_id": str(member.organization_id),
         "user_id": str(member.user_id),

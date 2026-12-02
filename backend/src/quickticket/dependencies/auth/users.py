@@ -89,8 +89,7 @@ class RegistrationController:
         self,
         token: AccessToken | IdToken,
     ) -> tuple[User, OpenIDIdentity]:
-        """Get the user associated with an ID or access token along with the
-        OpenID identity they used to login.
+        """Get the user and OpenID identity associated with an ID or access token.
 
         If an ID token is passed, the user will be registered if necessary
         and their personal details will be updated.
@@ -186,6 +185,7 @@ class RegistrationController:
 
     def clear_tokens(self, identity: OpenIDIdentity) -> None:
         """Clear any authorization tokens stored for this identity.
+
         Should be called when logging out a user.
         """
         identity.access_token = None

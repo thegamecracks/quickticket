@@ -74,11 +74,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    """In this scenario we need to create an Engine
-    and associate a connection with the context.
-
-    """
-
+    """Create an engine and associate a connection with the context."""
     connectable = create_async_engine(
         _get_database_url(),
         poolclass=pool.NullPool,
@@ -92,7 +88,6 @@ async def run_async_migrations() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-
     loop_factory = None if sys.platform != "win32" else asyncio.SelectorEventLoop
     anyio.run(
         run_async_migrations,

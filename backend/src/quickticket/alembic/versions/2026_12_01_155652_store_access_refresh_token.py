@@ -1,4 +1,4 @@
-"""Store access/refresh token
+"""Store access/refresh token.
 
 Revision ID: d96f5f534c48
 Revises: 72c663dbff18

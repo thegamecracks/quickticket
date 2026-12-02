@@ -171,7 +171,7 @@ def user(auth: AuthController) -> User:
 
 @pytest.fixture
 def alt_image() -> UploadFile:
-    """An image whose bytes differ from the shared image fixture."""
+    """Return an image whose bytes differ from the shared image fixture."""
     with BytesIO() as f:
         Image.new("L", (640, 640), color=255).save(f, "webp", quality=0, method=0)
         return make_upload_file(f.getvalue(), filename="alt.webp")
@@ -185,7 +185,7 @@ def too_small_image() -> UploadFile:
 
 @pytest.fixture
 def tiny_image() -> UploadFile:
-    """A valid image below MIN_FILESIZE, rejected before it is processed."""
+    """Return a valid image below MIN_FILESIZE, rejected before processing."""
     return make_image((128, 128))
 
 

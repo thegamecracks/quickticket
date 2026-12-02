@@ -10,7 +10,11 @@ log = logging.getLogger(__name__)
 
 
 class OpenIDDiscovery(BaseModel):
-    """https://aboutauth.com/docs/learn/oidc/openid-connect-discovery/"""
+    """The response format for OpenID Connect Discovery endpoints.
+
+    https://aboutauth.com/docs/learn/oidc/openid-connect-discovery/
+
+    """
 
     model_config = ConfigDict(extra="allow")
 
@@ -160,7 +164,7 @@ class OAuth2Client:
         id_token_hint: str | None,
         post_logout_redirect_uri: str | URL,
     ) -> tuple[str, str]:
-        """
+        """Return a logout URL and state for RP-initiated logout.
 
         https://openid.net/specs/openid-connect-rpinitiated-1_0.html
         https://docs.authlib.org/en/latest/oauth2/client/web/starlette.html#rp-initiated-logout

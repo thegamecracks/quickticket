@@ -64,7 +64,7 @@ def openid_provider_without_logout(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
 ) -> OpenIDProvider:
-    """A provider that does not support RP-initiated logout."""
+    """Return a provider that does not support RP-initiated logout."""
     discovery = {key: value for key, value in DISCOVERY.items() if key != "end_session_endpoint"}
     return install_provider(app, monkeypatch, discovery)
 
