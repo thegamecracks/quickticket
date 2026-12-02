@@ -41,7 +41,16 @@ from quickticket.errors import (
     UnauthorizedError,
 )
 from quickticket.logging import setup_logging
-from quickticket.routers import auth, events, notifications, organizations, profile, tickets, venues
+from quickticket.routers import (
+    auth,
+    events,
+    notifications,
+    organizations,
+    profile,
+    search,
+    tickets,
+    venues,
+)
 from quickticket.settings import Settings
 
 __all__ = (
@@ -101,6 +110,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
     api.include_router(notifications.router, prefix="/notifications")
     api.include_router(organizations.router, prefix="/organizations")
     api.include_router(profile.router, prefix="/profile")
+    api.include_router(search.router, prefix="/search")
     api.include_router(tickets.router, prefix="/tickets")
     api.include_router(venues.router, prefix="/venues")
     app.include_router(api, prefix="/api")
