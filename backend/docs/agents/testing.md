@@ -58,7 +58,8 @@ Deliberate gaps, each a candidate seam when its area changes:
 - `worker.py`, `cli.py`, and task dispatch/serialization: `send_ticket_receipt`
   is covered when run directly, but no route dispatches it yet, so the autouse
   asynctasq fixtures below are the only coverage of dispatch and the worker.
-- `models/tickets.py`: ticket sales have no behavior tests.
+- `models/tickets.py`: ticket counting is covered through
+  `GET /events/{id}/tickets-sold`; the model has no direct tests.
 
 ## Fixtures
 

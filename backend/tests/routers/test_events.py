@@ -8,10 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from quickticket.models import (
+    Currency,
     Event,
+    Money,
     Organization,
     OrganizationMember,
     OrganizationMemberPermissions,
+    Ticket,
     User,
     Venue,
 )
@@ -322,6 +325,111 @@ async def test_get_event_not_found(
     await dataset_loader.load()
 
     response = await client.get("/api/events/00000000-0000-0000-0000-000000000000")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_event_tickets_sold(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    event = dataset_loader.dataset.events[4]
+    assert event.id == UUID("0c1ed79b-e063-45de-bfce-7283f5247bc3")
+
+    response = await client.get(f"/api/events/{event.id}/tickets-sold")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"tickets_sold"}
+    assert data == {"tickets_sold": 9}
+
+
+async def test_get_event_tickets_sold_no_tickets(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    event = dataset_loader.dataset.events[0]
+    assert event.id == UUID("df7b2a4c-6647-43b7-88c7-17ddd2a43080")
+
+    response = await client.get(f"/api/events/{event.id}/tickets-sold")
+
+    assert response.status_code == 200
+    assert response.json() == {"tickets_sold": 0}
+
+
+async def test_get_event_tickets_sold_counts_each_ticket(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    event = dataset.events[1]
+    assert event.id == UUID("ad1d67bd-d92c-41e8-8494-c943eaaac05a")
+    holder = next(ticket for ticket in dataset.tickets if ticket.event_id == event.id)
+
+    before = await client.get(f"/api/events/{event.id}/tickets-sold")
+    assert before.status_code == 200
+    assert before.json() == {"tickets_sold": 1}
+
+    async with make_session.begin() as session:
+        session.add(
+            Ticket(
+                event_id=event.id,
+                user_id=holder.user_id,
+                paid_cost=Money(amount=0, currency=Currency.CAD),
+            ),
+        )
+
+    after = await client.get(f"/api/events/{event.id}/tickets-sold")
+    assert after.status_code == 200
+    assert after.json() == {"tickets_sold": 2}
+
+
+async def test_get_event_tickets_sold_isolates_events(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    one_ticket_event = dataset.events[1]
+    nine_ticket_event = dataset.events[4]
+    assert one_ticket_event.id == UUID("ad1d67bd-d92c-41e8-8494-c943eaaac05a")
+    assert nine_ticket_event.id == UUID("0c1ed79b-e063-45de-bfce-7283f5247bc3")
+
+    for event, expected in ((one_ticket_event, 1), (nine_ticket_event, 9)):
+        response = await client.get(f"/api/events/{event.id}/tickets-sold")
+        assert response.status_code == 200
+        assert response.json() == {"tickets_sold": expected}
+
+
+async def test_get_event_tickets_sold_unauthenticated(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    auth.user = None
+    event = dataset_loader.dataset.events[4]
+    assert event.id == UUID("0c1ed79b-e063-45de-bfce-7283f5247bc3")
+
+    response = await client.get(f"/api/events/{event.id}/tickets-sold")
+
+    assert response.status_code == 200
+    assert response.json() == {"tickets_sold": 9}
+
+
+async def test_get_event_tickets_sold_not_found(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+
+    response = await client.get(
+        "/api/events/00000000-0000-0000-0000-000000000000/tickets-sold",
+    )
     assert response.status_code == 404
     assert response.json() == {"detail": "Not found"}
 

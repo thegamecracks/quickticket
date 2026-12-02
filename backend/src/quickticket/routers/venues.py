@@ -110,8 +110,6 @@ class VenueReadEvent(BaseModel):
     ticket_price: Money
     max_attendees: int
 
-    # tickets_sold: int
-
 
 class VenueRead(BaseModel):
     id: VenueID

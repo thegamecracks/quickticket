@@ -30,6 +30,7 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMemberPermissions,
     Point,
+    Ticket,
     Venue,
     VenueID,
 )
@@ -83,7 +84,6 @@ class EventRead(BaseModel):
     ticket_price: Money
     max_attendees: int
 
-    # tickets_sold: int
     venue: PartialVenue
 
 
@@ -159,6 +159,31 @@ async def get_event(user: OptionalUserDep, session: AsyncSessionDep, event_id: E
         raise HTTPException(404, "Not found")
 
     return event
+
+
+class EventTicketsSold(BaseModel):
+    tickets_sold: int
+
+
+@router.get("/{event_id}/tickets-sold")
+async def get_event_tickets_sold(
+    user: OptionalUserDep,
+    session: AsyncSessionDep,
+    event_id: EventID,
+) -> EventTicketsSold:
+    """Get the number of tickets sold for an event."""
+    query = (
+        select(Event.id, count(Ticket.id))
+        .outerjoin(Event.tickets)
+        .where(Event.id == event_id)
+        .group_by(Event.id)
+    )
+    row = (await session.execute(query)).first()
+    if row is None:
+        raise HTTPException(404, "Not found")
+
+    _, tickets_sold = row
+    return EventTicketsSold(tickets_sold=tickets_sold)
 
 
 def check_event_duration(*, starts_at: datetime, ends_at: datetime) -> None:
