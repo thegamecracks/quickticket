@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Money } from './money';
-import type { PartialTicket } from './partialTicket';
 import type { QuickticketRoutersEventsPartialVenue } from './quickticketRoutersEventsPartialVenue';
 
 export interface EventRead {
@@ -18,6 +17,5 @@ export interface EventRead {
   ends_at: string;
   ticket_price: Money;
   max_attendees: number;
-  tickets: PartialTicket[];
   venue: QuickticketRoutersEventsPartialVenue;
 }
