@@ -68,6 +68,9 @@ async def get_tickets(
     are returned.
 
     """
+    if user_id is None and event_id is None and venue_id is None and organization_id is None:
+        raise HTTPException(400, "Must supply at least one filter")
+
     query = select(Ticket)
 
     # Insert filter conditions between here and paged_query

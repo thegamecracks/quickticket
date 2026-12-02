@@ -88,13 +88,15 @@ async def test_get_tickets(
 ) -> None:
     await dataset_loader.load()
     dataset = dataset_loader.dataset
-    ordered = ordered_tickets(dataset)
+    ordered = filtered_tickets(dataset, organization_id=ORGANIZATION_ID)
 
-    response = await client.get("/api/tickets")
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(ORGANIZATION_ID)},
+    )
     assert response.status_code == 200
     data = response.json()
 
-    # Every seeded ticket is visible until authorization lands.
     assert set(data) == {"items", "next", "total"}
     assert_page(data, ordered)
     for item, ticket in zip(data["items"], ordered[:10], strict=True):
@@ -102,8 +104,30 @@ async def test_get_tickets(
         assert item == ticket_payload(ticket)
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"after": "2026-10-20T00:00:00Z"},
+        {"before": "2026-10-20T00:00:00Z"},
+        {"after": "2026-10-19T00:00:00Z", "before": "2026-10-20T00:00:00Z"},
+        {"limit": "5"},
+        {"next": "2026-10-20T00:00:00Z"},
+    ],
+    ids=["none", "after", "before", "time-range", "limit", "next"],
+)
+async def test_get_tickets_requires_an_entity_filter(
+    client: AsyncClient,
+    params: dict[str, str],
+) -> None:
+    response = await client.get("/api/tickets", params=params)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Must supply at least one filter"}
+
+
 async def test_get_tickets_empty_database(client: AsyncClient) -> None:
-    response = await client.get("/api/tickets")
+    response = await client.get("/api/tickets", params={"event_id": str(NONEXISTENT_ID)})
     assert response.status_code == 200
     assert response.json() == {
         "items": [],
@@ -117,13 +141,14 @@ async def test_get_tickets_pagination_walk(
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    ordered = ordered_tickets(dataset_loader.dataset)
+    ordered = filtered_tickets(dataset_loader.dataset, organization_id=ORGANIZATION_ID)
 
     await assert_keyset_walk(
         client,
         "/api/tickets",
         expected_ids=[ticket.id for ticket in ordered],
         limit=10,
+        params={"organization_id": str(ORGANIZATION_ID)},
     )
 
 
@@ -150,10 +175,16 @@ async def test_get_tickets_after_is_exclusive(
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    ordered = ordered_tickets(dataset_loader.dataset)
+    ordered = filtered_tickets(dataset_loader.dataset, organization_id=ORGANIZATION_ID)
 
     # The boundary ticket is excluded, leaving the three newest tickets.
-    response = await client.get("/api/tickets", params={"after": isoformat(ordered[3].created_at)})
+    response = await client.get(
+        "/api/tickets",
+        params={
+            "organization_id": str(ORGANIZATION_ID),
+            "after": isoformat(ordered[3].created_at),
+        },
+    )
     assert response.status_code == 200
     data = response.json()
 
@@ -168,12 +199,15 @@ async def test_get_tickets_before_is_exclusive(
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    ordered = ordered_tickets(dataset_loader.dataset)
+    ordered = filtered_tickets(dataset_loader.dataset, organization_id=ORGANIZATION_ID)
 
     # The boundary ticket is excluded, leaving the nine oldest tickets.
     response = await client.get(
         "/api/tickets",
-        params={"before": isoformat(ordered[-10].created_at)},
+        params={
+            "organization_id": str(ORGANIZATION_ID),
+            "before": isoformat(ordered[-10].created_at),
+        },
     )
     assert response.status_code == 200
     data = response.json()
