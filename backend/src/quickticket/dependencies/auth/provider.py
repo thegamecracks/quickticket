@@ -2,13 +2,14 @@
 
 import logging
 from datetime import timedelta
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, NoReturn
 from urllib.parse import quote
 
 from fastapi import Depends, HTTPException
 from joserfc.jwk import KeySet
 from pydantic_core import from_json
 
+from quickticket.cache import cache_error_message, cache_mark_failed
 from quickticket.dependencies.cache import CacheDep, SettingsDep
 from quickticket.dependencies.state import HTTPClientDep
 from quickticket.oauth import OAuth2Client, OpenIDProvider
@@ -22,23 +23,8 @@ __all__ = (
     "get_openid_provider_jwks",
 )
 
-_CACHE_ERROR_PREFIX = "ERROR"
+_CACHE_ERROR_TTL = timedelta(minutes=1)
 log = logging.getLogger(__name__)
-
-
-async def _cache_get_with_error(cache: CacheDep, key: str) -> Any | None:
-    ret = await cache.get(key)
-    if ret is not None and ret.startswith(_CACHE_ERROR_PREFIX):
-        raise HTTPException(500, ret)
-    return ret
-
-
-async def _cache_mark_failed(cache: CacheDep, key: str, message: str) -> NoReturn:
-    expiry = timedelta(minutes=1)
-    message = f"{_CACHE_ERROR_PREFIX}: {message} (can retry in: {expiry})".rstrip()
-    log.warning("Storing error in cache [%s]: %s", key, message)
-    await cache.set(key, message, expiry=expiry)
-    raise HTTPException(500, message)
 
 
 async def _get_discovery_cache_key(settings: SettingsDep) -> str:
@@ -72,7 +58,8 @@ async def get_openid_provider(
 
     async def fail(message: str = "") -> NoReturn:
         message = f"OpenID discovery is misconfigured ({message})"
-        await _cache_mark_failed(cache, discovery_key, message)
+        error = await cache_mark_failed(cache, discovery_key, message, expiry=_CACHE_ERROR_TTL)
+        raise HTTPException(500, error)
 
     async def parse_provider(data: str) -> OpenIDProvider:
         assert settings.openid is not None
@@ -89,7 +76,9 @@ async def get_openid_provider(
         _raise_missing_openid_settings()
 
     discovery_key = f"{cache_key}/discovery"
-    cached = await _cache_get_with_error(cache, discovery_key)
+    cached = await cache.get(discovery_key)
+    if (error := cache_error_message(cached)) is not None:
+        raise HTTPException(500, error)
     if cached is not None:
         return await parse_provider(cached)
 
@@ -118,7 +107,8 @@ async def get_openid_provider_jwks(
 
     async def fail(message: str = "") -> NoReturn:
         message = f"OpenID JWKs are misconfigured ({message})"
-        await _cache_mark_failed(cache, jwks_key, message)
+        error = await cache_mark_failed(cache, jwks_key, message, expiry=_CACHE_ERROR_TTL)
+        raise HTTPException(500, error)
 
     async def parse_key_set(data: str) -> KeySet:
         try:
@@ -128,7 +118,9 @@ async def get_openid_provider_jwks(
             await fail("malformed response")
 
     jwks_key = f"{cache_key}/jwks"
-    cached = await _cache_get_with_error(cache, jwks_key)
+    cached = await cache.get(jwks_key)
+    if (error := cache_error_message(cached)) is not None:
+        raise HTTPException(500, error)
     if cached is not None:
         return await parse_key_set(cached)
 

@@ -54,6 +54,44 @@ class Cache(Protocol):
     async def pop(self, key: str) -> Any | None: ...
 
 
+_CACHE_ERROR_PREFIX = "ERROR"
+
+
+async def cache_mark_failed(
+    cache: Cache,
+    key: str,
+    message: str,
+    *,
+    expiry: timedelta,
+) -> str:
+    """Store an error marker so later lookups fail without retrying.
+
+    A dependency that cannot build its value caches why it failed, which keeps
+    every worker from repeating a doomed fetch on every request.
+
+    :param cache: The cache to store the marker in.
+    :param key: The key whose lookup failed.
+    :param message: Why the lookup failed, without any prefix.
+    :param expiry: How long the marker lives before the lookup may retry.
+    :returns: The formatted marker, for logging or raising to the client.
+    """
+    message = f"{_CACHE_ERROR_PREFIX}: {message} (can retry in: {expiry})".rstrip()
+    log.warning("Storing error in cache [%s]: %s", key, message)
+    await cache.set(key, message, expiry=expiry)
+    return message
+
+
+def cache_error_message(value: Any) -> str | None:
+    """Return the error marker stored in a cached value, if it holds one.
+
+    :param value: The value returned by :meth:`Cache.get`.
+    :returns: The stored marker, or ``None`` if the value is not one.
+    """
+    if isinstance(value, str) and value.startswith(_CACHE_ERROR_PREFIX):
+        return value
+    return None
+
+
 class RedisCache(Cache):
     def __init__(self, client: Redis) -> None:
         self.client = client
