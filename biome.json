@@ -36,6 +36,11 @@
       "preset": "recommended"
     }
   },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    }
+  },
   "overrides": [
     {
       "includes": ["src/api/**"],
