@@ -5,6 +5,7 @@ import pytest
 from fastapi import FastAPI
 from httpx2 import AsyncClient
 
+from quickticket.dependencies.search import get_search_key_ttl
 from quickticket.dependencies.state import get_http_client, get_settings
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
@@ -17,10 +18,19 @@ def use_search(
     monkeypatch: pytest.MonkeyPatch,
     search: SearchSettings | None,
     handler: Handler | None = None,
+    *,
+    ttl: float | None = None,
 ) -> None:
     base = app.dependency_overrides[get_settings]()
     settings = base.model_copy(update={"search": search})
     monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+
+    if ttl is not None:
+
+        async def get_ttl() -> float:
+            return ttl
+
+        monkeypatch.setitem(app.dependency_overrides, get_search_key_ttl, get_ttl)
 
     if handler is None:
         return
@@ -141,9 +151,8 @@ async def test_get_search_config_refetches_expired_key(
         requests.append(request)
         return httpx2.Response(200, json={"uid": SEARCH_KEY_UID, "key": "search-key"})
 
-    use_search(app, monkeypatch, search_settings(), handler)
+    use_search(app, monkeypatch, search_settings(), handler, ttl=0.0)
 
     assert (await client.get("/api/search/config")).status_code == 200
-    monkeypatch.setattr("quickticket.dependencies.search.SEARCH_KEY_TTL", 0.0)
     assert (await client.get("/api/search/config")).status_code == 200
     assert len(requests) == 2

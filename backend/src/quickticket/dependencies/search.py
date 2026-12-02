@@ -15,8 +15,10 @@ from quickticket.settings import SearchSettings
 __all__ = (
     "SEARCH_KEY_TTL",
     "SearchKeyDep",
+    "SearchKeyTTLDep",
     "SearchSettingsDep",
     "get_search_key",
+    "get_search_key_ttl",
     "get_search_settings",
 )
 
@@ -33,14 +35,20 @@ async def get_search_settings(settings: SettingsDep) -> SearchSettings:
     return settings.search
 
 
+async def get_search_key_ttl() -> float:
+    """Return how long a fetched search-only key is reused."""
+    return SEARCH_KEY_TTL
+
+
 async def get_search_key(
     search: SearchSettingsDep,
     state: StateDep,
     client: HTTPClientDep,
+    ttl: SearchKeyTTLDep,
 ) -> str:
     cached = cast("tuple[float, str] | None", getattr(state, "search_key", None))
     now = time.monotonic()
-    if cached is not None and now - cached[0] < SEARCH_KEY_TTL:
+    if cached is not None and now - cached[0] < ttl:
         return cached[1]
 
     try:
@@ -58,4 +66,5 @@ async def get_search_key(
 
 
 SearchSettingsDep = Annotated[SearchSettings, Depends(get_search_settings)]
+SearchKeyTTLDep = Annotated[float, Depends(get_search_key_ttl)]
 SearchKeyDep = Annotated[str, Depends(get_search_key)]
