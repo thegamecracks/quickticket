@@ -1,9 +1,9 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from os import urandom
-from typing import Any
+from typing import Any, Protocol
 from unittest.mock import AsyncMock
 from uuid import UUID
 
@@ -196,11 +196,15 @@ def too_large_image() -> UploadFile:
     return make_image((128, 6685))
 
 
+class OverrideImageLimits(Protocol):
+    def __call__(self, method: str, limit: str, /) -> object: ...
+
+
 @pytest.fixture
 def override_image_limits(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[str, str], None]:
+) -> OverrideImageLimits:
     """Replace image mutation limits with a tiny limit for a test."""
 
     def install(method: str, limit: str) -> None:
@@ -850,7 +854,7 @@ async def test_set_image_ratelimited(
     user: User,
     image: UploadFile,
     alt_image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
     override_image_limits("PUT", "1/minute")
@@ -879,7 +883,7 @@ async def test_set_image_ratelimited_retry_succeeds(
     user: User,
     image: UploadFile,
     alt_image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
     make_traveller: MakeTraveller,
 ) -> None:
     """A client that waits out Retry-After must be let through.
@@ -914,7 +918,7 @@ async def test_failed_set_image_counts_towards_ratelimit(
     make_session: async_sessionmaker[AsyncSession],
     user: User,
     image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
     override_image_limits("PUT", "1/minute")
@@ -937,7 +941,7 @@ async def test_delete_image_ratelimited(
     store: Store,
     user: User,
     image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
     put_response = await put_image(client, seeded.entity, "banner", image)
