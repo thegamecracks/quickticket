@@ -28,9 +28,6 @@ line numbers.
 - `frontend/` — throwaway page for testing auth; real frontend work belongs in
   `../frontend/`.
 
-`tests/` mirrors `src/`: `src/quickticket/models/types.py` →
-`tests/models/test_types.py`.
-
 ## Conventions
 
 Docstrings are Sphinx-style: a one-line summary, a blank line, prose saying why

@@ -1,5 +1,12 @@
 # Backend tests
 
+## Layout
+
+`tests/` mirrors `src/quickticket/` module for module: `models/types.py` →
+`tests/models/test_types.py`. `tests/cli/` is the exception, grouping tests by
+CLI command group rather than by module, so command group `search` lives in
+`tests/cli/test_search.py`.
+
 ## Seams
 
 A seam is the public boundary a test observes through. Tests live at these
