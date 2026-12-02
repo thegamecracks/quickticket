@@ -1,9 +1,11 @@
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any, cast
+from datetime import datetime
+from typing import Any
 
 import httpx2
+from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
@@ -12,6 +14,7 @@ __all__ = (
     "SEARCH_KEY_INDEXES",
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
+    "SearchKey",
     "SearchKeyError",
     "SearchKeySpec",
     "fetch_search_key",
@@ -61,8 +64,29 @@ DEFAULT_SEARCH_KEY_SPEC = SearchKeySpec()
 """The search-only key QuickTicket manages."""
 
 
+class SearchKey(BaseModel):
+    """A Meilisearch API key.
+
+    Validated from the responses of `GET /keys/{uid}`, `POST /keys`, and
+    `PATCH /keys/{uid}`.
+
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    uid: str
+    key: str
+    name: str | None
+    description: str | None
+    actions: list[str]
+    indexes: list[str]
+    expires_at: datetime | None = Field(alias="expiresAt")
+    created_at: datetime = Field(alias="createdAt")
+    updated_at: datetime = Field(alias="updatedAt")
+
+
 class SearchKeyError(RuntimeError):
-    """Raised when the search-only API key cannot be provisioned."""
+    """Raised when the search-only API key cannot be provisioned or read."""
 
 
 class _RetryableSearchKeyError(Exception):
@@ -116,11 +140,9 @@ def _provision_search_key_once(
         return spec.uid
 
     _check_response(response, "get API key")
-    key = cast("dict[str, Any]", response.json())
+    key = _parse_key(response, expected_uid=spec.uid)
 
-    if set(key.get("actions", ())) != set(spec.actions) or set(
-        key.get("indexes", ()),
-    ) != set(spec.indexes):
+    if set(key.actions) != set(spec.actions) or set(key.indexes) != set(spec.indexes):
         log.info("Replacing search-only API key because its permissions changed")
         delete_response = _send(client, "DELETE", f"/keys/{spec.uid}")
         if delete_response.status_code != 404:
@@ -129,7 +151,7 @@ def _provision_search_key_once(
         _create_key(client, spec=spec)
         return spec.uid
 
-    if key.get("name") != spec.name or key.get("description") != spec.description:
+    if key.name != spec.name or key.description != spec.description:
         patch_response = _send(
             client,
             "PATCH",
@@ -137,6 +159,7 @@ def _provision_search_key_once(
             json={"name": spec.name, "description": spec.description},
         )
         _check_response(patch_response, "update API key")
+        _parse_key(patch_response, expected_uid=spec.uid)
         log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
 
     log.info("Search-only API key is up to date (uid=%s)", spec.uid)
@@ -172,8 +195,7 @@ async def fetch_search_key(
         ),
     )
 
-    data = cast("dict[str, Any]", response.json())
-    return str(data["key"])
+    return _parse_key(response, expected_uid=uid).key
 
 
 def _create_key(
@@ -201,7 +223,23 @@ def _create_key(
         )
 
     _check_response(response, "create API key")
+    _parse_key(response, expected_uid=spec.uid)
     log.info("Provisioned search-only API key (uid=%s)", spec.uid)
+
+
+def _parse_key(response: httpx2.Response, *, expected_uid: str) -> SearchKey:
+    try:
+        response.raise_for_status()
+        key = SearchKey.model_validate_json(response.content)
+    except (httpx2.HTTPStatusError, ValueError) as exc:
+        raise SearchKeyError(f"Invalid API key response: {exc}") from exc
+
+    if key.uid != expected_uid:
+        raise SearchKeyError(
+            f"Meilisearch returned API key {key.uid!r}, expected {expected_uid!r}",
+        )
+
+    return key
 
 
 def _send(

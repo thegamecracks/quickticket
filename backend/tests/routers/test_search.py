@@ -52,6 +52,19 @@ def search_settings() -> SearchSettings:
     )
 
 
+SEARCH_KEY_RESPONSE = {
+    "uid": SEARCH_KEY_UID,
+    "key": "search-key",
+    "name": "QuickTicket search key",
+    "description": "QuickTicket search-only key",
+    "actions": ["search"],
+    "indexes": ["events", "venues", "organizations"],
+    "expiresAt": None,
+    "createdAt": "2024-01-01T00:00:00Z",
+    "updatedAt": "2024-01-01T00:00:00Z",
+}
+
+
 async def test_get_search_config(
     app: FastAPI,
     client: AsyncClient,
@@ -61,7 +74,7 @@ async def test_get_search_config(
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
-        return httpx2.Response(200, json={"uid": SEARCH_KEY_UID, "key": "search-key"})
+        return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
 
     use_search(app, monkeypatch, search_settings(), handler)
 
@@ -131,7 +144,7 @@ async def test_get_search_config_caches_key(
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
-        return httpx2.Response(200, json={"uid": SEARCH_KEY_UID, "key": "search-key"})
+        return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
 
     use_search(app, monkeypatch, search_settings(), handler)
 
@@ -149,7 +162,7 @@ async def test_get_search_config_refetches_expired_key(
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
-        return httpx2.Response(200, json={"uid": SEARCH_KEY_UID, "key": "search-key"})
+        return httpx2.Response(200, json=SEARCH_KEY_RESPONSE)
 
     use_search(app, monkeypatch, search_settings(), handler, ttl=0.0)
 

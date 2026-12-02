@@ -29,11 +29,14 @@ def make_client(transport: httpx2.MockTransport) -> httpx2.Client:
 def existing_key(**overrides: object) -> dict[str, object]:
     key: dict[str, object] = {
         "uid": SEARCH_KEY_UID,
+        "key": "search-key",
         "name": SEARCH_KEY_NAME,
         "description": SEARCH_KEY_DESCRIPTION,
         "actions": ["search"],
         "indexes": ["events", "venues", "organizations"],
         "expiresAt": None,
+        "createdAt": "2024-01-01T00:00:00Z",
+        "updatedAt": "2024-01-01T00:00:00Z",
     }
     key.update(overrides)
     return key
@@ -345,6 +348,52 @@ def search_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
     monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
     monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
+
+
+async def test_fetch_search_key_rejects_mismatched_uid() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            json=existing_key(uid="11111111-1111-4111-8111-111111111111"),
+        )
+
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(handler),
+    ) as client:
+        with pytest.raises(SearchKeyError, match="expected"):
+            await fetch_search_key(
+                client,
+                url="http://search:7700",
+                master_api_key="master-key",
+            )
+
+
+async def test_fetch_search_key_rejects_malformed_response() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
+
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(handler),
+    ) as client:
+        with pytest.raises(SearchKeyError, match="Invalid API key response"):
+            await fetch_search_key(
+                client,
+                url="http://search:7700",
+                master_api_key="master-key",
+            )
+
+
+def test_provision_search_key_rejects_malformed_response() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
+            return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        pytest.raises(SearchKeyError, match="Invalid API key response"),
+    ):
+        provision_search_key(client, retry_timeout=0)
 
 
 def test_init_key_requires_search_settings(
