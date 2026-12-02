@@ -1,10 +1,17 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, HttpUrl, PlainSerializer
 
 from quickticket.dependencies.search import SearchKeyDep, SearchSettingsDep
-from quickticket.settings import BareHttpUrl
 
 router = APIRouter(tags=["Search"])
+
+# Strip trailing slash for frontend convenience
+type BareHttpUrl = Annotated[
+    HttpUrl,
+    PlainSerializer(lambda url: str(url).rstrip("/"), return_type=str),
+]
 
 
 class SearchConfigResponse(BaseModel):
