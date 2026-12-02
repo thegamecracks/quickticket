@@ -214,8 +214,7 @@ class SearchClient:
     async def fetch_key(self, uid: str = SEARCH_KEY_UID) -> str:
         """Read the value of the search-only API key.
 
-        Raises:
-            SearchKeyError: If the key cannot be read.
+        :raises SearchKeyError: If the key cannot be read.
 
         """
         key = await self._call(
@@ -247,8 +246,7 @@ class SearchClient:
         recreates it when they do not, and only updates its name and
         description in place.
 
-        Raises:
-            SearchKeyError: If the key cannot be provisioned.
+        :raises SearchKeyError: If the key cannot be provisioned.
 
         """
         await _retry(
@@ -272,8 +270,7 @@ class SearchClient:
         filterable, or sortable attributes change, so settings are applied here
         rather than by the tasks that sync individual documents.
 
-        Raises:
-            SearchIndexError: If an index cannot be provisioned.
+        :raises SearchIndexError: If an index cannot be provisioned.
 
         """
         for spec in specs:
@@ -292,8 +289,7 @@ class SearchClient:
         Meilisearch replaces the whole document, so a document built from the
         event's current state is correct regardless of when the task runs.
 
-        Raises:
-            SearchError: If Meilisearch rejects the document.
+        :raises SearchError: If Meilisearch rejects the document.
 
         """
         await self._call(
@@ -307,8 +303,7 @@ class SearchClient:
     async def delete_event_document(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
 
-        Raises:
-            SearchError: If Meilisearch rejects the deletion.
+        :raises SearchError: If Meilisearch rejects the deletion.
 
         """
         await self._call(
@@ -412,7 +407,7 @@ class SearchClient:
     ) -> T | None:
         """Await a request, translating the SDK's errors into QuickTicket's.
 
-        Returns:
+        :returns:
             The request's result, or ``None`` when ``missing_ok`` is set and
             Meilisearch reports that the entity does not exist.
 
