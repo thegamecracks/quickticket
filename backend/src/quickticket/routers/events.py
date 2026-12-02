@@ -16,7 +16,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
-from starlette.status import HTTP_201_CREATED
+from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
 
 from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
@@ -276,7 +276,13 @@ async def create_event(
     return event_orm
 
 
-@router.patch("/{event_id}", response_model=EventRead)
+@router.patch(
+    "/{event_id}",
+    response_model=EventRead,
+    responses={
+        HTTP_400_BAD_REQUEST: {"description": "At least one field must be specified."},
+    },
+)
 async def edit_event(
     user: RequiredUserDep,
     session: AsyncSessionDep,

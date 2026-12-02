@@ -454,7 +454,7 @@ export const editEvent = ({ eventId }: EditEventPathParameters, eventUpdate: Eve
 
 export const getEditEventMutationKey = () => ['editEvent'] as const;
 
-export const getEditEventMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+export const getEditEventMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext>;
 }): UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext> => {
   const mutationKey = getEditEventMutationKey();
@@ -475,14 +475,14 @@ export const getEditEventMutationOptions = <TError = HTTPValidationError, TConte
 
 export type EditEventMutationResult = NonNullable<Awaited<ReturnType<typeof editEvent>>>;
 export type EditEventMutationBody = EventUpdate;
-export type EditEventMutationError = HTTPValidationError;
+export type EditEventMutationError = void | HTTPValidationError;
 export type EditEventMutationVariables = { pathParams: EditEventPathParameters; data: EventUpdate };
 
 /**
  * Edit an event's details.
  * @summary Edit Event
  */
-export const useEditEvent = <TError = HTTPValidationError, TContext = unknown>(
+export const useEditEvent = <TError = void | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext>;
   },

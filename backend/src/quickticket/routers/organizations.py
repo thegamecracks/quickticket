@@ -8,7 +8,7 @@ from sqlalchemy import exists, false, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
-from starlette.status import HTTP_201_CREATED
+from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
 from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
@@ -175,7 +175,10 @@ class OrganizationUpdate(BaseModel):
 @router.post(
     "",
     response_model=OrganizationRead,
-    responses={HTTP_201_CREATED: {"description": "The organization was successfully created."}},
+    responses={
+        HTTP_201_CREATED: {"description": "The organization was successfully created."},
+        HTTP_409_CONFLICT: {"description": "The user can only own one organization."},
+    },
     status_code=HTTP_201_CREATED,
 )
 async def create_organization(
@@ -220,7 +223,13 @@ async def _owns_organization(session: AsyncSessionDep, user: RequiredUserDep) ->
     return result
 
 
-@router.patch("/{organization_id}", response_model=OrganizationRead)
+@router.patch(
+    "/{organization_id}",
+    response_model=OrganizationRead,
+    responses={
+        HTTP_400_BAD_REQUEST: {"description": "At least one field must be specified."},
+    },
+)
 async def edit_organization(
     user: RequiredUserDep,
     session: AsyncSessionDep,

@@ -301,7 +301,7 @@ export const createVenue = (venueCreate: VenueCreate, signal?: AbortSignal) => {
 
 export const getCreateVenueMutationKey = () => ['createVenue'] as const;
 
-export const getCreateVenueMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+export const getCreateVenueMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createVenue>>,
     TError,
@@ -329,14 +329,14 @@ export const getCreateVenueMutationOptions = <TError = HTTPValidationError, TCon
 
 export type CreateVenueMutationResult = NonNullable<Awaited<ReturnType<typeof createVenue>>>;
 export type CreateVenueMutationBody = VenueCreate;
-export type CreateVenueMutationError = HTTPValidationError;
+export type CreateVenueMutationError = void | HTTPValidationError;
 export type CreateVenueMutationVariables = { data: VenueCreate };
 
 /**
  * Create a new venue in an organization.
  * @summary Create Venue
  */
-export const useCreateVenue = <TError = HTTPValidationError, TContext = unknown>(
+export const useCreateVenue = <TError = void | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createVenue>>,
@@ -454,7 +454,7 @@ export const editVenue = ({ venueId }: EditVenuePathParameters, venueUpdate: Ven
 
 export const getEditVenueMutationKey = () => ['editVenue'] as const;
 
-export const getEditVenueMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+export const getEditVenueMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext>;
 }): UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext> => {
   const mutationKey = getEditVenueMutationKey();
@@ -475,14 +475,14 @@ export const getEditVenueMutationOptions = <TError = HTTPValidationError, TConte
 
 export type EditVenueMutationResult = NonNullable<Awaited<ReturnType<typeof editVenue>>>;
 export type EditVenueMutationBody = VenueUpdate;
-export type EditVenueMutationError = HTTPValidationError;
+export type EditVenueMutationError = void | HTTPValidationError;
 export type EditVenueMutationVariables = { pathParams: EditVenuePathParameters; data: VenueUpdate };
 
 /**
  * Edit a venue's details.
  * @summary Edit Venue
  */
-export const useEditVenue = <TError = HTTPValidationError, TContext = unknown>(
+export const useEditVenue = <TError = void | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext>;
   },

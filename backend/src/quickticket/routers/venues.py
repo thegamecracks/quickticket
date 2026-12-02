@@ -7,7 +7,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
-from starlette.status import HTTP_201_CREATED
+from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
 from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
@@ -193,7 +193,10 @@ class VenueUpdate(BaseModel):
 @router.post(
     "",
     response_model=VenueRead,
-    responses={HTTP_201_CREATED: {"description": "The venue was successfully created."}},
+    responses={
+        HTTP_201_CREATED: {"description": "The venue was successfully created."},
+        HTTP_409_CONFLICT: {"description": "The maximum venue limit was reached."},
+    },
     status_code=HTTP_201_CREATED,
 )
 async def create_venue(
@@ -232,7 +235,13 @@ async def create_venue(
     return venue_orm
 
 
-@router.patch("/{venue_id}", response_model=VenueRead)
+@router.patch(
+    "/{venue_id}",
+    response_model=VenueRead,
+    responses={
+        HTTP_400_BAD_REQUEST: {"description": "At least one field must be specified."},
+    },
+)
 async def edit_venue(
     user: RequiredUserDep,
     session: AsyncSessionDep,
