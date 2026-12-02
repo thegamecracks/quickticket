@@ -2,7 +2,7 @@
 
 # https://fastapi.tiangolo.com/advanced/settings/
 from fnmatch import fnmatch
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from fastapi.datastructures import URL
 from pydantic import (
@@ -200,6 +200,20 @@ class S3Settings(BaseSettings):
     """The secret key used for authentication."""
 
 
+class SearchSettings(BaseSettings):
+    url: HttpUrl
+    """The URL used by the backend to connect to Meilisearch."""
+    public_url: HttpUrl
+    """The URL exposed to clients for connecting to Meilisearch."""
+    master_api_key: Secret[Annotated[str, Field(min_length=16)]]
+    """The master key used to provision and read API keys.
+
+    Meilisearch refuses to start in a production environment when its master
+    key is shorter than 16 bytes.
+
+    """
+
+
 class SecuritySettings(BaseSettings):
     # TODO: validate host / host:port / [ipv6]:port
     allowed_hosts: list[str] = ["127.0.0.1", "localhost"]
@@ -307,6 +321,7 @@ class Settings(BaseSettings):
     openapi: OpenAPISettings = Field(default_factory=OpenAPISettings)
     openid: OpenIDSettings | None = None
     s3: S3Settings | None = None
+    search: SearchSettings | None = None
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     smtp: SMTPSettings | None = None
 
