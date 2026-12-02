@@ -26,21 +26,44 @@ the database, are still TODO.
 
 ## Client
 
-Every request to Meilisearch goes through `SearchClient`, which attaches the
-master key itself, so callers never handle the secret or pass a URL around. The
-two constructors differ only in who closes the HTTP client:
-`SearchClient.from_settings()` owns one and applies `CLIENT_TIMEOUT`, which the
-CLI needs, while the plain constructor wraps a client the caller owns — the
-request dependency and the task queue reuse the app's shared HTTP client.
+Every request to Meilisearch goes through `SearchClient`, a thin wrapper over
+the `meilisearch-python-sdk` client. That client attaches the master key
+itself, so callers never handle the secret or pass a URL around.
+
+The SDK builds its own `httpx2.AsyncClient` — it has no constructor for a client
+the caller owns — so every `SearchClient` owns a connection pool and must be
+closed. Build one with `SearchClient.from_settings()`, which applies
+`CLIENT_TIMEOUT`, and let the context manager close it; that is why the request
+dependency and the task queue no longer take `HTTPClientDep`.
+
+The SDK supplies the transport, the response models, and the key and index
+routes. `SearchClient` keeps what is QuickTicket's policy rather than
+Meilisearch's API: the reconcile branches, the retry loop, and the error
+taxonomy. The SDK raises `MeilisearchApiError`, `MeilisearchCommunicationError`,
+or `MeilisearchTimeoutError`; `_call` translates them into
+`SearchError`/`SearchKeyError`/`SearchIndexError`, retrying 5xx, 409, and
+transport failures, and reporting 401/403 as a master-key problem.
+
+One SDK gap: its `KeyCreate` has no `uid` field, and pydantic drops unknown
+fields silently, so a key created through it would get a random UID and a new
+value. `search.py` subclasses it as `_KeyCreate` to pin `SEARCH_KEY_UID`; drop
+the subclass if the SDK starts accepting `uid`.
 
 ## Indexing
 
 `quickticket search init-indexes` creates the indexes declared in
 `SEARCH_INDEX_SPECS` (`src/quickticket/search.py`) and applies their settings.
-Settings are applied by that command rather than by the sync tasks, because
-Meilisearch reindexes a whole index whenever its searchable, filterable, or
-sortable attributes change. Documents are written with the master key, since the
-search-only key cannot write.
+The settings are a `MeilisearchSettings` model rather than a raw dict, so a
+misspelled attribute fails type checking instead of being ignored by
+Meilisearch. Settings are applied by that command rather than by the sync tasks,
+because Meilisearch reindexes a whole index whenever its searchable, filterable,
+or sortable attributes change.
+
+Creating an index goes through `create_index(..., wait=True)`, so the command
+returns only after Meilisearch has created the index and applied its settings,
+within `PROVISION_TASK_TIMEOUT_MS`. An index that already exists has its
+settings patched without waiting for the resulting task, as before. Documents
+are written with the master key, since the search-only key cannot write.
 
 Routes that change an event call `SearchIndexer.reindex_event()`. The indexer is
 a request-scoped dependency, so its teardown runs after the response is sent,
@@ -106,9 +129,13 @@ down is not a broken config.
 ## Testing
 
 Provisioning, key reads, and document writes are tested against
-`httpx2.MockTransport`; nothing in the suite needs a running Meilisearch. Cover
-the reconcile branches (create, reuse, patch, recreate) whenever provisioning
-changes, and both the create and reuse branches of `init-indexes`.
+`httpx2.MockTransport`; nothing in the suite needs a running Meilisearch. The
+SDK constructs its own HTTP client, so tests replace the class it constructs:
+`tests/conftest.py` exposes `mock_search_transport` (a handler installer behind
+`use_search`) and `search_transport_factory` (for tests that build a client
+directly). Cover the reconcile branches (create, reuse, patch, recreate)
+whenever provisioning changes, and both the create and reuse branches of
+`init-indexes`.
 
 Route tests enable search with the `use_search` fixture and assert the
 dispatched task, not the request the task would send: `tests/tasks/test_search.py`
