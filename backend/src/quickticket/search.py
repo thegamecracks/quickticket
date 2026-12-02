@@ -1,5 +1,6 @@
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -14,6 +15,7 @@ __all__ = (
     "SEARCH_KEY_INDEXES",
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
+    "SearchError",
     "SearchKey",
     "SearchKeyError",
     "SearchKeySpec",
@@ -85,12 +87,38 @@ class SearchKey(BaseModel):
     updated_at: datetime = Field(alias="updatedAt")
 
 
-class SearchKeyError(RuntimeError):
+class SearchError(RuntimeError):
+    """Raised when Meilisearch cannot be reached or rejects a request."""
+
+
+class SearchKeyError(SearchError):
     """Raised when the search-only API key cannot be provisioned or read."""
 
 
-class _RetryableSearchKeyError(Exception):
+class _RetryableSearchError(Exception):
     """Raised internally when provisioning should be retried."""
+
+
+def _retry[T](
+    action: str,
+    call: Callable[[], T],
+    *,
+    error: type[SearchError],
+    retry_timeout: float,
+    retry_interval: float,
+) -> T:
+    """Call ``call`` until it succeeds or the retry deadline passes."""
+    deadline = time.monotonic() + retry_timeout
+
+    while True:
+        try:
+            return call()
+        except _RetryableSearchError as exc:
+            if time.monotonic() >= deadline:
+                raise error(f"Timed out {action}: {exc}") from exc
+
+            log.warning("Retrying %s: %s", action, exc)
+            time.sleep(retry_interval)
 
 
 def provision_search_key(
@@ -114,19 +142,13 @@ def provision_search_key(
         SearchKeyError: If the key cannot be provisioned.
 
     """
-    deadline = time.monotonic() + retry_timeout
-
-    while True:
-        try:
-            return _provision_search_key_once(client, spec=spec)
-        except _RetryableSearchKeyError as exc:
-            if time.monotonic() >= deadline:
-                raise SearchKeyError(
-                    f"Timed out provisioning the search-only API key: {exc}",
-                ) from exc
-
-            log.warning("Retrying search-only API key provisioning: %s", exc)
-            time.sleep(retry_interval)
+    return _retry(
+        "provisioning the search-only API key",
+        lambda: _provision_search_key_once(client, spec=spec),
+        error=SearchKeyError,
+        retry_timeout=retry_timeout,
+        retry_interval=retry_interval,
+    )
 
 
 def _provision_search_key_once(
@@ -134,19 +156,19 @@ def _provision_search_key_once(
     *,
     spec: SearchKeySpec,
 ) -> str:
-    response = _send(client, "GET", f"/keys/{spec.uid}")
+    response = _send(client, "GET", f"/keys/{spec.uid}", error=SearchKeyError)
     if response.status_code == 404:
         _create_key(client, spec=spec)
         return spec.uid
 
-    _check_response(response, "get API key")
+    _check_response(response, "get API key", error=SearchKeyError)
     key = _parse_key(response, expected_uid=spec.uid)
 
     if set(key.actions) != set(spec.actions) or set(key.indexes) != set(spec.indexes):
         log.info("Replacing search-only API key because its permissions changed")
-        delete_response = _send(client, "DELETE", f"/keys/{spec.uid}")
+        delete_response = _send(client, "DELETE", f"/keys/{spec.uid}", error=SearchKeyError)
         if delete_response.status_code != 404:
-            _check_response(delete_response, "delete API key")
+            _check_response(delete_response, "delete API key", error=SearchKeyError)
 
         _create_key(client, spec=spec)
         return spec.uid
@@ -157,8 +179,9 @@ def _provision_search_key_once(
             "PATCH",
             f"/keys/{spec.uid}",
             json={"name": spec.name, "description": spec.description},
+            error=SearchKeyError,
         )
-        _check_response(patch_response, "update API key")
+        _check_response(patch_response, "update API key", error=SearchKeyError)
         _parse_key(patch_response, expected_uid=spec.uid)
         log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
 
@@ -190,6 +213,7 @@ async def fetch_search_key(
     _check_response(
         response,
         "get API key",
+        error=SearchKeyError,
         missing_message=(
             "The search-only API key does not exist. Run `quickticket search init-key`."
         ),
@@ -215,14 +239,15 @@ def _create_key(
             "indexes": list(spec.indexes),
             "expiresAt": None,
         },
+        error=SearchKeyError,
     )
 
     if response.status_code == 409:
-        raise _RetryableSearchKeyError(
+        raise _RetryableSearchError(
             f"An API key with uid {spec.uid} was created concurrently",
         )
 
-    _check_response(response, "create API key")
+    _check_response(response, "create API key", error=SearchKeyError)
     _parse_key(response, expected_uid=spec.uid)
     log.info("Provisioned search-only API key (uid=%s)", spec.uid)
 
@@ -246,15 +271,17 @@ def _send(
     client: httpx2.Client,
     method: str,
     url: str,
+    *,
+    error: type[SearchError],
     **kwargs: Any,
 ) -> httpx2.Response:
     try:
         response = client.request(method, url, **kwargs)
     except httpx2.TransportError as exc:
-        raise _RetryableSearchKeyError(str(exc)) from exc
+        raise _RetryableSearchError(str(exc)) from exc
 
     if response.status_code >= 500:
-        raise _RetryableSearchKeyError(
+        raise _RetryableSearchError(
             f"Meilisearch returned {response.status_code}: {response.text}",
         )
 
@@ -265,17 +292,16 @@ def _check_response(
     response: httpx2.Response,
     action: str,
     *,
+    error: type[SearchError],
     missing_message: str | None = None,
 ) -> None:
     if missing_message is not None and response.status_code == 404:
-        raise SearchKeyError(missing_message)
+        raise error(missing_message)
 
     if response.status_code in (401, 403):
-        raise SearchKeyError(
+        raise error(
             "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
         )
 
     if response.is_error:
-        raise SearchKeyError(
-            f"Failed to {action}: {response.status_code} {response.text}",
-        )
+        raise error(f"Failed to {action}: {response.status_code} {response.text}")
