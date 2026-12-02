@@ -379,6 +379,9 @@ async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
 HttpHandler = Callable[[httpx2.Request], httpx2.Response]
 """A handler for a MockTransport-backed HTTP client."""
 
+MockSearchTransport = Callable[[HttpHandler], list[httpx2.Request]]
+"""Replace the app's HTTP client with a MockTransport handler."""
+
 UseSearch = Callable[..., list[httpx2.Request]]
 """Configures the app's search settings and returns the recorded requests."""
 
@@ -405,7 +408,7 @@ def search_transport_factory(
 def mock_http_client(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[HttpHandler], list[httpx2.Request]]:
+) -> MockSearchTransport:
     """Replace the app's HTTP client with a MockTransport handler.
 
     Returns an installer that swaps in the handler and yields the list
@@ -460,7 +463,7 @@ def respond_with_key(request: httpx2.Request) -> httpx2.Response:
 @pytest.fixture
 def mock_search_transport(
     monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[HttpHandler], list[httpx2.Request]]:
+) -> MockSearchTransport:
     """Route the Meilisearch SDK's HTTP client through a MockTransport handler.
 
     Returns an installer that swaps in the handler and yields the list
@@ -487,7 +490,7 @@ def mock_search_transport(
 def use_search(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
-    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+    mock_search_transport: MockSearchTransport,
 ) -> UseSearch:
     """Configure the app's search settings, and optionally its search transport."""
 

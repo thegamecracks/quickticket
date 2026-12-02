@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Callable
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
@@ -19,7 +18,7 @@ from quickticket.dependencies.search import (
 )
 from quickticket.models import Event, EventID
 from quickticket.settings import CacheSettings, SearchSettings, Settings
-from tests.conftest import HttpHandler, MakeTraveller, respond_with_key
+from tests.conftest import MakeTraveller, MockSearchTransport, respond_with_key
 
 FIRST_EVENT_ID = EventID(UUID("11111111-1111-4111-8111-111111111111"))
 SECOND_EVENT_ID = EventID(UUID("22222222-2222-4222-8222-222222222222"))
@@ -63,7 +62,7 @@ async def test_search_key_cache_key_is_scoped_to_the_instance(
 
 async def test_get_search_key_caches_key_for_every_worker(
     search_settings: SearchSettings,
-    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+    mock_search_transport: MockSearchTransport,
 ) -> None:
     requests = mock_search_transport(respond_with_key)
     cache_key = await _get_search_cache_key(search_settings)
@@ -97,7 +96,7 @@ async def test_get_search_key_caches_key_for_every_worker(
 
 async def test_get_search_key_caches_fetch_failures(
     search_settings: SearchSettings,
-    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+    mock_search_transport: MockSearchTransport,
     make_traveller: MakeTraveller,
 ) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -156,7 +155,7 @@ async def test_get_search_key_caches_fetch_failures(
 
 async def test_get_search_key_expires_after_ttl(
     search_settings: SearchSettings,
-    mock_search_transport: Callable[[HttpHandler], list[httpx2.Request]],
+    mock_search_transport: MockSearchTransport,
     make_traveller: MakeTraveller,
 ) -> None:
     mock_search_transport(respond_with_key)
