@@ -99,7 +99,6 @@ ignore = [
     "D101",    # class docstring
     "D102",    # method docstring
     "D103",    # function docstring
-    "D104",    # package docstring
     "D105",    # magic docstring
     "D106",    # nested docstring
     "D107",    # __init__ docstring
