@@ -20,6 +20,10 @@ x-backend-common: &backend-common
       condition: service_healthy
     db:
       condition: service_healthy
+    # Uncomment to require the search-only API key to be provisioned before
+    # starting the backend and worker. This applies to both services.
+    # search-init:
+    #   condition: service_completed_successfully
   develop:
     watch:
       - action: sync+restart
@@ -115,9 +119,27 @@ services:
     command:
       - --data-dir
       - /data
+      # Keep in sync with search-init, which uses the same admin key.
       - --api-key
       - "${SEARCH_ADMIN_API_KEY:-SearchAdminAPIKey}"
       - --enable-cors
+
+  search-init:
+    # One-shot service that provisions the search-only API key from
+    # SEARCH_ONLY_API_KEY. Re-runs on every `docker compose up`.
+    image: quickticket-backend:latest
+    build:
+      context: .
+    command: ["quickticket", "search", "init-key"]
+    env_file: .env # copy from example.env
+    environment:
+      SEARCH_URL: "http://search:8108"
+      SEARCH_ADMIN_API_KEY: "${SEARCH_ADMIN_API_KEY:-SearchAdminAPIKey}"
+      SEARCH_ONLY_API_KEY: "${SEARCH_ONLY_API_KEY:-SearchOnlyAPIKey}"
+    depends_on:
+      search:
+        condition: service_started
+    restart: "no"
 
 volumes:
   backend-data:
