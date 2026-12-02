@@ -7,7 +7,7 @@ import pytest
 from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from quickticket.models import Currency, Money, Ticket
+from quickticket.models import Currency, Money, Ticket, User
 from tests.conftest import (
     AuthController,
     DatasetLoader,
@@ -25,7 +25,6 @@ NONEXISTENT_ID = UUID("00000000-0000-0000-0000-000000000000")
 # Seeded IDs used by the filter tests.
 USER_ID = UUID("685cb5b2-2a60-4951-840a-114e6db46905")  # holds 3 tickets
 EVENT_ID = UUID("0c1ed79b-e063-45de-bfce-7283f5247bc3")  # holds 9 tickets
-FULL_EVENT_ID = UUID("ecca0ef6-390c-4b3e-9ec5-d7c307b642c5")  # holds 10 tickets
 VENUE_ID = UUID("d60f59fc-721d-42bb-8a35-821de7cdc7d8")  # holds 16 tickets
 ORGANIZATION_ID = UUID("8e21c0af-d7a0-4f06-940c-b23728ae59e1")  # holds 30 tickets
 
@@ -73,6 +72,11 @@ def ticket_payload(ticket: Ticket) -> dict[str, Any]:
     }
 
 
+def attendee(dataset: Dataset) -> User:
+    """Return the attendee whose tickets the visibility tests expect."""
+    return next(user for user in dataset.users if user.id == USER_ID)
+
+
 def assert_page(data: dict[str, Any], expected: Sequence[Ticket]) -> None:
     """Assert one page of the list endpoint against the expected tickets."""
     page = list(expected[:10])
@@ -85,16 +89,15 @@ def assert_page(data: dict[str, Any], expected: Sequence[Ticket]) -> None:
 
 async def test_get_tickets(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
     dataset = dataset_loader.dataset
-    ordered = filtered_tickets(dataset, organization_id=ORGANIZATION_ID)
+    auth.user = attendee(dataset)
+    ordered = filtered_tickets(dataset, user_id=USER_ID)
 
-    response = await client.get(
-        "/api/tickets",
-        params={"organization_id": str(ORGANIZATION_ID)},
-    )
+    response = await client.get("/api/tickets", params={"user_id": str(USER_ID)})
     assert response.status_code == 200
     data = response.json()
 
@@ -103,6 +106,26 @@ async def test_get_tickets(
     for item, ticket in zip(data["items"], ordered[:10], strict=True):
         assert set(item) == TICKET_KEYS
         assert item == ticket_payload(ticket)
+
+
+async def test_get_tickets_attendee_sees_only_own_tickets(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    expected = filtered_tickets(dataset, user_id=USER_ID, organization_id=ORGANIZATION_ID)
+    assert len(expected) == 3
+
+    response = await client.get(
+        "/api/tickets",
+        params={"organization_id": str(ORGANIZATION_ID)},
+    )
+    assert response.status_code == 200
+
+    assert_page(response.json(), expected)
 
 
 @pytest.mark.parametrize(
@@ -156,84 +179,96 @@ async def test_get_tickets_empty_database(client: AsyncClient) -> None:
 
 async def test_get_tickets_pagination_walk(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    ordered = filtered_tickets(dataset_loader.dataset, organization_id=ORGANIZATION_ID)
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    expected = filtered_tickets(dataset, user_id=USER_ID)
 
     await assert_keyset_walk(
         client,
         "/api/tickets",
-        expected_ids=[ticket.id for ticket in ordered],
-        limit=10,
-        params={"organization_id": str(ORGANIZATION_ID)},
+        expected_ids=[ticket.id for ticket in expected],
+        limit=1,
+        params={"user_id": str(USER_ID)},
     )
 
 
 async def test_get_tickets_filtered_pagination_walk(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    expected = filtered_tickets(dataset_loader.dataset, event_id=FULL_EVENT_ID)
-    assert len(expected) == 10
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    expected = filtered_tickets(dataset, user_id=USER_ID)
+    assert len(expected) == 3
 
-    # The event's ten tickets span four pages of three.
+    # The attendee's three tickets span four pages of one.
     await assert_keyset_walk(
         client,
         "/api/tickets",
         expected_ids=[ticket.id for ticket in expected],
-        limit=3,
-        params={"event_id": str(FULL_EVENT_ID)},
+        limit=1,
+        params={"user_id": str(USER_ID)},
     )
 
 
 async def test_get_tickets_after_is_exclusive(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    ordered = filtered_tickets(dataset_loader.dataset, organization_id=ORGANIZATION_ID)
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    ordered = filtered_tickets(dataset, user_id=USER_ID)
 
-    # The boundary ticket is excluded, leaving the three newest tickets.
+    # The boundary ticket is excluded, leaving the newest ticket.
     response = await client.get(
         "/api/tickets",
         params={
-            "organization_id": str(ORGANIZATION_ID),
-            "after": isoformat(ordered[3].created_at),
+            "user_id": str(USER_ID),
+            "after": isoformat(ordered[1].created_at),
         },
     )
     assert response.status_code == 200
     data = response.json()
 
-    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in ordered[:3]]
-    assert str(ordered[3].id) not in {item["id"] for item in data["items"]}
+    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in ordered[:1]]
+    assert str(ordered[1].id) not in {item["id"] for item in data["items"]}
     assert data["next"] is None
-    assert data["total"] == 3
+    assert data["total"] == 1
 
 
 async def test_get_tickets_before_is_exclusive(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
-    ordered = filtered_tickets(dataset_loader.dataset, organization_id=ORGANIZATION_ID)
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    ordered = filtered_tickets(dataset, user_id=USER_ID)
 
-    # The boundary ticket is excluded, leaving the nine oldest tickets.
+    # The boundary ticket is excluded, leaving the oldest ticket.
     response = await client.get(
         "/api/tickets",
         params={
-            "organization_id": str(ORGANIZATION_ID),
-            "before": isoformat(ordered[-10].created_at),
+            "user_id": str(USER_ID),
+            "before": isoformat(ordered[-2].created_at),
         },
     )
     assert response.status_code == 200
     data = response.json()
 
-    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in ordered[-9:]]
-    assert str(ordered[-10].id) not in {item["id"] for item in data["items"]}
+    assert [item["id"] for item in data["items"]] == [str(ticket.id) for ticket in ordered[-1:]]
+    assert str(ordered[-2].id) not in {item["id"] for item in data["items"]}
     assert data["next"] is None
-    assert data["total"] == 9
+    assert data["total"] == 1
 
 
 @pytest.mark.parametrize(
@@ -288,11 +323,14 @@ async def test_get_tickets_rejects_invalid_page_params(
 )
 async def test_get_tickets_filtered(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
     filters: dict[str, UUID],
 ) -> None:
     await dataset_loader.load()
-    expected = filtered_tickets(dataset_loader.dataset, **filters)
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    expected = filtered_tickets(dataset, **{"user_id": USER_ID, **filters})
     assert expected
 
     response = await client.get(
@@ -315,11 +353,14 @@ async def test_get_tickets_filtered(
 )
 async def test_get_tickets_filtered_by_multiple(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
     filters: dict[str, UUID],
 ) -> None:
     await dataset_loader.load()
-    expected = filtered_tickets(dataset_loader.dataset, **filters)
+    dataset = dataset_loader.dataset
+    auth.user = attendee(dataset)
+    expected = filtered_tickets(dataset, **{"user_id": USER_ID, **filters})
     assert expected
 
     response = await client.get(
@@ -365,6 +406,7 @@ async def test_get_tickets_rejects_malformed_filter_ids(
 
 async def test_get_tickets_serves_paid_cost_not_ticket_price(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -372,6 +414,7 @@ async def test_get_tickets_serves_paid_cost_not_ticket_price(
     dataset = dataset_loader.dataset
     event = next(event for event in dataset.events if event.id == EVENT_ID)
     user = next(user for user in dataset.users if user.id == USER_ID)
+    auth.user = user
 
     # The event's ticket price is free, so a discounted paid cost distinguishes
     # the ticket's own price from its event's.
@@ -414,6 +457,7 @@ async def test_get_ticket_unauthenticated(
 
 async def test_get_ticket(
     client: AsyncClient,
+    auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
@@ -421,6 +465,7 @@ async def test_get_ticket(
 
     # This ticket's event has no other seeded tickets.
     ticket = dataset.tickets[0]
+    auth.user = next(user for user in dataset.users if user.id == ticket.user_id)
     response = await client.get(f"/api/tickets/{ticket.id}")
     assert response.status_code == 200
     data = response.json()

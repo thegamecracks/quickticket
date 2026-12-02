@@ -92,7 +92,8 @@ async def get_tickets(
             .where(Organization.id == organization_id)
         )
 
-    # TODO: authorization check
+    # TODO: organization members may see every ticket for their events
+    query = query.where(Ticket.user_id == user.id)
 
     paged_query = query.order_by(Ticket.created_at.desc()).limit(page.limit)
     if page.next is not None:
