@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -1763,6 +1764,16 @@ A full-day conference featuring **industry leaders** and networking opportunitie
             paid_cost=Money(amount=0, currency=Currency.CAD),
         ),
     ]
+
+    # Tickets are issued inside their event's window, and keyset pagination
+    # needs distinct keys, so derive each creation time from its event's start.
+    events_by_id = {event.id: event for event in events}
+    tickets_per_event: Counter[EventID] = Counter()
+    for ticket in tickets:
+        event = events_by_id[ticket.event_id]
+        offset = tickets_per_event[ticket.event_id]
+        ticket.created_at = event.starts_at + timedelta(minutes=offset)
+        tickets_per_event[ticket.event_id] += 1
 
     return Dataset(
         users=users,
