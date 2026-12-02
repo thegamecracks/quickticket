@@ -130,12 +130,14 @@ services:
       retries: 10
 
   search-init:
-    # One-shot service that provisions the search-only API key from
-    # BACKEND__SEARCH__MASTER_API_KEY. Re-runs on every `docker compose up`.
+    # One-shot service that provisions the search-only API key and the indexes
+    # from BACKEND__SEARCH__MASTER_API_KEY, in one service so the two cannot
+    # drift apart. Re-runs on every `docker compose up`; both commands
+    # reconcile, so re-running is safe.
     image: quickticket-backend:latest
     build:
       context: .
-    command: ["quickticket", "search", "init-key"]
+    command: ["sh", "-c", "quickticket search init-key && quickticket search init-indexes"]
     env_file: .env # copy from example.env
     environment:
       BACKEND__SEARCH__URL: "http://search:7700"

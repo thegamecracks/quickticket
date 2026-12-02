@@ -78,9 +78,11 @@ down is not a broken config.
 
 ## Deployment notes
 
-- Run `quickticket search init-indexes` once per instance. Without it,
-  Meilisearch creates the index from the first document it receives and the
-  filterable, sortable, and searchable attributes are left at their defaults.
+- Compose's `search-init` service runs `search init-key` and `search
+  init-indexes` on every `docker compose up`; a deployment outside compose must
+  run both once per instance. Without `init-indexes`, Meilisearch creates the
+  index from the first document it receives and the filterable, sortable, and
+  searchable attributes are left at their defaults.
 - `MEILI_ENV=production` rejects a master key shorter than 16 bytes, which is
   why `BACKEND__SEARCH__MASTER_API_KEY` validates the same length.
 - Rotating the master key invalidates every derived key. Re-run `search init-key`
