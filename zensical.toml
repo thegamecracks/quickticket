@@ -34,6 +34,14 @@ nav = [
   ] },
   { "Backend" = [
       { "Overview" = "backend/README.md" },
+      { "Python API" = [
+          { "Overview" = "docs/reference/python/index.md" },
+          { "Core" = "docs/reference/python/core.md" },
+          { "Dependencies" = "docs/reference/python/dependencies.md" },
+          { "Models" = "docs/reference/python/models.md" },
+          { "Routers" = "docs/reference/python/routers.md" },
+          { "Tasks" = "docs/reference/python/tasks.md" },
+      ] },
       { "Migrations" = "backend/docs/agents/migrations.md" },
       { "Testing" = "backend/docs/agents/testing.md" },
       { "Dependencies" = "backend/docs/agents/dependencies.md" },
@@ -124,6 +132,14 @@ toggle.name = "Switch to system preference"
 # icon = "fontawesome/brands/mastodon"
 # link = "https://fosstodon.org/@user"
 
+[project.plugins.mkdocstrings]
+default_handler = "python"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["backend/src"]
+options.docstring_style = "sphinx"
+options.show_source = false
+
 [project.plugins.llmstxt]
 full_output = "llms-full.txt"
 markdown_description = "Documentation for QuickTicket, a ticket sales platform for small and medium-scale events."
@@ -142,6 +158,7 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
 ]
 "Backend" = [
   { "backend/README.md" = "Backend setup, configuration, Docker, migrations, tests, and worker" },
+  { "docs/reference/python/*.md" = "Python API reference generated from backend docstrings" },
   { "backend/docs/agents/*.md" = "Backend migration, testing, and dependency guides" },
 ]
 "Frontend" = [

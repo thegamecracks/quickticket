@@ -43,6 +43,14 @@
   },
   "overrides": [
     {
+      "includes": ["docs/reference/python/*.md"],
+      "markdown": {
+        "formatter": {
+          "enabled": false
+        }
+      }
+    },
+    {
       "includes": ["src/api/**"],
       "linter": {
         "enabled": false

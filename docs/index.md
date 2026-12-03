@@ -14,6 +14,7 @@ source of truth.
 ## Package guides
 
 - [Backend](../backend/README.md) — setup, OpenID, Docker, migrations, tests, and the worker.
+- [Python API reference](reference/python/index.md) — backend modules and their docstrings.
 - [Frontend](../frontend/README.md) — setup, commands, and API configuration.
 
 ## Working in the repo
