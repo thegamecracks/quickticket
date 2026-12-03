@@ -16,5 +16,6 @@ Ticket sales platform for small and medium-scale events, in two packages:
 
 - prek: https://prek.j178.dev/llms.txt
 - Docker Compose: https://docs.docker.com/llms.txt
+- Meilisearch: https://www.meilisearch.com/docs/llms.txt
 - Zensical: https://zensical.org/docs/llms.txt
 - Other tooling: [README.md#resources](README.md#resources)
