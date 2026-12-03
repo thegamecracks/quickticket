@@ -52,8 +52,8 @@ Run the following command to create and migrate it to the latest database schema
 Afterwards, you need an OAuth2 client from an OpenID provider such as
 [Google](https://developers.google.com/identity/openid-connect/openid-connect#appsetup),
 [Keycloak](https://www.keycloak.org/), or [Authentik](https://goauthentik.io/).
-Make a [.env](example.env) file containing the client ID, secret,
-and the provider's auto-discovery URL:
+Make a [.env](https://github.com/thegamecracks/quickticket/blob/main/backend/example.env)
+file containing the client ID, secret, and the provider's auto-discovery URL:
 
 ```ini
 BACKEND__OPENID__CLIENT_ID=qoBeV9VCmWs2plast4LX
@@ -70,8 +70,9 @@ You can now start the webserver and use it from the frontend:
 ## Docker
 
 Using Docker or Podman, you can run the backend with additional services including
-Redis and PostgreSQL. To do this, create a [.env](example.env) file if you haven't
-already, and adjust any passwords in [compose.yaml](compose.yaml) if desired.
+Redis and PostgreSQL. To do this, create a [.env](https://github.com/thegamecracks/quickticket/blob/main/backend/example.env)
+file if you haven't already, and adjust any passwords in [compose.yaml](https://github.com/thegamecracks/quickticket/blob/main/backend/compose.yaml)
+if desired.
 
 ```sh
 /backend $ docker compose up
@@ -139,8 +140,8 @@ If this fails, you can delete the database and regenerate it with
 ## Running task queue
 
 Background tasks are enqueued to [AsyncTasQ](https://github.com/adamrefaey/asynctasq)
-which requires a driver configured in your [.env](example.env) file, e.g. Redis.
-Without it, some routes may fail if they require submitting tasks.
+which requires a driver configured in your [.env](https://github.com/thegamecracks/quickticket/blob/main/backend/example.env)
+file, e.g. Redis. Without it, some routes may fail if they require submitting tasks.
 
 Once configured, to run a worker process for executing tasks:
 

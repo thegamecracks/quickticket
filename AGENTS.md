@@ -11,6 +11,21 @@ Ticket sales platform for small and medium-scale events, in two packages:
 - Architectural decisions → [`docs/adr/`](docs/adr/).
 - Committing → follow [`docs/agents/git.md`](docs/agents/git.md).
 
+## Documentation
+
+The docs site mirrors the repository layout and is built with Zensical from the
+repository root:
+
+```sh
+uvx zensical@0.1.5 serve
+uvx zensical@0.1.5 build --clean --strict
+```
+
+`docs_dir` is the repository root and `exclude_docs` is a fail-closed
+allowlist. When adding a page, also add it to `exclude_docs` (if it is outside
+`docs/`), `nav`, and the `[project.plugins.llmstxt.sections]` entries in
+`zensical.toml`.
+
 ## Docs
 
 - prek: https://prek.j178.dev/llms.txt

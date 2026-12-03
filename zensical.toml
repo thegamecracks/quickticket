@@ -1,6 +1,6 @@
 [project]
 site_url = "https://blog.thegamecracks.xyz/quickticket/"
-site_name = "Quickticket Dev Docs"
+site_name = "QuickTicket Documentation"
 site_description = "A web-based ticket sales platform for small and medium-scale events."
 site_author = "QuickTicket Team · COMP231 Term Project"
 
@@ -8,11 +8,73 @@ copyright = "Copyright &copy; 2026 QuickTicket Team"
 
 repo_url = "https://github.com/thegamecracks/quickticket"
 repo_name = "thegamecracks/quickticket"
-# edit_uri = "edit/main/docs/"
+edit_uri = "edit/main/"
+
+# The docs mirror the repository layout, so the project README is the site home
+# and package docs keep their original relative links. `exclude_docs` is a
+# fail-closed allowlist: only the Markdown and images listed below are built.
+# When adding a page, update this allowlist, `nav`, and the llmstxt sections.
+docs_dir = "."
+site_dir = "site"
+
+exclude_docs = """
+# Publish only project Markdown and the images it references.
+/*
+!/*.md
+!/docs/**/*.md
+!/docs/images/**
+!/backend/README.md
+!/backend/AGENTS.md
+!/backend/docs/**/*.md
+!/frontend/README.md
+!/frontend/AGENTS.md
+
+# Never publish local-only notes, generated output, dependencies, caches, or
+# agent tooling.
+/docs/local/**
+/site/**
+/.git/**
+/.venv/**
+/.cache/**
+/.ruff_cache/**
+/.pytest_cache/**
+/.pi/**
+/.agents/**
+**/.agents/**
+**/node_modules/**
+/frontend-solid/**
+"""
 
 nav = [
-  { "Get started" = "index.md" },
-  { "Markdown in 5min" = "markdown.md" },
+  { "Home" = "README.md" },
+  { "Documentation" = "docs/index.md" },
+  { "Architecture" = "docs/architecture/backend.md" },
+  { "Decisions" = [
+      { "All decisions" = "docs/adr/index.md" },
+      { "0001 Backend-for-frontend authentication" = "docs/adr/0001-backend-for-frontend-auth.md" },
+      { "0002 SQLite and PostgreSQL" = "docs/adr/0002-sqlite-and-postgres.md" },
+      { "0003 AsyncTasQ and fastapi-injectable" = "docs/adr/0003-asynctasq-and-fastapi-injectable.md" },
+      { "0004 Content-addressed image storage" = "docs/adr/0004-content-addressed-image-storage.md" },
+  ] },
+  { "Backend" = [
+      { "Overview" = "backend/README.md" },
+      { "Migrations" = "backend/docs/agents/migrations.md" },
+      { "Testing" = "backend/docs/agents/testing.md" },
+      { "Dependencies" = "backend/docs/agents/dependencies.md" },
+  ] },
+  { "Frontend" = [
+      { "Overview" = "frontend/README.md" },
+  ] },
+  { "Glossary" = "GLOSSARY.md" },
+  { "Contributing" = [
+      { "Code of conduct" = "CODE_OF_CONDUCT.md" },
+      { "Git conventions" = "docs/agents/git.md" },
+      { "Agent instructions" = [
+          { "Repository" = "AGENTS.md" },
+          { "Backend" = "backend/AGENTS.md" },
+          { "Frontend" = "frontend/AGENTS.md" },
+      ] },
+  ] },
 ]
 
 # extra_css = ["stylesheets/extra.css"]
@@ -25,7 +87,7 @@ nav = [
 language = "en"
 features = [
   "announce.dismiss",
-  # "content.action.edit",
+  "content.action.edit",
   # "content.action.view",
   "content.code.annotate",
   "content.code.copy",
@@ -85,6 +147,36 @@ toggle.name = "Switch to system preference"
 # [[project.extra.social]]
 # icon = "fontawesome/brands/mastodon"
 # link = "https://fosstodon.org/@user"
+
+[project.plugins.llmstxt]
+full_output = "llms-full.txt"
+markdown_description = "Documentation for QuickTicket, a ticket sales platform for small and medium-scale events."
+
+[project.plugins.llmstxt.sections]
+"Overview" = [
+  { "README.md" = "Project summary, architecture image, and resources" },
+  { "docs/index.md" = "Documentation landing page" },
+  { "GLOSSARY.md" = "Canonical domain vocabulary" },
+  { "CODE_OF_CONDUCT.md" = "Community standards and enforcement" },
+]
+"Architecture and decisions" = [
+  { "docs/architecture/*.md" = "Cross-module backend contracts and known gaps" },
+  { "docs/adr/index.md" = "Index of architecture decision records" },
+  { "docs/adr/0*.md" = "Architecture decision record" },
+]
+"Backend" = [
+  { "backend/README.md" = "Backend setup, configuration, Docker, migrations, tests, and worker" },
+  { "backend/docs/agents/*.md" = "Backend migration, testing, and dependency guides" },
+]
+"Frontend" = [
+  { "frontend/README.md" = "Frontend setup, commands, and API configuration" },
+]
+"Agent instructions" = [
+  { "AGENTS.md" = "Repository-wide agent instructions" },
+  { "backend/AGENTS.md" = "Backend agent instructions" },
+  { "frontend/AGENTS.md" = "Frontend agent instructions" },
+  { "docs/agents/*.md" = "Git conventions" },
+]
 
 [project.markdown_extensions]
 abbr = {}

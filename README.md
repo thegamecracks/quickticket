@@ -28,10 +28,11 @@ event changes such as weather warnings, delays, and cancellations.
 
 ## Resources
 
-|                                          Dev Tools | Descriptions            |
-| -------------------------------------------------: | :---------------------- |
-|                   [lychee](https://lychee.cli.rs/) | Link checker            |
-| [Zensical](https://zensical.org/docs/get-started/) | Documentation generator |
+|                                                    Dev Tools | Descriptions            |
+| -----------------------------------------------------------: | :---------------------- |
+|                             [lychee](https://lychee.cli.rs/) | Link checker            |
+|           [Zensical](https://zensical.org/docs/get-started/) | Documentation generator |
+| [Documentation](https://blog.thegamecracks.xyz/quickticket/) | Rendered project docs   |
 
 |                           Deployment Tools | Descriptions              |
 | -----------------------------------------: | :------------------------ |
