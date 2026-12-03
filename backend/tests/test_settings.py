@@ -1,3 +1,10 @@
+"""Tests for application settings loaded from the environment.
+
+The search section is optional as a group, but when configured it must carry a
+master key long enough for Meilisearch, so these tests cover both cases.
+
+"""
+
 import pytest
 
 from quickticket.settings import Settings

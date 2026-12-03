@@ -1,3 +1,12 @@
+"""Tests for the search provisioning commands.
+
+The commands create the search-only key and indexes in a running Meilisearch
+instance. These tests invoke them through the CLI and patch the SDK's HTTP
+client, covering argument handling, settings validation, and error reporting
+without a server.
+
+"""
+
 from pathlib import Path
 from typing import ClassVar
 

@@ -1,3 +1,13 @@
+"""Meilisearch access, provisioning specs, and event search documents.
+
+All Meilisearch access goes through :class:`SearchClient`, which owns the SDK
+client and translates its errors.
+
+The specs defined here describe the key and indexes the CLI provisions,
+and :func:`build_event_document` builds the documents the sync task writes.
+
+"""
+
 import logging
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence

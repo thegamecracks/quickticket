@@ -1,3 +1,11 @@
+"""Tests for the event search sync task.
+
+The task builds documents from the database and writes or deletes them in
+Meilisearch, so these tests fake the HTTP transport and cover indexing, virtual
+venues, deletions, and unconfigured search.
+
+"""
+
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any

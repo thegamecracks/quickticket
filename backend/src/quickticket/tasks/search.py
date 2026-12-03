@@ -1,3 +1,11 @@
+"""Background tasks that keep event search documents in sync with the database.
+
+The task re-reads the event instead of trusting its arguments, so duplicate or
+reordered dispatches converge on the current state, and an event that no longer
+exists is removed from the index by the same path.
+
+"""
+
 import logging
 
 from asynctasq import task

@@ -1,3 +1,11 @@
+"""Tests for the search configuration route.
+
+The route hands clients the public Meilisearch URL and the cached search-only
+key, so these tests cover the response, its cache headers, and how key fetch
+failures surface.
+
+"""
+
 from datetime import UTC, datetime, timedelta
 
 import httpx2

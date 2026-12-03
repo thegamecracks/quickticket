@@ -1,3 +1,11 @@
+"""Tests for search dependencies.
+
+Covers scoping the cache key to the Meilisearch instance, sharing the
+search-only key across workers (including cached failures and expiry), and the
+request-scoped indexer's dispatch behavior.
+
+"""
+
 import logging
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta

@@ -1,3 +1,11 @@
+"""Tests for the search client and its provisioning specs.
+
+:class:`SearchClient` wraps the Meilisearch SDK, so these tests fake the SDK's
+HTTP transport to cover key and index provisioning, retries, error translation,
+and key fetches.
+
+"""
+
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager

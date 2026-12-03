@@ -1,3 +1,10 @@
+"""Routes exposing the Meilisearch configuration to clients.
+
+The frontend queries Meilisearch directly, so it needs the public URL and a
+search-only key. This router hands both out without exposing the master key.
+
+"""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Response

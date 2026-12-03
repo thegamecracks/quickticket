@@ -1,3 +1,12 @@
+"""Dependencies for search settings, the search-only key, and event indexing.
+
+The search key is cached between webservers to save requests to Meilisearch.
+
+The request-scoped indexer records changed entities and dispatches their
+sync tasks at the end of responses.
+
+"""
+
 import logging
 from collections.abc import AsyncGenerator
 from datetime import timedelta
