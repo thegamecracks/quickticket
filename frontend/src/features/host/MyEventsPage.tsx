@@ -4,11 +4,11 @@ import { useGetEventsInfinite, useProfileOrganizationMembers } from '../../api';
 import EventCard from '../../components/EventCard';
 import EventCardSkeleton from '../../components/EventCardSkeleton';
 import PageLayout from '../../components/PageLayout';
-import { Pagination, safePage } from '../../components/Pagination';
+import { Pagination } from '../../components/Pagination';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { isAdministrator } from '../../lib/organizations';
-import { PAGE_SIZE } from '../../lib/pagination';
+import { PAGE_SIZE, safePage } from '../../lib/pagination';
 
 export default function MyEventsPage() {
   const { user } = useAuth();
