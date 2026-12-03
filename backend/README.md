@@ -184,6 +184,7 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 |                                                          [sqlalchemy](https://docs.sqlalchemy.org/en/21/) | Database engine and ORM           |
 |                                            [starlette-csrf](https://github.com/frankie567/starlette-csrf) | CSRF double submit cookies        |
 |                      [starlette-securecookies](https://github.com/thearchitector/starlette-securecookies) | Cookie encryption                 |
+|                                                         [stripe](https://github.com/stripe/stripe-python) | Stripe API client                 |
 |                                            [time-machine](https://time-machine.readthedocs.io/en/latest/) | Datetime mocks                    |
 |                                                                          [ty](https://docs.astral.sh/ty/) | Type checker                      |
 |                                                                      [tzdata](https://tzdata.python.org/) | IANA timezones                    |

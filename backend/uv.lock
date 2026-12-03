@@ -1704,6 +1704,7 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "starlette-csrf" },
     { name = "starlette-securecookies" },
+    { name = "stripe" },
     { name = "tzdata" },
     { name = "uvicorn" },
 ]
@@ -1745,6 +1746,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.1" },
     { name = "starlette-csrf", specifier = ">=3.0.0" },
     { name = "starlette-securecookies", specifier = ">=1.1.1" },
+    { name = "stripe", specifier = ">=17.1.0" },
     { name = "tzdata", specifier = ">=2026.4" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
@@ -2035,6 +2037,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/63/e4/2a9c4e928c8eb629876c13da0f768860dea7450f95302dc9af3fb6ccead2/starlette_securecookies-1.1.1.tar.gz", hash = "sha256:28d3a888a02f02abb8a25674254456cda5028b45c68c1e4697fcefe7461a3642", size = 12196, upload-time = "2023-07-10T05:11:04.278Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d9/81/8e1e7bfff99f5ddea7a25333e5ba5f8e21355e985b6899786c260ef6c633/starlette_securecookies-1.1.1-py3-none-any.whl", hash = "sha256:0f54615ee2f01649729442bb06cd4831b377fd0617b8f734bba9e5893a24e2b0", size = 10172, upload-time = "2023-07-10T05:11:02.923Z" },
+]
+
+[[package]]
+name = "stripe"
+version = "17.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a8/ec/09fcf4d5a21aa23974470ab7a0f58e1011dec23effce4b6eaf3b103be1b3/stripe-17.1.0.tar.gz", hash = "sha256:767b8e0f350b2b00fae7f8fbe7e28d4c215aac23529c833f0e77ec20c5f3bb48", size = 1670474, upload-time = "2026-11-19T03:49:33.134Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7d/96/ee86b1748e0ff130474ac042cbeb683ea15ef210948a86bdbd5e73dbf8df/stripe-17.1.0-py3-none-any.whl", hash = "sha256:c8089bacd9f7d95b62e3f4c0fc6cb5dc719eb09b9d09c6ff330800d36bf8b6eb", size = 2690745, upload-time = "2026-11-19T03:49:30.546Z" },
 ]
 
 [[package]]
