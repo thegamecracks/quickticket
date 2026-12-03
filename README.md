@@ -24,7 +24,7 @@ event changes such as weather warnings, delays, and cancellations.
 
 ## Architecture
 
-![Initial architecture diagram](/docs/images/initial_architecture.png)
+![Initial architecture diagram](docs/images/initial_architecture.png)
 
 ## Resources
 
