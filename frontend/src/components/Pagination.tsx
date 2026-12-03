@@ -6,12 +6,6 @@ interface PaginationProps {
   onChangePage: (page: number) => void;
 }
 
-// Clamp a page number into the valid range [1, max(totalPages, 1)]
-// not totally necessary as there are already visual catches for this.
-// The original Math.min only was fine to use.
-export const safePage = (page: number, totalPages: number): number =>
-  Math.max(1, Math.min(page, Math.max(totalPages, 1)));
-
 export function Pagination(props: PaginationProps) {
   const { currentPage, totalPages, onChangePage } = props;
 

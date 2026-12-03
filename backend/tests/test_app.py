@@ -1,3 +1,5 @@
+"""Tests for application middleware and exception handling."""
+
 from collections.abc import AsyncGenerator
 from http.cookies import SimpleCookie
 from typing import NoReturn
@@ -36,7 +38,7 @@ def probe_app() -> FastAPI:
 
     @app.post("/probe/cookies", response_model=None)
     async def cookies(response: Response) -> NoReturn:
-        """Simulates a redirect after setting multiple cookies (login/logout)."""
+        """Simulate a redirect after setting multiple cookies (login/logout)."""
         response.set_cookie("oauth-nonce", "nonce", max_age=1800, path="/api/auth")
         response.set_cookie("oauth-state", "state", max_age=1800, path="/api/auth")
         response.set_cookie("oauth-access-token", "access", max_age=300)
@@ -44,19 +46,19 @@ def probe_app() -> FastAPI:
 
     @app.post("/probe/created", status_code=201)
     async def created(response: Response) -> dict[str, int]:
-        """Simulates a create route returning plain data with a Location header."""
+        """Simulate a create route returning plain data with a Location header."""
         response.headers["Location"] = "/probe/created/1"
         return {"id": 1}
 
     @app.post("/probe/plain-cookie")
     async def plain_cookie(response: Response) -> dict[str, int]:
-        """Simulates refreshing a token before returning plain data."""
+        """Simulate refreshing a token before returning plain data."""
         response.set_cookie("oauth-access-token", "access", max_age=300)
         return {"id": 2}
 
     @app.post("/probe/returned-response")
     async def returned_response(response: Response) -> Response:
-        """Simulates returning a response object that shares a header with ours."""
+        """Simulate returning a response object that shares a header with ours."""
         response.headers["X-Shared"] = "same"
         response.headers["X-Temp-Only"] = "temp"
         return Response(headers={"X-Shared": "same"})

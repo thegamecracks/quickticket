@@ -1,3 +1,5 @@
+"""Route factories for uploading entity banners and thumbnails."""
+
 import logging
 from collections.abc import Callable, Sequence
 from typing import Protocol

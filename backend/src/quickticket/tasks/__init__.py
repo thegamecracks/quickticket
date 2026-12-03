@@ -1,3 +1,13 @@
+"""Background tasks executed by the QuickTicket worker.
+
+Task functions are asynctasq jobs decorated with ``@task`` and ``@injectable``,
+so the worker can resolve the same FastAPI dependencies as the web app.
+
+They accept entity IDs rather than ORM objects due to issues in asynctasq's
+ORM serialization (https://github.com/adamrefaey/asynctasq/issues/4).
+
+"""
+
 import logging
 
 from asynctasq import task

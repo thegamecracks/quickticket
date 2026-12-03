@@ -1,3 +1,5 @@
+"""Tests for ticket receipt background tasks."""
+
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from uuid import UUID

@@ -97,7 +97,7 @@ export const getGetOrganizationsInfiniteQueryOptions = <
     Awaited<ReturnType<typeof getOrganizations>>,
     QueryKey,
     GetOrganizationsParams['next']
-  > = ({ signal, pageParam }) => getOrganizations({ ...params, next: pageParam ?? params?.['next'] }, signal);
+  > = ({ signal, pageParam }) => getOrganizations({ ...params, next: pageParam ?? params?.next }, signal);
 
   return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
     Awaited<ReturnType<typeof getOrganizations>>,
@@ -332,7 +332,7 @@ export const createOrganization = (organizationCreate: OrganizationCreate, signa
 export const getCreateOrganizationMutationKey = () => ['createOrganization'] as const;
 
 export const getCreateOrganizationMutationOptions = <
-  TError = void | HTTPValidationError,
+  TError = undefined | HTTPValidationError,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -368,14 +368,14 @@ export const getCreateOrganizationMutationOptions = <
 
 export type CreateOrganizationMutationResult = NonNullable<Awaited<ReturnType<typeof createOrganization>>>;
 export type CreateOrganizationMutationBody = OrganizationCreate;
-export type CreateOrganizationMutationError = void | HTTPValidationError;
+export type CreateOrganizationMutationError = undefined | HTTPValidationError;
 export type CreateOrganizationMutationVariables = { data: OrganizationCreate };
 
 /**
  * Create a new organization.
  * @summary Create Organization
  */
-export const useCreateOrganization = <TError = void | HTTPValidationError, TContext = unknown>(
+export const useCreateOrganization = <TError = undefined | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createOrganization>>,
@@ -517,7 +517,10 @@ export const editOrganization = (
 
 export const getEditOrganizationMutationKey = () => ['editOrganization'] as const;
 
-export const getEditOrganizationMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
+export const getEditOrganizationMutationOptions = <
+  TError = undefined | HTTPValidationError,
+  TContext = unknown,
+>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof editOrganization>>,
     TError,
@@ -551,7 +554,7 @@ export const getEditOrganizationMutationOptions = <TError = void | HTTPValidatio
 
 export type EditOrganizationMutationResult = NonNullable<Awaited<ReturnType<typeof editOrganization>>>;
 export type EditOrganizationMutationBody = OrganizationUpdate;
-export type EditOrganizationMutationError = void | HTTPValidationError;
+export type EditOrganizationMutationError = undefined | HTTPValidationError;
 export type EditOrganizationMutationVariables = {
   pathParams: EditOrganizationPathParameters;
   data: OrganizationUpdate;
@@ -561,7 +564,7 @@ export type EditOrganizationMutationVariables = {
  * Edit an organization's details.
  * @summary Edit Organization
  */
-export const useEditOrganization = <TError = void | HTTPValidationError, TContext = unknown>(
+export const useEditOrganization = <TError = undefined | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof editOrganization>>,

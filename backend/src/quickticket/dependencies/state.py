@@ -1,3 +1,5 @@
+"""Dependencies exposing app state, settings, and shared resources."""
+
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
@@ -28,12 +30,11 @@ async def get_state(request: Request) -> State:
 
 
 async def get_settings(state: StateDep) -> Settings:
+    """Return the settings stored by ``create_app_from_settings()``."""
     settings = cast(Settings | None, getattr(state, "settings", None))
-    if settings is not None:
-        return settings
-
-    state.settings = Settings()
-    return state.settings
+    if settings is None:
+        raise RuntimeError("app.state.settings not set; did this app skip the settings factory?")
+    return settings
 
 
 async def get_async_exit_stack(state: StateDep) -> AsyncExitStack:

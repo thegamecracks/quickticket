@@ -1,3 +1,5 @@
+"""OpenID Connect models and OAuth2 client helpers."""
+
 import logging
 
 import authlib.oauth2
@@ -10,7 +12,11 @@ log = logging.getLogger(__name__)
 
 
 class OpenIDDiscovery(BaseModel):
-    """https://aboutauth.com/docs/learn/oidc/openid-connect-discovery/"""
+    """The response format for OpenID Connect Discovery endpoints.
+
+    https://aboutauth.com/docs/learn/oidc/openid-connect-discovery/
+
+    """
 
     model_config = ConfigDict(extra="allow")
 
@@ -85,6 +91,13 @@ class RPLogoutUnsupported(Exception):
 
 
 class OAuth2Client:
+    """Wrap Authlib's client with QuickTicket's provider policy.
+
+    The client only requests scopes the provider advertises, always uses PKCE
+    with S256, and requires the provider to issue JWT access tokens because
+    validation happens locally.
+    """
+
     def __init__(self, provider: OpenIDProvider) -> None:
         self.provider = provider
 
@@ -160,7 +173,7 @@ class OAuth2Client:
         id_token_hint: str | None,
         post_logout_redirect_uri: str | URL,
     ) -> tuple[str, str]:
-        """
+        """Return a logout URL and state for RP-initiated logout.
 
         https://openid.net/specs/openid-connect-rpinitiated-1_0.html
         https://docs.authlib.org/en/latest/oauth2/client/web/starlette.html#rp-initiated-logout

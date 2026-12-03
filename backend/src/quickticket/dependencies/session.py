@@ -1,3 +1,5 @@
+"""Cookie-backed session dependency for tracking logged-in users."""
+
 import logging
 from collections.abc import AsyncGenerator
 from typing import Annotated, Self
@@ -34,6 +36,12 @@ class CookieSession(BaseModel):
 
 
 async def get_cookie_session(request: Request) -> AsyncGenerator[CookieSession]:
+    """Load the cookie session and write back only the model's fields.
+
+    The dependency is function-scoped so this write happens before
+    SessionMiddleware serializes the cookie. Malformed sessions are reset,
+    and keys outside the model are discarded.
+    """
     try:
         session = CookieSession.model_validate(request.session)
     except ValidationError as e:

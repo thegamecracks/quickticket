@@ -1,3 +1,5 @@
+"""Image upload processing and storage service."""
+
 from __future__ import annotations
 
 import logging
@@ -98,6 +100,12 @@ def _build_storage_object_upsert(
     dialect_name: str,
     values: Mapping[str, Any],
 ) -> Insert:
+    """Build the dialect-specific ``INSERT ... ON CONFLICT DO NOTHING`` statement.
+
+    SQLite and PostgreSQL use different insert constructs, but both rely on the
+    ``(storage_provider_id, object_key)`` unique constraint so that concurrent
+    uploads of identical bytes converge on one row.
+    """
     if dialect_name == "sqlite":
         insert = sqlite_insert(StorageObject)
     elif dialect_name == "postgresql":
@@ -117,6 +125,14 @@ class Entity(Protocol):
 
 @dataclass(kw_only=True, repr=False)
 class ImageService:
+    """Process and store entity banners and thumbnails.
+
+    Uploads are normalized to JPEG and keyed by entity ID plus a hash of the
+    processed bytes. The storage object row is committed in its own session so
+    a later request failure does not remove the record of an object that was
+    already written to the object store.
+    """
+
     make_session: AsyncSessionMakerDep
     settings: SettingsDep
     store: ObjectStoreDep

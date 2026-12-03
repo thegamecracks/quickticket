@@ -1,3 +1,5 @@
+"""Tests for the cookie-backed session dependency."""
+
 from collections.abc import Callable, Mapping
 from contextlib import aclosing
 from datetime import UTC, datetime

@@ -50,6 +50,7 @@ dev = [
     "coverage>=7.17.0",
     "pytest>=9.1.1",
     "ruff>=0.17.1",
+    "time-machine>=3.6.0",
     "ty>=0.0.95",
 ]
 
@@ -95,7 +96,12 @@ ignore = [
     "ANN401",  # Any types
     "ARG",     # unused arguments
     "CPY",     # copyright
-    "D",       # docstrings
+    "D101",    # class docstring
+    "D102",    # method docstring
+    "D103",    # function docstring
+    "D105",    # magic docstring
+    "D106",    # nested docstring
+    "D107",    # __init__ docstring
     "EM101",   # raw strings in exceptions
     "EM102",   # f-strings in exceptions
     "ERA001",  # commented code

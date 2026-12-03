@@ -1,3 +1,5 @@
+"""Validate and model OpenID Connect access and ID tokens."""
+
 import logging
 from dataclasses import dataclass
 from datetime import date
@@ -154,6 +156,12 @@ def _parse_token(raw: str, keys: KeySet, registry: JWTClaimsRegistry) -> _JoseTo
 
 @dataclass(kw_only=True, repr=False)
 class TokenValidator:
+    """Decode and validate provider access and ID tokens.
+
+    Both token kinds are validated against the provider's JWKS and the claim
+    registries built from discovery metadata. Access tokens must be JWTs.
+    """
+
     access_registry: _AccessRegistryDep
     id_registry: _IdRegistryDep
     keys: OpenIDProviderJWKsDep

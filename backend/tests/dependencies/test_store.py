@@ -1,3 +1,5 @@
+"""Tests for constructing object stores from settings."""
+
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager

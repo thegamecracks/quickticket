@@ -1,3 +1,5 @@
+"""Resolve users and refresh OpenID identities from session cookies."""
+
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -35,6 +37,13 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class RegistrationController:
+    """Own user registration and the identity's stored token state.
+
+    The controller links an OpenID identity to a user, updates profile fields
+    from the ID token, and writes the session cookie's login fields. Token
+    clearing lives here too so logout and refresh failure use the same rules.
+    """
+
     cookies: OAuthCookieControllerDep
     cookie_session: CookieSessionDep
     session: AsyncSessionDep
@@ -89,8 +98,7 @@ class RegistrationController:
         self,
         token: AccessToken | IdToken,
     ) -> tuple[User, OpenIDIdentity]:
-        """Get the user associated with an ID or access token along with the
-        OpenID identity they used to login.
+        """Get the user and OpenID identity associated with an ID or access token.
 
         If an ID token is passed, the user will be registered if necessary
         and their personal details will be updated.
@@ -98,7 +106,6 @@ class RegistrationController:
         will be raised with their token cookies deleted to force re-authentication.
 
         :param token: The ID or access token linked to the user.
-        :param query: The base query to use for retrieving the user.
         :returns: The newly created or existing user.
 
         """
@@ -186,6 +193,7 @@ class RegistrationController:
 
     def clear_tokens(self, identity: OpenIDIdentity) -> None:
         """Clear any authorization tokens stored for this identity.
+
         Should be called when logging out a user.
         """
         identity.access_token = None

@@ -1,3 +1,11 @@
+"""Jinja templates for server-rendered content such as ticket emails.
+
+The environment loads templates from this package so installed distributions can
+find them, autoescapes ``.j2`` files, and renders asynchronously for use from
+async code.
+
+"""
+
 # https://jinja.palletsprojects.com/en/stable/api/#basics
 # https://jinja.palletsprojects.com/en/stable/templates/
 from jinja2 import Environment, PackageLoader, Template, select_autoescape

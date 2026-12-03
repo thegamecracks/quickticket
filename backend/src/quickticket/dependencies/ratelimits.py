@@ -1,3 +1,5 @@
+"""Rate limit rules, request identification, and enforcement dependencies."""
+
 import logging
 import re
 import time
@@ -83,6 +85,11 @@ async def get_ratelimit_rules() -> Sequence[RateLimitRule]:
 
 
 async def get_limits_storage(state: StateDep) -> Storage:
+    """Return the process-local rate limit storage.
+
+    The storage is deliberately kept on the app state so counters survive
+    between requests, but it is not shared between webserver processes.
+    """
     # TODO: create a quickticket Cache-compatible adapter to act as storage
     storage = cast(Storage | None, getattr(state, "limits_storage", None))
     if storage is not None:
@@ -93,12 +100,17 @@ async def get_limits_storage(state: StateDep) -> Storage:
 
 
 async def get_limits_strategy(state: StateDep, storage: LimitsStorageDep) -> RateLimiter:
+    """Return the app-wide rate limit strategy.
+
+    The strategy is cached on the app state; rebuilding it per request would
+    discard any state a future strategy implementation keeps.
+    """
     strategy = cast(RateLimiter | None, getattr(state, "limits_strategy", None))
     if strategy is not None:
         return strategy
 
-    state.strategy = SlidingWindowCounterRateLimiter(storage)
-    return state.strategy
+    state.limits_strategy = SlidingWindowCounterRateLimiter(storage)
+    return state.limits_strategy
 
 
 async def get_request_identifier(request: Request, user: OptionalUserDep) -> tuple[str, ...]:
@@ -121,6 +133,11 @@ async def get_request_limits(
     user: OptionalUserDep,
     rules: RateLimitRulesDep,
 ) -> Sequence[RateLimitItem]:
+    """Return every rate limit whose rule matches the current request.
+
+    Paths are matched relative to the app's root path, and rules accumulate in
+    declaration order so a request can be subject to several limits at once.
+    """
     # Optionally adjust limit by user type
     path = get_route_path(request.scope)
     return [limit for rule in rules if rule.matches(request.method, path) for limit in rule.limits]
@@ -132,6 +149,12 @@ async def apply_request_limit(
     identifier: LimitsRequestIdentifierDep,
     response: Response,
 ) -> dict[str, str]:
+    """Enforce the current request's rate limits and add response headers.
+
+    The first exceeded limit raises a 429. Otherwise the lowest remaining limit
+    is reported, with its stats re-read after the hits so the headers describe
+    the state the caller will see on its next request.
+    """
     if not limits:
         return {}
 
@@ -157,7 +180,10 @@ async def apply_request_limit(
         )
 
     # Return only the lowest ratelimit
-    limit, stats = min(evaluated, key=lambda t: (t[1].remaining, t[0].amount))
+    limit, _ = min(evaluated, key=lambda t: (t[1].remaining, t[0].amount))
+    # Stats were read before the hits, so re-read the chosen limit to report what
+    # the caller has left rather than what it had before this request.
+    stats = await strategy.get_window_stats(limit, *identifier)
     headers = _create_ratelimit_headers(limit, stats, time.time())
     response.headers.update(headers)
     return headers

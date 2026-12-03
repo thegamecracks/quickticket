@@ -1,3 +1,5 @@
+"""Tests for user ORM defaults and timestamp handling."""
+
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker

@@ -1,3 +1,5 @@
+"""Dependency for the configured S3-compatible object store."""
+
 import logging
 from typing import TYPE_CHECKING, Annotated, cast
 
@@ -22,6 +24,10 @@ type Store = ObjectStoreMethods
 
 
 async def get_object_store(settings: SettingsDep, state: StateDep) -> Store:
+    """Return the app-wide object store, creating it on first use.
+
+    Custom S3 endpoints use ``s3+http[s]://host/bucket``.
+    """
     store = cast(Store | None, getattr(state, "store", None))
     if store is not None:
         return store

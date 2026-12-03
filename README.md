@@ -24,13 +24,15 @@ event changes such as weather warnings, delays, and cancellations.
 
 ## Architecture
 
-![Initial architecture diagram](/docs/images/initial_architecture.png)
+![Initial architecture diagram](docs/images/initial_architecture.png)
 
 ## Resources
 
-|                        Dev Tools | Descriptions |
-| -------------------------------: | :----------- |
-| [lychee](https://lychee.cli.rs/) | Link checker |
+|                                                    Dev Tools | Descriptions            |
+| -----------------------------------------------------------: | :---------------------- |
+|                             [lychee](https://lychee.cli.rs/) | Link checker            |
+|           [Zensical](https://zensical.org/docs/get-started/) | Documentation generator |
+| [Documentation](https://blog.thegamecracks.xyz/quickticket/) | Rendered project docs   |
 
 |                           Deployment Tools | Descriptions              |
 | -----------------------------------------: | :------------------------ |

@@ -1,3 +1,5 @@
+"""Reusable Pydantic validators and annotated field types."""
+
 import re
 import unicodedata
 from datetime import datetime

@@ -1,4 +1,4 @@
-"""This is a minimal frontend to be used for testing purposes.
+"""Minimal frontend to be used for testing purposes.
 
 It can be disabled with BACKEND__FRONTEND__BUILTIN=0.
 

@@ -1,13 +1,16 @@
-from collections.abc import Callable, Sequence
+"""Tests for banner and thumbnail image routes."""
+
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from os import urandom
-from typing import Any
+from typing import Any, Protocol
 from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
+import time_machine
 from fastapi import FastAPI, Request, UploadFile
 from fastapi.datastructures import Headers
 from httpx2 import AsyncClient, Response
@@ -32,7 +35,7 @@ from quickticket.models import (
     User,
     Venue,
 )
-from tests.conftest import AuthController
+from tests.conftest import AuthController, MakeTraveller
 
 ENTITY_CLASSES = pytest.mark.parametrize("entity_cls", [Venue, Event], ids=["venue", "event"])
 IMAGE_KINDS = pytest.mark.parametrize("kind", ["banner", "thumbnail"])
@@ -171,7 +174,7 @@ def user(auth: AuthController) -> User:
 
 @pytest.fixture
 def alt_image() -> UploadFile:
-    """An image whose bytes differ from the shared image fixture."""
+    """Return an image whose bytes differ from the shared image fixture."""
     with BytesIO() as f:
         Image.new("L", (640, 640), color=255).save(f, "webp", quality=0, method=0)
         return make_upload_file(f.getvalue(), filename="alt.webp")
@@ -185,7 +188,7 @@ def too_small_image() -> UploadFile:
 
 @pytest.fixture
 def tiny_image() -> UploadFile:
-    """A valid image below MIN_FILESIZE, rejected before it is processed."""
+    """Return a valid image below MIN_FILESIZE, rejected before processing."""
     return make_image((128, 128))
 
 
@@ -195,11 +198,15 @@ def too_large_image() -> UploadFile:
     return make_image((128, 6685))
 
 
+class OverrideImageLimits(Protocol):
+    def __call__(self, method: str, limit: str, /) -> object: ...
+
+
 @pytest.fixture
 def override_image_limits(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[str, str], None]:
+) -> OverrideImageLimits:
     """Replace image mutation limits with a tiny limit for a test."""
 
     def install(method: str, limit: str) -> None:
@@ -840,13 +847,16 @@ async def test_set_image_rejects_animation_before_dimensions(
     assert response.json() == {"detail": "Animated image not accepted"}
 
 
+# Freezing exactly on a minute boundary makes the limiter advertise a retry
+# delay of 0, so the frozen instant sits halfway through a window.
+@time_machine.travel(datetime(2027, 1, 1, 0, 0, 30, tzinfo=UTC), tick=False)
 async def test_set_image_ratelimited(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
     user: User,
     image: UploadFile,
     alt_image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
     override_image_limits("PUT", "1/minute")
@@ -854,18 +864,55 @@ async def test_set_image_ratelimited(
     first = await put_image(client, seeded.entity, "banner", image)
     assert first.status_code == 200
     assert first.headers["x-ratelimit-limit"] == "1"
-    assert first.headers["x-ratelimit-remaining"] == "1"
+    assert first.headers["x-ratelimit-remaining"] == "0"
 
     second = await put_image(client, seeded.entity, "banner", alt_image)
     assert second.status_code == 429
     assert second.headers["x-ratelimit-limit"] == "1"
     assert second.headers["x-ratelimit-remaining"] == "0"
-    assert second.headers["retry-after"] == second.headers["x-ratelimit-reset-after"]
-    assert second.json()["detail"].startswith("You are currently ratelimited for ")
+    assert second.headers["retry-after"] == "30"
+    assert second.headers["x-ratelimit-reset-after"] == "30"
+    assert second.json() == {"detail": "You are currently ratelimited for 30.0 seconds."}
 
     async with make_session.begin() as session:
         count = await session.scalar(select(func.count()).select_from(StorageObject))
     assert count == 1
+
+
+async def test_set_image_ratelimited_retry_succeeds(
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+    user: User,
+    image: UploadFile,
+    alt_image: UploadFile,
+    override_image_limits: OverrideImageLimits,
+    make_traveller: MakeTraveller,
+) -> None:
+    """A client that waits out Retry-After must be let through.
+
+    The frozen instant is fractional so the advertised delay rounds up past the
+    window boundary, the way a real request's arrival time does.
+    """
+    seeded = await seed_entity(make_session, Venue, user)
+    override_image_limits("PUT", "1/minute")
+    traveller = make_traveller(datetime(2027, 1, 1, 0, 0, 30, 500000, tzinfo=UTC))
+
+    first = await put_image(client, seeded.entity, "banner", image)
+    assert first.status_code == 200
+
+    second = await put_image(client, seeded.entity, "banner", alt_image)
+    assert second.status_code == 429
+    retry_after = int(second.headers["retry-after"])
+    assert retry_after > 0
+
+    traveller.shift(timedelta(seconds=retry_after))
+    third = await put_image(client, seeded.entity, "banner", alt_image)
+    assert third.status_code == 200
+
+    # The retry must have stored its image, not just returned a stale success.
+    async with make_session.begin() as session:
+        count = await session.scalar(select(func.count()).select_from(StorageObject))
+    assert count == 2
 
 
 async def test_failed_set_image_counts_towards_ratelimit(
@@ -873,7 +920,7 @@ async def test_failed_set_image_counts_towards_ratelimit(
     make_session: async_sessionmaker[AsyncSession],
     user: User,
     image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
     override_image_limits("PUT", "1/minute")
@@ -896,7 +943,7 @@ async def test_delete_image_ratelimited(
     store: Store,
     user: User,
     image: UploadFile,
-    override_image_limits: Callable[[str, str], None],
+    override_image_limits: OverrideImageLimits,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
     put_response = await put_image(client, seeded.entity, "banner", image)
@@ -912,7 +959,7 @@ async def test_delete_image_ratelimited(
     first = await client.delete(entity_image_url(seeded.entity, "banner"))
     assert first.status_code == 204
     assert first.headers["x-ratelimit-limit"] == "1"
-    assert first.headers["x-ratelimit-remaining"] == "1"
+    assert first.headers["x-ratelimit-remaining"] == "0"
 
     with pytest.raises(FileNotFoundError):
         await store.head_async(object_key)

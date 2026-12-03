@@ -1,3 +1,5 @@
+"""Authentication routes for OpenID login and logout."""
+
 import logging
 from datetime import timedelta
 from typing import Annotated, Any, NoReturn

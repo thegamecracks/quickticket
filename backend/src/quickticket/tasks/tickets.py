@@ -1,3 +1,5 @@
+"""Background tasks for sending ticket emails."""
+
 import logging
 from email.message import EmailMessage
 

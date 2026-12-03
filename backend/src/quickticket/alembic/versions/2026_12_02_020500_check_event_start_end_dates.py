@@ -1,4 +1,4 @@
-"""Check event start/end dates
+"""Check event start/end dates.
 
 Revision ID: 2376a3c64583
 Revises: d96f5f534c48

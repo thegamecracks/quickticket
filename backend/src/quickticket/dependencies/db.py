@@ -1,3 +1,5 @@
+"""Database engine, session, and sessionmaker dependencies."""
+
 import logging
 import sqlite3
 from collections.abc import AsyncGenerator, Mapping
@@ -76,6 +78,14 @@ async def get_async_sessionmaker(
     state: StateDep,
     engine: AsyncEngineDep,
 ) -> async_sessionmaker[AsyncSession]:
+    """Return the app-wide session factory.
+
+    ``join_transaction_mode="create_savepoint"`` is used so nested sessions can
+    use nested transactions, as a workaround for the engine being a single
+    in-memory SQLite connection. Even if SQLite's shared cache mode was used
+    (``file:memdb1?mode=memory&cache=shared``), they would still be subject
+    to SQLite's write lock.
+    """
     make_session = cast(
         async_sessionmaker[AsyncSession] | None,
         getattr(state, "make_session", None),
@@ -94,6 +104,14 @@ async def get_async_sessionmaker(
 async def get_async_session(
     make_session: AsyncSessionMakerDep,
 ) -> AsyncGenerator[AsyncSession]:
+    """Yield a request-scoped session inside a transaction.
+
+    Normal completion commits and exceptions roll back.
+
+    :class:`ForcedResponse` is an... *exception* (hah), since those represent
+    intentional responses that need to interrupt the ASGI flow.
+    For example, force redirecting after making entity edits.
+    """
     async with make_session.begin() as session:
         try:
             yield session

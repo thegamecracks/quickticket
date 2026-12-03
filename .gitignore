@@ -1,3 +1,7 @@
+# Zensical
+docs/_build/
+site/
+
 # https://github.com/Graphify-Labs/graphify
 graphify-out/
 

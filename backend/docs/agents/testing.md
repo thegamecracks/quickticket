@@ -58,7 +58,8 @@ Deliberate gaps, each a candidate seam when its area changes:
 - `worker.py`, `cli.py`, and task dispatch/serialization: `send_ticket_receipt`
   is covered when run directly, but no route dispatches it yet, so the autouse
   asynctasq fixtures below are the only coverage of dispatch and the worker.
-- `models/tickets.py`: ticket sales have no behavior tests.
+- `models/tickets.py`: ticket counting is covered through
+  `GET /events/{id}/tickets-sold`; the model has no direct tests.
 
 ## Fixtures
 
@@ -80,6 +81,13 @@ Shared fixtures live in `tests/conftest.py`.
 - The `client` fixture speaks `https://test`. The app marks its cookies
   `Secure`, and an http client silently drops them, so a multi-request flow
   would fail at the second request with a missing cookie.
+- `make_traveller` freezes the clock (`time_machine.travel(..., tick=False)`) at
+  the instant it is given and stops every traveller it made at teardown. Freeze
+  once per test and `shift` that traveller to advance time; freeze again only
+  for a second, unrelated instant. A test that needs one static instant and no
+  shifting should use the `@time_machine.travel(...)` decorator instead. Frozen
+  clocks only reach Python callers: pydantic's `FutureDatetime`, obstore's
+  signing, and SQLite's `CURRENT_TIMESTAMP` keep reading the real clock.
 - `tests/dataset.py` is large; don't read it end-to-end. The `dataset` fixture
   exposes `Dataset` sequences (`users`, `addresses`, `organizations`,
   `organization_members`, `venues`, `events`, `tickets`). Filter those in a

@@ -1,3 +1,5 @@
+"""Task queue worker setup and execution."""
+
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 

@@ -1,3 +1,5 @@
+"""Shared SQLAlchemy column types, identifiers, and serializers."""
+
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping

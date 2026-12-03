@@ -1,0 +1,184 @@
+"""Routes for reading and managing tickets."""
+
+import logging
+from typing import Annotated, Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import AwareDatetime, BaseModel
+from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy.orm import joinedload
+from sqlalchemy.orm.interfaces import ORMOption
+from sqlalchemy.sql.functions import count
+from starlette.status import HTTP_400_BAD_REQUEST
+
+from quickticket.dependencies.auth import RequiredUserDep
+from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.models import (
+    Event,
+    EventID,
+    Money,
+    Organization,
+    OrganizationID,
+    OrganizationMember,
+    OrganizationMemberPermissions,
+    Ticket,
+    TicketID,
+    User,
+    UserID,
+    Venue,
+    VenueID,
+)
+from quickticket.paging import (
+    DateTimeFilterParams,
+    DateTimeSortKey,
+    KeysetPagedResponse,
+    KeysetPageParams,
+)
+
+router = APIRouter(tags=["Tickets"])
+log = logging.getLogger(__name__)
+
+
+class PartialVenue(BaseModel):
+    id: VenueID
+
+
+class PartialEvent(BaseModel):
+    id: EventID
+    display_name: str
+    category: str
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+
+    venue: PartialVenue
+
+
+class PartialUser(BaseModel):
+    id: UserID
+
+
+class TicketRead(BaseModel):
+    id: TicketID
+    paid_cost: Money
+    created_at: AwareDatetime
+
+    event: PartialEvent
+    user: PartialUser
+
+
+def _visible_tickets(user: User) -> ColumnElement[bool]:
+    """Build the filter for tickets the user may see.
+
+    A user sees their own tickets anywhere, and every ticket for events in an
+    organization they own.
+
+    """
+    owned_organization_ids = select(OrganizationMember.organization_id).where(
+        OrganizationMember.user_id == user.id,
+        OrganizationMember.permissions.bitwise_and(OrganizationMemberPermissions.OWNER)
+        == OrganizationMemberPermissions.OWNER,
+    )
+    owned_event_ids = (
+        select(Event.id).join(Event.venue).where(Venue.organization_id.in_(owned_organization_ids))
+    )
+    return or_(
+        Ticket.user_id == user.id,
+        Ticket.event_id.in_(owned_event_ids),
+    )
+
+
+@router.get(
+    "",
+    response_model=KeysetPagedResponse[TicketRead, DateTimeSortKey],
+    responses={HTTP_400_BAD_REQUEST: {"description": "At least one ID filter must be supplied."}},
+)
+async def get_tickets(
+    user: RequiredUserDep,
+    session: AsyncSessionDep,
+    page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
+    dt_filter: Annotated[DateTimeFilterParams, Query()],
+    user_id: Annotated[UserID | None, Query()] = None,
+    event_id: Annotated[EventID | None, Query()] = None,
+    venue_id: Annotated[VenueID | None, Query()] = None,
+    organization_id: Annotated[OrganizationID | None, Query()] = None,
+) -> Any:
+    """Get a list of tickets.
+
+    Only tickets owned by the user or from an event owned by the organizer
+    are returned.
+
+    At least one ``*_id`` filter must be set. Returns 400 otherwise.
+
+    """
+    if user_id is None and event_id is None and venue_id is None and organization_id is None:
+        raise HTTPException(400, "Must supply at least one filter")
+
+    query = select(Ticket)
+
+    # Insert filter conditions between here and paged_query
+    if dt_filter.after is not None:
+        query = query.where(Ticket.created_at > dt_filter.after)
+    if dt_filter.before is not None:
+        query = query.where(Ticket.created_at < dt_filter.before)
+    if user_id is not None:
+        query = query.where(Ticket.user_id == user_id)
+    if event_id is not None:
+        query = query.where(Ticket.event_id == event_id)
+    if venue_id is not None:
+        query = query.join(Ticket.event).join(Event.venue).where(Venue.id == venue_id)
+    if organization_id is not None:
+        query = (
+            query.join(Ticket.event)
+            .join(Event.venue)
+            .join(Venue.organization)
+            .where(Organization.id == organization_id)
+        )
+
+    query = query.where(_visible_tickets(user))
+
+    paged_query = query.order_by(Ticket.created_at.desc()).limit(page.limit)
+    if page.next is not None:
+        # NOTE: keyset pagination breaks if there are >=limit items with the same key
+        paged_query = paged_query.where(Ticket.created_at < page.next)
+
+    paged_query = paged_query.options(*_create_options_for_get_ticket())
+
+    items = await session.scalars(paged_query)
+    items = items.all()
+    # Next key must match order_by() clause
+    next_key = None if len(items) < page.limit else items[-1].created_at
+    # Is this slow?
+    total = await session.scalar(query.with_only_columns(count(), maintain_column_froms=True))
+    return {"items": items, "next": next_key, "total": total}
+
+
+def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
+    return (
+        joinedload(Ticket.event).load_only(
+            Event.id,
+            Event.display_name,
+            Event.category,
+            Event.starts_at,
+            Event.ends_at,
+        ),
+        joinedload(Ticket.event, Event.venue).load_only(Venue.id),
+        joinedload(Ticket.user).load_only(User.id),
+    )
+
+
+@router.get("/{ticket_id}", response_model=TicketRead)
+async def get_ticket(
+    user: RequiredUserDep,
+    session: AsyncSessionDep,
+    ticket_id: TicketID,
+) -> Ticket:
+    """Get a ticket by ID."""
+    ticket = await session.scalar(
+        select(Ticket)
+        .where(Ticket.id == ticket_id, _visible_tickets(user))
+        .options(*_create_options_for_get_ticket()),
+    )
+    if ticket is None:
+        raise HTTPException(404, "Not found")
+
+    return ticket

@@ -1,3 +1,5 @@
+"""Email sender implementations and dependency."""
+
 import logging
 from dataclasses import dataclass
 from email.message import EmailMessage

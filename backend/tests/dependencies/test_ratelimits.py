@@ -1,13 +1,18 @@
+"""Tests for rate limit rules, matching, and headers."""
+
 import re
 from collections.abc import Sequence
 
 import pytest
+from fastapi.datastructures import State
 from limits import RateLimitItem, WindowStats, parse
+from limits.aio.storage import MemoryStorage
 from starlette.requests import Request
 
 from quickticket.dependencies.ratelimits import (
     RateLimitRule,
     _create_ratelimit_headers,
+    get_limits_strategy,
     get_ratelimit_rules,
     get_request_limits,
 )
@@ -94,6 +99,14 @@ def test_create_ratelimit_headers_includes_retry_after() -> None:
 
     assert headers["Retry-After"] == "60"
     assert headers["X-RateLimit-Reset-After"] == "60"
+
+
+async def test_limits_strategy_is_reused(state: State) -> None:
+    storage = MemoryStorage()
+
+    strategy = await get_limits_strategy(state=state, storage=storage)
+
+    assert await get_limits_strategy(state=state, storage=storage) is strategy
 
 
 @pytest.mark.parametrize(

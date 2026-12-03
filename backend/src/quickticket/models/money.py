@@ -1,3 +1,5 @@
+"""Currency and money value types with JSONB serialization."""
+
 from enum import StrEnum
 from typing import Annotated, Any
 

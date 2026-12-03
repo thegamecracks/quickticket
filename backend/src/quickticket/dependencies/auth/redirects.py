@@ -1,3 +1,5 @@
+"""Dependencies for validating OAuth redirect URIs."""
+
 import logging
 from typing import Annotated
 

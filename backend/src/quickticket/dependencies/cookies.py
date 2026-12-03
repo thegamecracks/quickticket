@@ -1,3 +1,5 @@
+"""Manage OAuth flow cookies and forced redirect responses."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping

@@ -1,5 +1,6 @@
+"""Tests for state, settings, and shared resource dependencies."""
+
 from contextlib import AsyncExitStack, asynccontextmanager
-from unittest.mock import MagicMock
 
 import httpx2
 import pytest
@@ -19,20 +20,9 @@ async def test_get_state(app: FastAPI, state: State) -> None:
     assert await get_state(request) is state
 
 
-async def test_get_settings_caches_settings(
-    monkeypatch: pytest.MonkeyPatch,
-    state: State,
-) -> None:
-    stub = object()
-    settings_mock = MagicMock(return_value=stub)
-    monkeypatch.setattr("quickticket.dependencies.state.Settings", settings_mock)
-
-    settings_1 = await get_settings(state)
-    settings_2 = await get_settings(state)
-
-    assert settings_1 is stub
-    assert settings_2 is stub
-    settings_mock.assert_called_once()
+async def test_get_settings_without_app_factory(state: State) -> None:
+    with pytest.raises(RuntimeError, match=r"app.state.settings not set"):
+        await get_settings(state)
 
 
 async def test_get_async_exit_stack(app: FastAPI, stack: AsyncExitStack) -> None:

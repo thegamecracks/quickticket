@@ -1,3 +1,5 @@
+"""Tests for OpenID authentication routes."""
+
 import hashlib
 from base64 import urlsafe_b64encode
 from dataclasses import dataclass, field
@@ -64,7 +66,7 @@ def openid_provider_without_logout(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
 ) -> OpenIDProvider:
-    """A provider that does not support RP-initiated logout."""
+    """Return a provider that does not support RP-initiated logout."""
     discovery = {key: value for key, value in DISCOVERY.items() if key != "end_session_endpoint"}
     return install_provider(app, monkeypatch, discovery)
 
@@ -202,9 +204,9 @@ class ExpiredTokenValidator(FakeTokenValidator):
 
 
 @pytest.fixture
-def auth_settings(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Settings:
+async def auth_settings(app: FastAPI) -> Settings:
     """Add the OpenID and frontend settings the login flow requires."""
-    base: Settings = app.dependency_overrides[get_settings]()
+    base = await get_settings(app.state)
     settings = base.model_copy(
         update={
             "openid": OpenIDSettings(
@@ -219,7 +221,7 @@ def auth_settings(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Settings:
             ),
         },
     )
-    monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+    app.state.settings = settings
     return settings
 
 

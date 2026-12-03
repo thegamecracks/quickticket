@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "check": "biome check --write --no-errors-on-unmatched",
+    "check": "biome check --write --no-errors-on-unmatched --unsafe",
     "format": "biome format --write --no-errors-on-unmatched",
     "lint": "oxlint",
     "preview": "vite preview"

@@ -1,3 +1,5 @@
+"""Domain exceptions raised by routes and dependencies."""
+
 from collections.abc import Collection
 
 from fastapi import Response

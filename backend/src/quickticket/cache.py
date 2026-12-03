@@ -1,3 +1,5 @@
+"""Cache backends for storing short-lived key-value data."""
+
 import logging
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
@@ -7,6 +9,17 @@ import aiosqlite
 from redis.asyncio import Redis
 
 log = logging.getLogger(__name__)
+
+
+def _validate_expiry(expiry: timedelta | None) -> None:
+    """Reject expiries shorter than one second before they reach a cache backend.
+
+    :param expiry:
+        The expiry to validate. ``None`` means the value does not expire.
+    :raises ValueError: If the expiry is less than one second.
+    """
+    if expiry is not None and expiry < timedelta(seconds=1):
+        raise ValueError("expiry must be at least 1 second")
 
 
 # Adapter pattern
@@ -19,9 +32,64 @@ class Cache(Protocol):
         exc_tb: TracebackType | None,
     ) -> object: ...
     async def get(self, key: str) -> Any | None: ...
-    async def set(self, key: str, value: Any, *, expiry: timedelta | None = None) -> object: ...
+    async def set(
+        self,
+        key: str,
+        value: Any,
+        *,
+        expiry: timedelta | None = None,
+    ) -> object:
+        """Set a key's value, optionally expiring it after a positive delay.
+
+        :param key: The key to set.
+        :param value: The value to store.
+        :param expiry:
+            How long the value should live.
+            Must be at least one second when provided.
+        :raises ValueError: If ``expiry`` is less than one second.
+        """
+        ...
+
     async def delete(self, key: str) -> bool: ...
     async def pop(self, key: str) -> Any | None: ...
+
+
+_CACHE_ERROR_PREFIX = "ERROR"
+
+
+async def cache_mark_failed(
+    cache: Cache,
+    key: str,
+    message: str,
+    *,
+    expiry: timedelta,
+) -> str:
+    """Store an error marker so later lookups fail without retrying.
+
+    A dependency that cannot build its value caches why it failed, which keeps
+    every worker from repeating a doomed fetch on every request.
+
+    :param cache: The cache to store the marker in.
+    :param key: The key whose lookup failed.
+    :param message: Why the lookup failed, without any prefix.
+    :param expiry: How long the marker lives before the lookup may retry.
+    :returns: The formatted marker, for logging or raising to the client.
+    """
+    message = f"{_CACHE_ERROR_PREFIX}: {message} (can retry in: {expiry})".rstrip()
+    log.warning("Storing error in cache [%s]: %s", key, message)
+    await cache.set(key, message, expiry=expiry)
+    return message
+
+
+def cache_error_message(value: Any) -> str | None:
+    """Return the error marker stored in a cached value, if it holds one.
+
+    :param value: The value returned by :meth:`Cache.get`.
+    :returns: The stored marker, or ``None`` if the value is not one.
+    """
+    if isinstance(value, str) and value.startswith(_CACHE_ERROR_PREFIX):
+        return value
+    return None
 
 
 class RedisCache(Cache):
@@ -52,6 +120,7 @@ class RedisCache(Cache):
         *,
         expiry: timedelta | None = None,
     ) -> None:
+        _validate_expiry(expiry)
         log.debug("cache.set(%r)", key)
         await self.client.set(key, value, ex=expiry)
 
@@ -119,6 +188,7 @@ class SQLiteCache(Cache):
         *,
         expiry: timedelta | None = None,
     ) -> None:
+        _validate_expiry(expiry)
         log.debug("cache.set(%r)", key)
 
         expires_at: float | None = None

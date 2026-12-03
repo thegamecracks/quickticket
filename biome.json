@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "files": {
-    "includes": ["**", "!**/.agents/skills", "!**/skills-lock.json"]
+    "includes": ["**", "!**/skills-lock.json"]
   },
   "assist": {
     "actions": {
@@ -36,7 +36,20 @@
       "preset": "recommended"
     }
   },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    }
+  },
   "overrides": [
+    {
+      "includes": ["docs/reference/python/*.md"],
+      "markdown": {
+        "formatter": {
+          "enabled": false
+        }
+      }
+    },
     {
       "includes": ["src/api/**"],
       "linter": {

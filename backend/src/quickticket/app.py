@@ -1,3 +1,5 @@
+"""Create and configure the QuickTicket FastAPI application."""
+
 import importlib.metadata
 import logging
 import re
@@ -39,7 +41,7 @@ from quickticket.errors import (
     UnauthorizedError,
 )
 from quickticket.logging import setup_logging
-from quickticket.routers import auth, events, notifications, organizations, profile, venues
+from quickticket.routers import auth, events, notifications, organizations, profile, tickets, venues
 from quickticket.settings import Settings
 
 __all__ = (
@@ -60,6 +62,14 @@ log = logging.getLogger(__name__)
 
 
 def create_app_from_settings(settings: Settings) -> FastAPI:
+    """Create the ASGI application from explicit settings.
+
+    Tests call this directly with their own settings so logging and environment
+    loading stay out of the test path; :func:`app` is the production entry point.
+
+    :param settings: The settings used for app configuration and middleware.
+    :returns: The configured FastAPI application.
+    """
     if settings.log.debug:
         log.warning(
             "Starlette's debug mode is enabled. Disable in production with: BACKEND__LOG__DEBUG=0",
@@ -84,12 +94,14 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # set withCredentials to allow cross-origin cookies for OpenID
         swagger_ui_parameters={"withCredentials": True},
     )
+    app.state.settings = settings  # dependencies/state.py
     api = APIRouter()
     api.include_router(auth.router, prefix="/auth")
     api.include_router(events.router, prefix="/events")
     api.include_router(notifications.router, prefix="/notifications")
     api.include_router(organizations.router, prefix="/organizations")
     api.include_router(profile.router, prefix="/profile")
+    api.include_router(tickets.router, prefix="/tickets")
     api.include_router(venues.router, prefix="/venues")
     app.include_router(api, prefix="/api")
 
@@ -247,6 +259,13 @@ async def preserve_headers(
     request: Request,
     call_next: Callable[[Request], Awaitable[Response]],
 ) -> Response:
+    """Merge headers from FastAPI's temporary response into the real response.
+
+    Dependencies write headers to a response object that FastAPI discards when
+    the route raises or returns its own response. This middleware restores those
+    headers after exception handlers and inner middleware have run, but before
+    the session and cookie middleware serialize the final response.
+    """
     response = await call_next(request)
 
     temp_response = cast(Response | None, getattr(request.state, "temp_response", None))

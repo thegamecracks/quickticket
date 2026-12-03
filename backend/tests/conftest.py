@@ -1,5 +1,7 @@
-from collections.abc import AsyncGenerator, Mapping, Sequence
-from contextlib import AsyncExitStack
+"""Shared fixtures and helpers for the test suite."""
+
+from collections.abc import AsyncGenerator, Callable, Iterator, Mapping, Sequence
+from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -9,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
+import time_machine
 from asgi_lifespan import LifespanManager
 from asynctasq import AsyncTasQIntegration
 from fastapi import FastAPI, UploadFile
@@ -22,6 +25,7 @@ from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
 )
+from time_machine import Traveller
 
 from quickticket.app import create_app_from_settings
 from quickticket.dependencies.auth import get_user
@@ -32,7 +36,6 @@ from quickticket.dependencies.db import (
     get_async_sessionmaker,
 )
 from quickticket.dependencies.images import MIN_FILESIZE
-from quickticket.dependencies.state import get_settings
 from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import Address, Base, User
 from quickticket.settings import (
@@ -46,6 +49,9 @@ from quickticket.settings import (
     Settings,
 )
 from tests.dataset import Dataset, create_test_models
+
+MakeTraveller = Callable[[datetime], Traveller]
+"""Freeze the clock at the given instant and return the new traveller."""
 
 
 def isoformat(dt: datetime) -> str:
@@ -132,6 +138,25 @@ def anyio_backend() -> str:
 async def stack() -> AsyncGenerator[AsyncExitStack]:
     async with AsyncExitStack() as stack:
         yield stack
+
+
+@pytest.fixture
+def make_traveller() -> Iterator[MakeTraveller]:
+    """Return a factory that freezes the clock at a given instant.
+
+    The clock does not tick, so advance it by shifting the traveller the test
+    already holds rather than freezing again. Every traveller is stopped when
+    the test ends, keeping the wall clock out of other tests.
+
+    :param at: The timezone-aware instant to freeze the clock at.
+    :returns: A traveller frozen at ``at``, stopped after the test.
+    """
+    with ExitStack() as stack:
+
+        def make(at: datetime) -> Traveller:
+            return stack.enter_context(time_machine.travel(at, tick=False))
+
+        yield make
 
 
 @pytest.fixture(scope="session")
@@ -251,9 +276,7 @@ def create_base_app(override: Settings | None = None) -> FastAPI:
     else:
         settings = base
 
-    app = create_app_from_settings(settings)
-    app.dependency_overrides[get_settings] = lambda: settings
-    return app
+    return create_app_from_settings(settings)
 
 
 @pytest.fixture(scope="session")
@@ -304,7 +327,10 @@ async def app(
     auth: AuthController,
     store: Store,
 ) -> AsyncGenerator[FastAPI]:
+    for k in _base_app.state:
+        state[k] = _base_app.state[k]
     monkeypatch.setattr(_base_app, "state", state)
+
     overrides = _base_app.dependency_overrides
     monkeypatch.setitem(overrides, engine_factory, lambda: engine)
     monkeypatch.setitem(overrides, get_async_sessionmaker, lambda: make_session)

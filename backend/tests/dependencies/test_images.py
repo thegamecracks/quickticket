@@ -1,3 +1,5 @@
+"""Tests for image processing and storage dependencies."""
+
 from io import BytesIO
 from uuid import uuid7
 

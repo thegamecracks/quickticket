@@ -1,3 +1,5 @@
+"""Declarative base and shared column types for ORM models."""
+
 from collections.abc import Mapping
 from datetime import datetime
 from typing import ClassVar
