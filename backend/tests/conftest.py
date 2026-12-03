@@ -487,12 +487,13 @@ def mock_search_transport(
 
 
 @pytest.fixture
-def use_search(
+async def use_search(
     app: FastAPI,
     monkeypatch: pytest.MonkeyPatch,
     mock_search_transport: MockSearchTransport,
 ) -> UseSearch:
     """Configure the app's search settings, and optionally its search transport."""
+    base = await get_settings(app.state)
 
     def use(
         search: SearchSettings | None,
@@ -500,9 +501,8 @@ def use_search(
         *,
         ttl: timedelta | None = None,
     ) -> list[httpx2.Request]:
-        base = app.dependency_overrides[get_settings]()
         settings = base.model_copy(update={"search": search})
-        monkeypatch.setitem(app.dependency_overrides, get_settings, lambda: settings)
+        app.state.settings = settings
 
         if ttl is not None:
 
