@@ -9,7 +9,7 @@ built-in test frontend, and the Alembic environment are excluded here.
 
 ## Modules
 
-- [Core](core.md) — application factory, settings, logging, CLI, worker, and shared helpers.
+- [Core](core.md) — application factory, settings, logging, CLI, worker, search client, and shared helpers.
 - [Dependencies](dependencies.md) — request-scoped dependencies and shared services.
 - [Models](models.md) — SQLAlchemy ORM models and shared column types.
 - [Routers](routers.md) — HTTP and WebSocket route handlers.

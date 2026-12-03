@@ -45,6 +45,7 @@ nav = [
       ] },
       { "Models" = "backend/docs/models.md" },
       { "Migrations" = "backend/docs/migrations.md" },
+      { "Search" = "backend/docs/search.md" },
       { "Testing" = "backend/docs/testing.md" },
       { "Dependencies" = "backend/docs/dependencies.md" },
   ] },
