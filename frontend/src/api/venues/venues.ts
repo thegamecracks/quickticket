@@ -99,7 +99,7 @@ export const getGetVenuesInfiniteQueryOptions = <
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getVenues>>, QueryKey, GetVenuesParams['next']> = ({
     signal,
     pageParam,
-  }) => getVenues({ ...params, next: pageParam ?? params?.['next'] }, signal);
+  }) => getVenues({ ...params, next: pageParam ?? params?.next }, signal);
 
   return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
     Awaited<ReturnType<typeof getVenues>>,
@@ -301,7 +301,7 @@ export const createVenue = (venueCreate: VenueCreate, signal?: AbortSignal) => {
 
 export const getCreateVenueMutationKey = () => ['createVenue'] as const;
 
-export const getCreateVenueMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
+export const getCreateVenueMutationOptions = <TError = undefined | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createVenue>>,
     TError,
@@ -329,14 +329,14 @@ export const getCreateVenueMutationOptions = <TError = void | HTTPValidationErro
 
 export type CreateVenueMutationResult = NonNullable<Awaited<ReturnType<typeof createVenue>>>;
 export type CreateVenueMutationBody = VenueCreate;
-export type CreateVenueMutationError = void | HTTPValidationError;
+export type CreateVenueMutationError = undefined | HTTPValidationError;
 export type CreateVenueMutationVariables = { data: VenueCreate };
 
 /**
  * Create a new venue in an organization.
  * @summary Create Venue
  */
-export const useCreateVenue = <TError = void | HTTPValidationError, TContext = unknown>(
+export const useCreateVenue = <TError = undefined | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createVenue>>,
@@ -454,7 +454,7 @@ export const editVenue = ({ venueId }: EditVenuePathParameters, venueUpdate: Ven
 
 export const getEditVenueMutationKey = () => ['editVenue'] as const;
 
-export const getEditVenueMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
+export const getEditVenueMutationOptions = <TError = undefined | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext>;
 }): UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext> => {
   const mutationKey = getEditVenueMutationKey();
@@ -475,14 +475,14 @@ export const getEditVenueMutationOptions = <TError = void | HTTPValidationError,
 
 export type EditVenueMutationResult = NonNullable<Awaited<ReturnType<typeof editVenue>>>;
 export type EditVenueMutationBody = VenueUpdate;
-export type EditVenueMutationError = void | HTTPValidationError;
+export type EditVenueMutationError = undefined | HTTPValidationError;
 export type EditVenueMutationVariables = { pathParams: EditVenuePathParameters; data: VenueUpdate };
 
 /**
  * Edit a venue's details.
  * @summary Edit Venue
  */
-export const useEditVenue = <TError = void | HTTPValidationError, TContext = unknown>(
+export const useEditVenue = <TError = undefined | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<Awaited<ReturnType<typeof editVenue>>, TError, EditVenueMutationVariables, TContext>;
   },
@@ -504,7 +504,7 @@ export const getGetVenueBannerQueryKey = ({ entityId }: GetVenueBannerPathParame
 
 export const getGetVenueBannerQueryOptions = <
   TData = Awaited<ReturnType<typeof getVenueBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetVenueBannerPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> },
@@ -527,7 +527,7 @@ export const getGetVenueBannerQueryOptions = <
 };
 
 export type GetVenueBannerQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueBanner>>>;
-export type GetVenueBannerQueryError = void | unknown | HTTPValidationError;
+export type GetVenueBannerQueryError = undefined | unknown | HTTPValidationError;
 
 /**
  * Get this entity's banner.
@@ -535,7 +535,7 @@ export type GetVenueBannerQueryError = void | unknown | HTTPValidationError;
  */
 export function useGetVenueBanner<
   TData = Awaited<ReturnType<typeof getVenueBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetVenueBannerPathParameters,
   options: {
@@ -557,7 +557,7 @@ export function useGetVenueBanner<
  */
 export function useGetVenueBanner<
   TData = Awaited<ReturnType<typeof getVenueBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetVenueBannerPathParameters,
   options?: {
@@ -579,7 +579,7 @@ export function useGetVenueBanner<
  */
 export function useGetVenueBanner<
   TData = Awaited<ReturnType<typeof getVenueBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetVenueBannerPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> },
@@ -591,7 +591,7 @@ export function useGetVenueBanner<
  */
 export function useGetVenueBanner<
   TData = Awaited<ReturnType<typeof getVenueBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetVenueBannerPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueBanner>>, TError, TData>> },
@@ -768,7 +768,7 @@ export const getGetVenueThumbnailQueryKey = ({ entityId }: GetVenueThumbnailPath
 
 export const getGetVenueThumbnailQueryOptions = <
   TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetVenueThumbnailPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> },
@@ -791,7 +791,7 @@ export const getGetVenueThumbnailQueryOptions = <
 };
 
 export type GetVenueThumbnailQueryResult = NonNullable<Awaited<ReturnType<typeof getVenueThumbnail>>>;
-export type GetVenueThumbnailQueryError = void | unknown | HTTPValidationError;
+export type GetVenueThumbnailQueryError = undefined | unknown | HTTPValidationError;
 
 /**
  * Get this entity's thumbnail.
@@ -799,7 +799,7 @@ export type GetVenueThumbnailQueryError = void | unknown | HTTPValidationError;
  */
 export function useGetVenueThumbnail<
   TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetVenueThumbnailPathParameters,
   options: {
@@ -821,7 +821,7 @@ export function useGetVenueThumbnail<
  */
 export function useGetVenueThumbnail<
   TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetVenueThumbnailPathParameters,
   options?: {
@@ -843,7 +843,7 @@ export function useGetVenueThumbnail<
  */
 export function useGetVenueThumbnail<
   TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetVenueThumbnailPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> },
@@ -855,7 +855,7 @@ export function useGetVenueThumbnail<
  */
 export function useGetVenueThumbnail<
   TData = Awaited<ReturnType<typeof getVenueThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetVenueThumbnailPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getVenueThumbnail>>, TError, TData>> },

@@ -101,7 +101,7 @@ export const getGetEventsInfiniteQueryOptions = <
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getEvents>>, QueryKey, GetEventsParams['next']> = ({
     signal,
     pageParam,
-  }) => getEvents({ ...params, next: pageParam ?? params?.['next'] }, signal);
+  }) => getEvents({ ...params, next: pageParam ?? params?.next }, signal);
 
   return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
     Awaited<ReturnType<typeof getEvents>>,
@@ -456,7 +456,7 @@ export const editEvent = ({ eventId }: EditEventPathParameters, eventUpdate: Eve
 
 export const getEditEventMutationKey = () => ['editEvent'] as const;
 
-export const getEditEventMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
+export const getEditEventMutationOptions = <TError = undefined | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext>;
 }): UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext> => {
   const mutationKey = getEditEventMutationKey();
@@ -477,14 +477,14 @@ export const getEditEventMutationOptions = <TError = void | HTTPValidationError,
 
 export type EditEventMutationResult = NonNullable<Awaited<ReturnType<typeof editEvent>>>;
 export type EditEventMutationBody = EventUpdate;
-export type EditEventMutationError = void | HTTPValidationError;
+export type EditEventMutationError = undefined | HTTPValidationError;
 export type EditEventMutationVariables = { pathParams: EditEventPathParameters; data: EventUpdate };
 
 /**
  * Edit an event's details.
  * @summary Edit Event
  */
-export const useEditEvent = <TError = void | HTTPValidationError, TContext = unknown>(
+export const useEditEvent = <TError = undefined | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<Awaited<ReturnType<typeof editEvent>>, TError, EditEventMutationVariables, TContext>;
   },
@@ -619,7 +619,7 @@ export const getGetEventBannerQueryKey = ({ entityId }: GetEventBannerPathParame
 
 export const getGetEventBannerQueryOptions = <
   TData = Awaited<ReturnType<typeof getEventBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetEventBannerPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> },
@@ -642,7 +642,7 @@ export const getGetEventBannerQueryOptions = <
 };
 
 export type GetEventBannerQueryResult = NonNullable<Awaited<ReturnType<typeof getEventBanner>>>;
-export type GetEventBannerQueryError = void | unknown | HTTPValidationError;
+export type GetEventBannerQueryError = undefined | unknown | HTTPValidationError;
 
 /**
  * Get this entity's banner.
@@ -650,7 +650,7 @@ export type GetEventBannerQueryError = void | unknown | HTTPValidationError;
  */
 export function useGetEventBanner<
   TData = Awaited<ReturnType<typeof getEventBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetEventBannerPathParameters,
   options: {
@@ -672,7 +672,7 @@ export function useGetEventBanner<
  */
 export function useGetEventBanner<
   TData = Awaited<ReturnType<typeof getEventBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetEventBannerPathParameters,
   options?: {
@@ -694,7 +694,7 @@ export function useGetEventBanner<
  */
 export function useGetEventBanner<
   TData = Awaited<ReturnType<typeof getEventBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetEventBannerPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> },
@@ -706,7 +706,7 @@ export function useGetEventBanner<
  */
 export function useGetEventBanner<
   TData = Awaited<ReturnType<typeof getEventBanner>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetEventBannerPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventBanner>>, TError, TData>> },
@@ -883,7 +883,7 @@ export const getGetEventThumbnailQueryKey = ({ entityId }: GetEventThumbnailPath
 
 export const getGetEventThumbnailQueryOptions = <
   TData = Awaited<ReturnType<typeof getEventThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetEventThumbnailPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> },
@@ -906,7 +906,7 @@ export const getGetEventThumbnailQueryOptions = <
 };
 
 export type GetEventThumbnailQueryResult = NonNullable<Awaited<ReturnType<typeof getEventThumbnail>>>;
-export type GetEventThumbnailQueryError = void | unknown | HTTPValidationError;
+export type GetEventThumbnailQueryError = undefined | unknown | HTTPValidationError;
 
 /**
  * Get this entity's thumbnail.
@@ -914,7 +914,7 @@ export type GetEventThumbnailQueryError = void | unknown | HTTPValidationError;
  */
 export function useGetEventThumbnail<
   TData = Awaited<ReturnType<typeof getEventThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetEventThumbnailPathParameters,
   options: {
@@ -936,7 +936,7 @@ export function useGetEventThumbnail<
  */
 export function useGetEventThumbnail<
   TData = Awaited<ReturnType<typeof getEventThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetEventThumbnailPathParameters,
   options?: {
@@ -958,7 +958,7 @@ export function useGetEventThumbnail<
  */
 export function useGetEventThumbnail<
   TData = Awaited<ReturnType<typeof getEventThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   pathParams: GetEventThumbnailPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> },
@@ -970,7 +970,7 @@ export function useGetEventThumbnail<
  */
 export function useGetEventThumbnail<
   TData = Awaited<ReturnType<typeof getEventThumbnail>>,
-  TError = void | unknown | HTTPValidationError,
+  TError = undefined | unknown | HTTPValidationError,
 >(
   { entityId }: GetEventThumbnailPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventThumbnail>>, TError, TData>> },
