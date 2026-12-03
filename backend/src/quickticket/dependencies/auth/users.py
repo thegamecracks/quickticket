@@ -106,7 +106,6 @@ class RegistrationController:
         will be raised with their token cookies deleted to force re-authentication.
 
         :param token: The ID or access token linked to the user.
-        :param query: The base query to use for retrieving the user.
         :returns: The newly created or existing user.
 
         """
