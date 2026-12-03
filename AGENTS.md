@@ -13,18 +13,22 @@ Ticket sales platform for small and medium-scale events, in two packages:
 
 ## Documentation
 
-The docs site mirrors the repository layout and is built with Zensical from the
-repository root:
+The docs site mirrors the repository layout and is built with Zensical. Zensical
+walks every file under `docs_dir` before `exclude_docs` applies, so a source
+tree that contains `node_modules`, virtualenvs, or caches makes builds crawl.
+`docs_dir` is therefore `docs/_build`: a throwaway tree of symlinks to the
+published files, assembled by `scripts/docs.sh`. The tree mirrors the
+repository layout, so the project README is the site home and relative links
+between pages keep working.
 
 ```sh
-uvx zensical@0.1.5 serve
-uvx zensical@0.1.5 build --clean --strict
+scripts/docs.sh build                    # build into site/
+scripts/docs.sh build --clean --strict   # what CI runs
+scripts/docs.sh serve                    # preview; rerun to pick up edits
 ```
 
-`docs_dir` is the repository root and `exclude_docs` is a fail-closed
-allowlist. When adding a page, also add it to `exclude_docs` (if it is outside
-`docs/`), `nav`, and the `[project.plugins.llmstxt.sections]` entries in
-`zensical.toml`.
+When adding a page, also add it to `scripts/docs.sh`, `nav`, and the
+`[project.plugins.llmstxt.sections]` entries in `zensical.toml`.
 
 ## Docs
 

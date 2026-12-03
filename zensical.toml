@@ -10,40 +10,16 @@ repo_url = "https://github.com/thegamecracks/quickticket"
 repo_name = "thegamecracks/quickticket"
 edit_uri = "edit/main/"
 
-# The docs mirror the repository layout, so the project README is the site home
-# and package docs keep their original relative links. `exclude_docs` is a
-# fail-closed allowlist: only the Markdown and images listed below are built.
-# When adding a page, update this allowlist, `nav`, and the llmstxt sections.
-docs_dir = "."
+# Zensical walks every file under `docs_dir` before `exclude_docs` applies, so
+# a source tree that contains `node_modules`, virtualenvs, or caches makes
+# builds crawl. `docs/_build` is a throwaway tree of symlinks to the published
+# subset of the repository, assembled by `scripts/docs.sh`. It mirrors the
+# repository layout, so the project README is the site home and package docs
+# keep their original relative links.
+#
+# When adding a page, update the script, `nav`, and the llmstxt sections.
+docs_dir = "docs/_build"
 site_dir = "site"
-
-exclude_docs = """
-# Publish only project Markdown and the images it references.
-/*
-!/*.md
-!/docs/**/*.md
-!/docs/images/**
-!/backend/README.md
-!/backend/AGENTS.md
-!/backend/docs/**/*.md
-!/frontend/README.md
-!/frontend/AGENTS.md
-
-# Never publish local-only notes, generated output, dependencies, caches, or
-# agent tooling.
-/docs/local/**
-/site/**
-/.git/**
-/.venv/**
-/.cache/**
-/.ruff_cache/**
-/.pytest_cache/**
-/.pi/**
-/.agents/**
-**/.agents/**
-**/node_modules/**
-/frontend-solid/**
-"""
 
 nav = [
   { "Home" = "README.md" },
