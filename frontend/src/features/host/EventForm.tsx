@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { type ChangeEvent, type SubmitEvent, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { toast } from 'sonner';
 import {
   getGetEventQueryKey,
   getGetEventsInfiniteQueryKey,
@@ -12,6 +12,7 @@ import {
   useEditEvent,
 } from '../../api';
 import type { EventRead } from '../../api/model';
+import { formatApiError } from '../../lib/apiErrors';
 import { bannerUrl as eventBannerUrl, thumbnailUrl as eventThumbnailUrl } from '../../lib/images';
 
 const categories = ['Music', 'Comedy', 'Art', 'Food', 'Technology', 'Sports', 'Community', 'Other'];
@@ -184,25 +185,17 @@ export default function EventForm({
           }
         } catch (err) {
           console.warn(`${kind} upload failed (event was saved)`, err);
+          toast.error(formatApiError(err, `The ${kind} failed to upload.`));
           uploadFailed.push(kind);
         }
       }
 
       navigate(`/events/${eventId}`, { state: uploadFailed.length ? { uploadFailed } : null });
-    } catch (err) {
+    } catch {
+      // The global mutation cache already toasted the backend's reason;
+      // keep a persistent fallback banner for when the toast is missed.
       setIsError(true);
-      if (axios.isAxiosError(err)) {
-        const detail = err.response?.data?.detail;
-        setMessage(
-          typeof detail === 'string'
-            ? detail
-            : Array.isArray(detail)
-              ? detail.map((issue: { msg?: string }) => issue.msg).join('; ')
-              : 'Failed to save the event. Please try again.',
-        );
-      } else {
-        setMessage('Failed to save the event. Please try again.');
-      }
+      setMessage('Failed to save the event. Please try again.');
     } finally {
       setBusy(false);
     }
