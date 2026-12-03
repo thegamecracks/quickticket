@@ -20,16 +20,18 @@ Paths are from `frontend/`.
 
 ## Wire the client
 
-1. **Read the config.** `GET /api/search/config` returns `{ url, api_key }`; the
-   key is search-only and public by design. Orval has no module for it yet, so
-   call it through `specApi` and keep the factory and its types in
-   `src/lib/search.ts`. Done when the app holds a resolved `{ url, apiKey }` and
-   no other module knows the Meilisearch URL.
-2. **Build the client once.** `instantMeiliSearch(url, apiKey, { primaryKey: 'id' })`,
-   then pass `searchClient` to `<InstantSearch indexName="events">`. Memoize it
-   (module-level promise, or a `useState` initializer) so a render does not
-   rebuild it and reset search state. Done when hits render and React logs no
-   missing-key warning.
+1. **Use the hook.** `useSearchClient()` in `src/lib/search.ts` wraps Orval's
+   `useGetSearchConfig()` (`GET /api/search/config` → `{ url, api_key }`; the key
+   is search-only and public by design) and returns
+   `{ searchClient, isPending, isError, error }`. `searchClient` is `undefined`
+   until the config loads, so callers branch on `isPending` / `isError` first.
+   Done when no other module knows the Meilisearch URL or builds a client.
+2. **Pass the client through.** `<InstantSearch indexName="events" searchClient={searchClient}>`
+   after the pending and error branches, rendering a skeleton and a failure
+   message respectively. The hook caches one client per `(url, api_key)` at
+   module level — `primaryKey: 'id'` included — so do not wrap it in your own
+   `useMemo`/`useState`, which would only re-look-up the same instance. Done when
+   hits render and React logs no missing-key warning.
 3. **Add widgets**, checking each against the tables below and
    [`reference/widgets.md`](reference/widgets.md). Done when every filter, facet,
    sort, and page count you render is one the `events` index can serve.
