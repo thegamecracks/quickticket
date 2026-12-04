@@ -66,10 +66,11 @@ Deliberate gaps, each a candidate seam when its area changes:
 
 - Auth: JWT decoding and claim validation in `dependencies/auth/tokens.py` are faked.
 - `worker.py`, `cli.py`'s `openapi` and `worker` commands, and task
-  serialization: `search init-key`, `search init-indexes`, `send_ticket_receipt`,
-  and `sync_event` are covered when run directly, and the events routes assert
-  the tasks they dispatch, but no test runs a real worker. The autouse asynctasq
-  fixtures below are the only coverage of the queue itself.
+  serialization: `search init-key`, `search init-indexes`, `search reindex`,
+  `send_ticket_receipt`, and `sync_event` are covered when run directly, and the
+  events routes assert the tasks they dispatch, but no test runs a real worker.
+  The autouse asynctasq fixtures below are the only coverage of the queue
+  itself.
 - `models/tickets.py`: ticket counting is covered through
   `GET /events/{id}/tickets-sold`; the model has no direct tests.
 

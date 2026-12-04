@@ -23,8 +23,7 @@ one the command provisioned.
 
 Nothing in `src/` fills the `venues` or `organizations` indexes yet, and the
 search-only key cannot write to any of them. The worker task that syncs a venue
-or organization on create/update/delete, and a command to rebuild an index from
-the database, are still TODO.
+or organization on create/update/delete is still TODO.
 
 ## Client
 
@@ -92,19 +91,38 @@ The remaining race is a task that reads, stalls, and then writes landing after a
 task that read newer state. The window is one task's preemption between its read
 and its write.
 
+### Rebuilding the events index
+
+`quickticket search reindex` rebuilds the `events` index from the database. It
+refuses to run when the index does not exist, because Meilisearch would
+otherwise create it from the first document it receives with default settings;
+run `search init-indexes` first.
+
+The command reads every event in keyset-paginated batches of `REINDEX_BATCH_SIZE`
+and waits for each batch's task before sending the next, so a failure names the
+batch that caused it and the log line reports indexed, not merely enqueued,
+documents. Once every document is written it pages through the index's document
+IDs and deletes the ones whose events no longer exist. Writing before pruning
+keeps the index searchable throughout, and a run that fails partway leaves a
+superset of the correct documents rather than an empty index.
+
+The remaining race is the one the sync tasks already tolerate: a task that read
+a since-deleted event can land after the prune and re-add its document until the
+next rebuild.
+
 Known gaps:
 
 - Event documents embed the venue and organization display names, so renaming
   either leaves that venue's events stale until each one is next synced. Nothing
   fans a venue or organization change out to its events yet.
 - Deleting an event still returns `501` and does not dispatch a sync.
-- Nothing re-syncs stale events periodically or rebuilds an index from the
-  database.
+- Nothing re-syncs stale events periodically.
 - Writes are not awaited. Meilisearch accepts a document and indexes it later,
   so a document that fails during indexing (an out-of-range coordinate, say) is
   only visible in Meilisearch's task list. Queue failures are retried by the
   task queue; dispatch failures are logged and dropped, since the database
-  remains the source of truth.
+  remains the source of truth. `search reindex` is the exception: it waits for
+  every task and fails on a rejected document.
 
 A missing key, an unreachable instance, or a rejected master key all surface as
 `503 Search is unavailable` from `/api/search/config`, because search being
@@ -118,7 +136,9 @@ request, and recovers on its own once the marker expires.
   init-indexes` on every `docker compose up`; a deployment outside compose must
   run both once per instance. Without `init-indexes`, Meilisearch creates the
   index from the first document it receives and the filterable, sortable, and
-  searchable attributes are left at their defaults.
+  searchable attributes are left at their defaults. Run `search reindex` once
+  after importing events directly into the database, or whenever the index is
+  suspected of drifting.
 - `MEILI_ENV=production` rejects a master key shorter than 16 bytes, which is
   why `BACKEND__SEARCH__MASTER_API_KEY` validates the same length.
 - Rotating the master key invalidates every derived key. Re-run `search init-key`
@@ -146,3 +166,10 @@ Route tests enable search with the `use_search` fixture and assert the
 dispatched task, not the request the task would send: `tests/tasks/test_search.py`
 owns the document shape. `test_create_event_commits_before_search_sync` pins
 the ordering between the session commit and the dispatch.
+
+`reindex_events` is covered at its own seam in `tests/test_search.py`: the real
+test database provides the events and a `MockTransport` stands in for
+Meilisearch, so the test asserts the documents written and the stale document
+deleted. The CLI command is covered end to end in `tests/cli/test_search.py`
+with a file-backed database, which keeps the app, session, and client wiring in
+the test.
