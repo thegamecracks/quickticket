@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import exists, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
@@ -197,9 +198,15 @@ async def create_organization(
             ),
         ],
     )
-
     session.add(created)
-    await session.flush()
+
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # Lost a race with a concurrent create: the partial unique index on
+        # organization_member.user_id rejected the second OWNER row.
+        raise HTTPException(409, "Already owns an organization") from exc
+
     await session.refresh(created, ["members", "venues"])
 
     response.headers["Location"] = str(

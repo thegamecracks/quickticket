@@ -185,7 +185,9 @@ async def seed_organization_members(
     membership_org_b = OrganizationMember(
         organization_id=ORGANIZATION_B_ID,
         user_id=user.id,
-        permissions=OrganizationMemberPermissions.OWNER,
+        # A user owns at most one organization, so only membership_org_c is
+        # OWNER; see uq_organization_member_user_id_owner.
+        permissions=OrganizationMemberPermissions(0),
         joined_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
     other_membership = OrganizationMember(

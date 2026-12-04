@@ -6,7 +6,7 @@ from enum import IntFlag
 from typing import TYPE_CHECKING
 from uuid import uuid7
 
-from sqlalchemy import BigInteger, ForeignKey
+from sqlalchemy import BigInteger, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from quickticket.models.base import Base
@@ -59,8 +59,29 @@ class OrganizationMemberPermissions(IntFlag):
     OWNER = 1
 
 
+_OWNER_BIT = OrganizationMemberPermissions.OWNER.value
+"""The OWNER permission as an integer, for use in SQL predicates."""
+
+_OWNER_PREDICATE = text(f"(permissions & {_OWNER_BIT}) = {_OWNER_BIT}")
+"""Matches members whose permissions include the OWNER bit."""
+
+
 class OrganizationMember(Base, kw_only=True, repr=False):
     __tablename__ = "organization_member"
+    __table_args__ = (
+        # uq_organization_member_user_id_owner
+        #
+        # A user owns at most one organization. The route checks this before
+        # inserting, but a check-then-insert is not atomic: two concurrent
+        # creates can both pass. This partial unique index is the backstop.
+        Index(
+            "uq_organization_member_user_id_owner",
+            "user_id",
+            unique=True,
+            sqlite_where=_OWNER_PREDICATE,
+            postgresql_where=_OWNER_PREDICATE,
+        ),
+    )
 
     # Required
     organization_id: Mapped[OrganizationID] = mapped_column(
