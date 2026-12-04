@@ -179,7 +179,7 @@ async def test_get_venue_unknown_public_id(
 ) -> None:
     await dataset_loader.load()
 
-    response = await client.get("/api/venues/00000000")
+    response = await client.get("/api/venues/000000")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Not found"}

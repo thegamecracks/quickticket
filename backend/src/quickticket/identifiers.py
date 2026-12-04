@@ -1,4 +1,4 @@
-"""Get 8-char unique IDs for url slug"""
+"""Get 6-character unique IDs for URL slugs."""
 
 from __future__ import annotations
 
@@ -27,26 +27,26 @@ __all__ = (
 )
 
 # params for public id (allowed charset, regex, & length of slug)
-PUBLIC_ID_LENGTH = 8
-PUBLIC_ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
-_PUBLIC_ID_PATTERN = re.compile(rf"^[0-9a-z]{{{PUBLIC_ID_LENGTH}}}$")
+PUBLIC_ID_LENGTH = 6
+PUBLIC_ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_PUBLIC_ID_PATTERN = re.compile(rf"^[0-9A-Za-z]{{{PUBLIC_ID_LENGTH}}}$")
 
 
 def generate_public_id() -> str:
-    """Generate an 8-character public identifier."""
+    """Generate a 6-character public identifier."""
     return "".join(secrets.choice(PUBLIC_ID_ALPHABET) for _ in range(PUBLIC_ID_LENGTH))
 
 
 def _validate_entity_ref(value: str) -> str:
-    """Normalize a public ID or validate a UUID string."""
+    """Validate a public ID or UUID string."""
     normalized = value.strip()
-    if _PUBLIC_ID_PATTERN.fullmatch(normalized.lower()):
-        return normalized.lower()
+    if _PUBLIC_ID_PATTERN.fullmatch(normalized):
+        return normalized
 
     try:
         UUID(normalized)
     except ValueError:
-        raise ValueError("must be an 8-character public ID or a UUID") from None
+        raise ValueError("must be a 6-character public ID or a UUID") from None
     return normalized
 
 

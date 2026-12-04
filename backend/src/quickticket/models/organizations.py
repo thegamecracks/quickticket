@@ -33,7 +33,7 @@ class Organization(Base, kw_only=True, repr=False):
         default_factory=uuid7,
     )
     public_id: Mapped[str] = mapped_column(
-        String(8),
+        String(6),
         default_factory=generate_public_id,
         unique=True,
         index=True,

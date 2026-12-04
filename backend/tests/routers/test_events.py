@@ -354,26 +354,13 @@ async def test_get_event_by_public_id(
     assert response.json()["id"] == str(event.id)
 
 
-async def test_get_event_public_id_is_case_insensitive(
-    client: AsyncClient,
-    dataset_loader: DatasetLoader,
-) -> None:
-    await dataset_loader.load()
-    event = dataset_loader.dataset.events[0]
-
-    response = await client.get(f"/api/events/{event.public_id.upper()}")
-
-    assert response.status_code == 200
-    assert response.json()["id"] == str(event.id)
-
-
 async def test_get_event_unknown_public_id(
     client: AsyncClient,
     dataset_loader: DatasetLoader,
 ) -> None:
     await dataset_loader.load()
 
-    response = await client.get("/api/events/00000000")
+    response = await client.get("/api/events/000000")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Not found"}

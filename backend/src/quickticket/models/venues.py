@@ -33,7 +33,7 @@ class Venue(Base, kw_only=True, repr=False):
 
     id: Mapped[VenueID] = mapped_column("venue_id", primary_key=True, default_factory=uuid7)
     public_id: Mapped[str] = mapped_column(
-        String(8),
+        String(6),
         default_factory=generate_public_id,
         unique=True,
         index=True,

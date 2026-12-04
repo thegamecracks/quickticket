@@ -18,8 +18,8 @@ down_revision: str | Sequence[str] | None = "88dd06714d28"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_PUBLIC_ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
-_PUBLIC_ID_LENGTH = 8
+_PUBLIC_ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_PUBLIC_ID_LENGTH = 6
 
 
 def _generate_public_id() -> str:
@@ -52,14 +52,14 @@ def upgrade() -> None:
         ("venue", "venue_id"),
     ):
         with op.batch_alter_table(table, schema=None) as batch_op:
-            batch_op.add_column(sa.Column("public_id", sa.String(length=8), nullable=True))
+            batch_op.add_column(sa.Column("public_id", sa.String(length=6), nullable=True))
 
         _backfill(table, primary_key)
 
         with op.batch_alter_table(table, schema=None) as batch_op:
             batch_op.alter_column(
                 "public_id",
-                existing_type=sa.String(length=8),
+                existing_type=sa.String(length=6),
                 nullable=False,
             )
             batch_op.create_index(
