@@ -47,14 +47,14 @@ transport failures, and reporting 401/403 as a master-key problem.
 
 One SDK gap: its `KeyCreate` has no `uid` field, and pydantic drops unknown
 fields silently, so a key created through it would get a random UID and a new
-value. `search.py` subclasses it as `_KeyCreate` to pin `SEARCH_KEY_UID`; drop
+value. `specs.py` subclasses it as `_KeyCreate` to pin `SEARCH_KEY_UID`; drop
 the subclass if the SDK starts accepting `uid`.
 
 ## Indexing
 
 `quickticket search init-indexes` creates the indexes declared in
-`SEARCH_INDEX_SPECS` (`src/quickticket/search.py`) and applies their settings.
-The settings are a `MeilisearchSettings` model rather than a raw dict, so a
+`SEARCH_INDEX_SPECS` (`src/quickticket/search/documents.py`) and applies their
+settings. The settings are a `MeilisearchSettings` model rather than a raw dict, so a
 misspelled attribute fails type checking instead of being ignored by
 Meilisearch. Settings are applied by that command rather than by the sync tasks,
 because Meilisearch reindexes a whole index whenever its searchable, filterable,
@@ -167,8 +167,8 @@ dispatched task, not the request the task would send: `tests/tasks/test_search.p
 owns the document shape. `test_create_event_commits_before_search_sync` pins
 the ordering between the session commit and the dispatch.
 
-`reindex_events` is covered at its own seam in `tests/test_search.py`: the real
-test database provides the events and a `MockTransport` stands in for
+`reindex_events` is covered at its own seam in `tests/search/test_client.py`:
+the real test database provides the events and a `MockTransport` stands in for
 Meilisearch, so the test asserts the documents written and the stale document
 deleted. The CLI command is covered end to end in `tests/cli/test_search.py`
 with a file-backed database, which keeps the app, session, and client wiring in

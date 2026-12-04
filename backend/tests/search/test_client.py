@@ -585,7 +585,7 @@ async def test_add_event_documents_reports_failed_task() -> None:
 async def test_prune_event_documents_deletes_only_orphans(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("quickticket.search.REINDEX_BATCH_SIZE", 2)
+    monkeypatch.setattr("quickticket.search.client.DOCUMENT_BATCH_SIZE", 2)
     documents = [{"id": "keep-1"}, {"id": "stale-1"}, {"id": "keep-2"}]
     requests: list[httpx2.Request] = []
 
@@ -636,7 +636,7 @@ async def test_reindex_events_rebuilds_index_from_database(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO, logger="quickticket.search")
-    monkeypatch.setattr("quickticket.search.REINDEX_BATCH_SIZE", 2)
+    monkeypatch.setattr("quickticket.search.reindex.REINDEX_BATCH_SIZE", 2)
     await dataset_loader.load()
     dataset = dataset_loader.dataset
     events = sorted(dataset.events, key=lambda event: event.id)

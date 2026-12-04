@@ -29,8 +29,8 @@ from quickticket.search import (
 )
 from tests.conftest import MockSearchTransport
 from tests.dataset import Dataset, create_test_models
+from tests.search.test_client import index_response, task_response
 from tests.tasks.test_search import expected_document
-from tests.test_search import index_response, task_response
 
 CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": CLIENT_TIMEOUT}
 """The keyword arguments every provisioning command builds its HTTP client with."""

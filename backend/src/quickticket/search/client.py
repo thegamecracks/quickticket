@@ -1,11 +1,7 @@
-"""Meilisearch access, provisioning specs, and event search documents.
+"""Authenticated access to Meilisearch and translation of its errors.
 
 All Meilisearch access goes through :class:`SearchClient`, which owns the SDK
-client and translates its errors.
-
-The specs defined here describe the key and indexes the CLI provisions,
-:func:`build_event_document` builds the documents the sync task writes, and
-:func:`reindex_events` rebuilds the events index from the database.
+client and turns its errors, retries, and task states into QuickTicket's.
 
 """
 
@@ -13,8 +9,6 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from datetime import datetime
 from typing import Any, cast
 
 import anyio
@@ -24,40 +18,31 @@ from meilisearch_python_sdk.errors import (
     MeilisearchCommunicationError,
     MeilisearchTimeoutError,
 )
-from meilisearch_python_sdk.models.client import KeyCreate, KeyUpdate
+from meilisearch_python_sdk.models.client import KeyUpdate
 from meilisearch_python_sdk.models.documents import DocumentsInfo
-from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.models.task import TaskInfo, TaskResult
 from pydantic import ValidationError
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from quickticket.models import Event, EventID, Venue
+from quickticket.models import Event, EventID
+from quickticket.search.documents import SEARCH_INDEX_SPECS, build_event_document
+from quickticket.search.specs import (
+    DEFAULT_SEARCH_KEY_SPEC,
+    EVENTS_INDEX_UID,
+    SEARCH_KEY_UID,
+    SearchIndexSpec,
+    SearchKeySpec,
+)
 from quickticket.settings import SearchSettings
 
 __all__ = (
     "CLIENT_TIMEOUT",
-    "DEFAULT_SEARCH_KEY_SPEC",
-    "EVENTS_INDEX_SPEC",
-    "EVENTS_INDEX_UID",
+    "DOCUMENT_BATCH_SIZE",
     "INDEX_TASK_TIMEOUT_MS",
     "PROVISION_TASK_TIMEOUT_MS",
-    "REINDEX_BATCH_SIZE",
-    "SEARCH_INDEX_SPECS",
-    "SEARCH_KEY_ACTIONS",
-    "SEARCH_KEY_DESCRIPTION",
-    "SEARCH_KEY_INDEXES",
-    "SEARCH_KEY_NAME",
-    "SEARCH_KEY_UID",
     "SearchClient",
     "SearchError",
     "SearchIndexError",
-    "SearchIndexSpec",
     "SearchKeyError",
-    "SearchKeySpec",
-    "build_event_document",
-    "reindex_events",
 )
 
 log = logging.getLogger(__name__)
@@ -71,117 +56,8 @@ PROVISION_TASK_TIMEOUT_MS = 30_000
 INDEX_TASK_TIMEOUT_MS = 60_000
 """How long to wait for a document indexing task to finish, in milliseconds."""
 
-REINDEX_BATCH_SIZE = 1000
-"""How many events to read from the database and send per indexing batch."""
-
-SEARCH_KEY_UID = "00000000-0000-4000-8000-000000000000"
-"""The UID identifying the search-only key managed by QuickTicket.
-
-Meilisearch derives a key's value from its UID and the master key, so a fixed
-UID keeps the value stable across restarts and lets every worker share it.
-
-"""
-
-SEARCH_KEY_NAME = "QuickTicket search key"
-"""The name of the search-only key managed by QuickTicket."""
-
-SEARCH_KEY_DESCRIPTION = "QuickTicket search-only key"
-"""The description of the search-only key managed by QuickTicket."""
-
-SEARCH_KEY_ACTIONS = ("search",)
-"""The Meilisearch actions granted to the search-only key."""
-
-EVENTS_INDEX_UID = "events"
-"""The uid of the index holding event documents."""
-
-SEARCH_KEY_INDEXES = (EVENTS_INDEX_UID, "venues", "organizations")
-"""The indexes the search-only key may search."""
-
-
-class _KeyCreate(KeyCreate):
-    """A key creation request that also carries the key's UID.
-
-    The SDK's ``KeyCreate`` omits ``uid``, which Meilisearch otherwise
-    generates. QuickTicket has to choose it, because the key's value is derived
-    from it.
-
-    """
-
-    uid: str
-
-
-@dataclass(frozen=True, kw_only=True)
-class SearchKeySpec:
-    """The desired definition of the search-only API key."""
-
-    uid: str = SEARCH_KEY_UID
-    """The UID identifying the key."""
-    name: str = SEARCH_KEY_NAME
-    """The name shown in Meilisearch."""
-    description: str = SEARCH_KEY_DESCRIPTION
-    """The description shown in Meilisearch."""
-    actions: tuple[str, ...] = SEARCH_KEY_ACTIONS
-    """The actions the key may perform."""
-    indexes: tuple[str, ...] = SEARCH_KEY_INDEXES
-    """The indexes the key may access."""
-
-    def to_create(self) -> KeyCreate:
-        """Build the request that creates this key."""
-        return _KeyCreate(
-            uid=self.uid,
-            name=self.name,
-            description=self.description,
-            actions=list(self.actions),
-            indexes=list(self.indexes),
-            expires_at=None,
-        )
-
-
-DEFAULT_SEARCH_KEY_SPEC = SearchKeySpec()
-"""The search-only key QuickTicket manages."""
-
-
-@dataclass(frozen=True, kw_only=True)
-class SearchIndexSpec:
-    """The desired definition of a search index."""
-
-    uid: str
-    """The uid identifying the index."""
-    primary_key: str = "id"
-    """The document attribute used as the primary key."""
-    settings: MeilisearchSettings
-    """The index settings, applied after the index is created."""
-
-
-EVENTS_INDEX_SPEC = SearchIndexSpec(
-    uid=EVENTS_INDEX_UID,
-    settings=MeilisearchSettings(
-        searchable_attributes=[
-            "display_name",
-            "description",
-            "category",
-            "venue.display_name",
-            "venue.location_name",
-            "organization.display_name",
-        ],
-        filterable_attributes=[
-            "category",
-            "starts_at",
-            "ends_at",
-            "ticket_price.amount",
-            "max_attendees",
-            "venue.id",
-            "venue.category",
-            "organization.id",
-            "_geo",
-        ],
-        sortable_attributes=["starts_at", "created_at", "ticket_price.amount"],
-    ),
-)
-"""The index holding event documents."""
-
-SEARCH_INDEX_SPECS = (EVENTS_INDEX_SPEC,)
-"""The indexes QuickTicket provisions."""
+DOCUMENT_BATCH_SIZE = 1000
+"""How many documents to read or delete per Meilisearch request."""
 
 
 class SearchError(RuntimeError):
@@ -411,7 +287,7 @@ class SearchClient:
                     index.get_documents(
                         fields=["id"],
                         offset=offset,
-                        limit=REINDEX_BATCH_SIZE,
+                        limit=DOCUMENT_BATCH_SIZE,
                     ),
                     error=SearchError,
                 ),
@@ -425,8 +301,8 @@ class SearchClient:
             if not page.results or offset >= page.total:
                 break
 
-        for start in range(0, len(stale_ids), REINDEX_BATCH_SIZE):
-            await self.delete_event_documents(stale_ids[start : start + REINDEX_BATCH_SIZE])
+        for start in range(0, len(stale_ids), DOCUMENT_BATCH_SIZE):
+            await self.delete_event_documents(stale_ids[start : start + DOCUMENT_BATCH_SIZE])
 
         return len(stale_ids)
 
@@ -565,44 +441,6 @@ class SearchClient:
             raise error(f"Invalid response from Meilisearch: {exc}") from exc
 
 
-async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
-    """Rebuild the events index from every event in the database.
-
-    Documents are written before stale ones are pruned, so the index stays
-    searchable throughout and a failed run leaves a superset of the correct
-    documents rather than an empty index. The remaining race is a sync task
-    that read a since-deleted event landing after the prune.
-
-    :param session: The session used to read the events.
-    :param client: The client used to write the documents.
-    :raises SearchError: If Meilisearch rejects a document or a task fails.
-    """
-    indexed_ids: set[str] = set()
-    last_id: EventID | None = None
-    await client.require_event_index()
-    while True:
-        statement = (
-            select(Event)
-            .options(selectinload(Event.venue).selectinload(Venue.organization))
-            .order_by(Event.id)
-            .limit(REINDEX_BATCH_SIZE)
-        )
-        if last_id is not None:
-            statement = statement.where(Event.id > last_id)
-
-        events = (await session.scalars(statement)).all()
-        if not events:
-            break
-
-        await client.add_event_documents([build_event_document(event) for event in events])
-        indexed_ids.update(str(event.id) for event in events)
-        last_id = events[-1].id
-        log.info("Indexed %d events (%d total)", len(events), len(indexed_ids))
-
-    removed = await client.prune_event_documents(indexed_ids)
-    log.info("Reindexed %d events, removed %d stale documents", len(indexed_ids), removed)
-
-
 def _translate(
     exc: MeilisearchApiError,
     action: str,
@@ -642,46 +480,3 @@ async def _retry[T](
 
             log.warning("Retrying %s: %s", action, exc)
             await anyio.sleep(retry_interval)
-
-
-def build_event_document(event: Event) -> dict[str, Any]:
-    """Build the search document for an event.
-
-    Venue and organization details are embedded so clients can filter and
-    display results without joining against the API. A change to those rows
-    therefore leaves this document stale until the event is next synced.
-
-    """
-    venue = event.venue
-    location_coords = venue.location_coords
-    document: dict[str, Any] = {
-        "id": str(event.id),
-        "created_at": _epoch_seconds(event.created_at),
-        "display_name": event.display_name,
-        "description": event.description,
-        "category": event.category,
-        "starts_at": _epoch_seconds(event.starts_at),
-        "ends_at": _epoch_seconds(event.ends_at),
-        "ticket_price": event.ticket_price.model_dump(mode="json"),
-        "max_attendees": event.max_attendees,
-        "venue": {
-            "id": str(venue.id),
-            "display_name": venue.display_name,
-            "category": venue.category,
-            "location_name": venue.location_name,
-            "location_coords": location_coords.model_dump() if location_coords else None,
-        },
-        "organization": {
-            "id": str(venue.organization.id),
-            "display_name": venue.organization.display_name,
-        },
-    }
-    if location_coords is not None:
-        # Meilisearch only accepts coordinates in its reserved top-level field.
-        document["_geo"] = location_coords.model_dump()
-    return document
-
-
-def _epoch_seconds(value: datetime) -> int:
-    """Convert a timestamp to the UNIX seconds Meilisearch sorts and filters."""
-    return int(value.timestamp())

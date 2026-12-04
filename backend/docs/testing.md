@@ -162,9 +162,9 @@ headers. Pinning the envelope belongs in `tests/test_app.py`.
 
 `use_search` configures the app's search settings, and optionally installs a
 `mock_http_client` handler, returning the list of requests the app sent. Pass
-`None` to leave search unconfigured. `tests/test_search.py` tests `SearchClient`
-directly against `httpx2.MockTransport` instead, since it wraps a client rather
-than a dependency.
+`None` to leave search unconfigured. `tests/search/test_client.py` tests
+`SearchClient` directly against `httpx2.MockTransport` instead, since it wraps a
+client rather than a dependency.
 
 ### asynctasq
 
