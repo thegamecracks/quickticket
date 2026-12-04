@@ -7,12 +7,15 @@ and key fetches.
 """
 
 import json
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 from unittest import mock
 
 import httpx2
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from quickticket.search import (
     EVENTS_INDEX_SPEC,
@@ -21,12 +24,15 @@ from quickticket.search import (
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
     SearchClient,
+    SearchError,
     SearchIndexError,
     SearchKeyError,
     SearchKeySpec,
+    reindex_events,
 )
 from quickticket.settings import SearchSettings
-from tests.conftest import search_transport_factory
+from tests.conftest import DatasetLoader, search_transport_factory
+from tests.tasks.test_search import expected_document
 
 SEARCH_SETTINGS = SearchSettings(
     url="http://search:7700/",
@@ -521,3 +527,179 @@ async def test_provision_search_indexes_reports_settings_failure() -> None:
     async with make_client(httpx2.MockTransport(handler)) as client:
         with pytest.raises(SearchIndexError, match="Failed to update index settings"):
             await client.provision_indexes(retry_timeout=0)
+
+
+async def test_add_event_documents_indexes_batch_and_waits() -> None:
+    requests: list[httpx2.Request] = []
+    documents = [{"id": "event-1"}, {"id": "event-2"}]
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if (
+            request.method == "POST"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents"
+        ):
+            return httpx2.Response(202, json=task_response(7, "documentAdditionOrUpdate"))
+        if request.method == "GET" and request.url.path == "/tasks/7":
+            return httpx2.Response(200, json=task_response(7, "documentAdditionOrUpdate"))
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        await client.add_event_documents(documents)
+
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("POST", f"/indexes/{EVENTS_INDEX_UID}/documents"),
+        ("GET", "/tasks/7"),
+    ]
+    assert json.loads(requests[0].content) == documents
+
+
+async def test_add_event_documents_reports_failed_task() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if (
+            request.method == "POST"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents"
+        ):
+            return httpx2.Response(202, json=task_response(3, "documentAdditionOrUpdate"))
+        if request.method == "GET" and request.url.path == "/tasks/3":
+            return httpx2.Response(
+                200,
+                json={
+                    **task_response(3, "documentAdditionOrUpdate"),
+                    "status": "failed",
+                    "error": {
+                        "message": "Invalid document",
+                        "code": "invalid_document",
+                        "type": "invalid_request",
+                        "link": "https://www.meilisearch.com/docs",
+                    },
+                },
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        with pytest.raises(SearchError, match="Invalid document"):
+            await client.add_event_documents([{"id": "event-1"}])
+
+
+async def test_prune_event_documents_deletes_only_orphans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("quickticket.search.REINDEX_BATCH_SIZE", 2)
+    documents = [{"id": "keep-1"}, {"id": "stale-1"}, {"id": "keep-2"}]
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents":
+            offset = int(request.url.params["offset"])
+            limit = int(request.url.params["limit"])
+            return httpx2.Response(
+                200,
+                json={
+                    "results": documents[offset : offset + limit],
+                    "offset": offset,
+                    "limit": limit,
+                    "total": len(documents),
+                },
+            )
+        if (
+            request.method == "POST"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents/delete-batch"
+        ):
+            return httpx2.Response(202, json=task_response(9, "documentDeletion"))
+        if request.method == "GET" and request.url.path == "/tasks/9":
+            return httpx2.Response(200, json=task_response(9, "documentDeletion"))
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    async with make_client(httpx2.MockTransport(handler)) as client:
+        removed = await client.prune_event_documents({"keep-1", "keep-2"})
+
+    assert removed == 1
+    assert [
+        request.url.params["offset"]
+        for request in requests
+        if request.url.path.endswith(f"/{EVENTS_INDEX_UID}/documents")
+    ] == ["0", "2"]
+    [deletion] = [
+        request
+        for request in requests
+        if request.method == "POST" and request.url.path.endswith("/delete-batch")
+    ]
+    assert json.loads(deletion.content) == ["stale-1"]
+
+
+async def test_reindex_events_rebuilds_index_from_database(
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="quickticket.search")
+    monkeypatch.setattr("quickticket.search.REINDEX_BATCH_SIZE", 2)
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    events = sorted(dataset.events, key=lambda event: event.id)
+    expected_documents = [expected_document(dataset, event) for event in events]
+    stale_id = "00000000-0000-0000-0000-000000000000"
+    index_ids = [*[document["id"] for document in expected_documents], stale_id]
+    uploaded: list[dict[str, Any]] = []
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
+            return httpx2.Response(200, json=index_response())
+        if (
+            request.method == "POST"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents"
+        ):
+            uploaded.extend(json.loads(request.content))
+            return httpx2.Response(202, json=task_response(1, "documentAdditionOrUpdate"))
+        if request.method == "GET" and request.url.path == "/tasks/1":
+            return httpx2.Response(200, json=task_response(1, "documentAdditionOrUpdate"))
+        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents":
+            offset = int(request.url.params["offset"])
+            limit = int(request.url.params["limit"])
+            return httpx2.Response(
+                200,
+                json={
+                    "results": [
+                        {"id": index_id} for index_id in index_ids[offset : offset + limit]
+                    ],
+                    "offset": offset,
+                    "limit": limit,
+                    "total": len(index_ids),
+                },
+            )
+        if (
+            request.method == "POST"
+            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents/delete-batch"
+        ):
+            return httpx2.Response(202, json=task_response(2, "documentDeletion"))
+        if request.method == "GET" and request.url.path == "/tasks/2":
+            return httpx2.Response(200, json=task_response(2, "documentDeletion"))
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    async with (
+        make_client(httpx2.MockTransport(handler)) as client,
+        make_session.begin() as session,
+    ):
+        await reindex_events(session, client)
+
+    assert uploaded == expected_documents
+    batches = [
+        json.loads(request.content)
+        for request in requests
+        if request.method == "POST" and request.url.path.endswith(f"/{EVENTS_INDEX_UID}/documents")
+    ]
+    assert all(len(batch) <= 2 for batch in batches)
+    assert len(batches) > 1
+    [deletion] = [
+        request
+        for request in requests
+        if request.method == "POST" and request.url.path.endswith("/delete-batch")
+    ]
+    assert json.loads(deletion.content) == [stale_id]
+    assert "Indexed 2 events (2 total)" in caplog.text
+    assert f"Reindexed {len(events)} events, removed 1 stale documents" in caplog.text
