@@ -42,7 +42,7 @@ def test_upgrade_populated_address_table(tmp_path: Path, monkeypatch: pytest.Mon
             ),
         )
 
-    _upgrade(db_path, "head", monkeypatch)
+    _upgrade(db_path, "baca18ee95bf", monkeypatch)
 
     with sqlite3.connect(db_path) as connection:
         row = connection.execute(
