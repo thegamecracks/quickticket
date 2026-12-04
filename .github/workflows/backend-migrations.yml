@@ -1,0 +1,63 @@
+# SQLite's batch mode tolerates some DDL ordering that Postgres rejects, so a
+# migration can pass the test suite and fail on the production database. This
+# workflow applies, reverts, and reapplies every migration against Postgres.
+name: Backend migrations
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - ".github/workflows/backend-migrations.yml"
+      - "backend/alembic.ini"
+      - "backend/src/quickticket/alembic/**"
+      - "backend/src/quickticket/models/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+  pull_request:
+    paths:
+      - ".github/workflows/backend-migrations.yml"
+      - "backend/alembic.ini"
+      - "backend/src/quickticket/alembic/**"
+      - "backend/src/quickticket/models/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  postgres:
+    name: Postgres migrations
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: quickticket
+          POSTGRES_PASSWORD: DBPassword
+          POSTGRES_DB: quickticket
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quickticket -d quickticket"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BACKEND__DB__URL: postgresql+psycopg://quickticket:DBPassword@localhost:5432/quickticket
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run alembic upgrade head
+      - run: uv run alembic downgrade base
+      - run: uv run alembic upgrade head
