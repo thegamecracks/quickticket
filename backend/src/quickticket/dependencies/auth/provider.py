@@ -6,6 +6,7 @@ from typing import Annotated, NoReturn
 from urllib.parse import quote
 
 from fastapi import Depends, HTTPException
+from joserfc.errors import MissingKeyError
 from joserfc.jwk import KeySet
 from pydantic_core import from_json
 
@@ -112,10 +113,16 @@ async def get_openid_provider_jwks(
 
     async def parse_key_set(data: str) -> KeySet:
         try:
-            return KeySet.import_key_set(from_json(data))
+            parsed = from_json(data)
         except ValueError:
             log.exception("Cannot parse JWKs")
             await fail("malformed response")
+
+        try:
+            return KeySet.import_key_set(parsed)
+        except MissingKeyError:
+            log.exception("No supported JWKs found")
+            await fail("no supported JWKs found")
 
     jwks_key = f"{cache_key}/jwks"
     cached = await cache.get(jwks_key)
