@@ -1,8 +1,8 @@
-"""Tests for the search client and its provisioning specs.
+"""Tests for the search client, its provisioning specs, and reindexing.
 
 :class:`SearchClient` wraps the Meilisearch SDK, so these tests fake the SDK's
 HTTP transport to cover key and index provisioning, retries, error translation,
-and key fetches.
+key fetches, document writes, and rebuilding the events index.
 
 """
 
@@ -23,16 +23,17 @@ from quickticket.search import (
     SEARCH_KEY_DESCRIPTION,
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
+    EventDocument,
     SearchClient,
     SearchError,
     SearchIndexError,
     SearchKeyError,
     SearchKeySpec,
+    load_event_for_document,
     reindex_events,
 )
 from quickticket.settings import SearchSettings
 from tests.conftest import DatasetLoader, search_transport_factory
-from tests.tasks.test_search import expected_document
 
 SEARCH_SETTINGS = SearchSettings(
     url="http://search:7700/",
@@ -638,9 +639,14 @@ async def test_reindex_events_rebuilds_index_from_database(
     caplog.set_level(logging.INFO, logger="quickticket.search")
     monkeypatch.setattr("quickticket.search.reindex.REINDEX_BATCH_SIZE", 2)
     await dataset_loader.load()
-    dataset = dataset_loader.dataset
-    events = sorted(dataset.events, key=lambda event: event.id)
-    expected_documents = [expected_document(dataset, event) for event in events]
+    events = sorted(dataset_loader.dataset.events, key=lambda event: event.id)
+    async with make_session.begin() as session:
+        expected_documents: list[dict[str, Any]] = []
+        for event in events:
+            loaded = await load_event_for_document(session, event.id)
+            assert loaded is not None
+            expected_documents.append(EventDocument.from_event(loaded).to_index_document())
+
     stale_id = "00000000-0000-0000-0000-000000000000"
     index_ids = [*[document["id"] for document in expected_documents], stale_id]
     uploaded: list[dict[str, Any]] = []

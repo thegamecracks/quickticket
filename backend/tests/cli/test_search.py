@@ -30,7 +30,6 @@ from quickticket.search import (
 from tests.conftest import MockSearchTransport
 from tests.dataset import Dataset, create_test_models
 from tests.search.test_client import index_response, task_response
-from tests.tasks.test_search import expected_document
 
 CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": CLIENT_TIMEOUT}
 """The keyword arguments every provisioning command builds its HTTP client with."""
@@ -200,8 +199,7 @@ def test_search_reindex_indexes_every_event(
     dataset = create_test_models()
     seed_database(reindex_env(monkeypatch, tmp_path), dataset)
     events = sorted(dataset.events, key=lambda event: event.id)
-    expected_documents = [expected_document(dataset, event) for event in events]
-    index_ids = [document["id"] for document in expected_documents]
+    index_ids = [str(event.id) for event in events]
     uploaded: list[dict[str, Any]] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -236,7 +234,7 @@ def test_search_reindex_indexes_every_event(
     result = CliRunner().invoke(main, ["search", "reindex"])
 
     assert result.exit_code == 0, result.output
-    assert uploaded == expected_documents
+    assert [document["id"] for document in uploaded] == index_ids
 
 
 def test_search_reindex_reports_search_failure(

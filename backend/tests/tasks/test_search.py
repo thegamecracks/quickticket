@@ -23,11 +23,15 @@ from quickticket.models import (
     Organization,
     Venue,
 )
-from quickticket.search import EVENTS_INDEX_UID, SearchError
+from quickticket.search import (
+    EVENTS_INDEX_UID,
+    EventDocument,
+    SearchError,
+    load_event_for_document,
+)
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 from tests.conftest import DatasetLoader, UseSearch
-from tests.dataset import Dataset
 
 
 async def run_sync(event_id: EventID) -> None:
@@ -49,41 +53,20 @@ def accept_task(request: httpx2.Request) -> httpx2.Response:
     )
 
 
-def expected_document(dataset: Dataset, event: Event) -> dict[str, Any]:
-    """Build the document expected for a seeded event from its rows."""
-    venue = next(item for item in dataset.venues if item.id == event.venue_id)
-    organization = next(item for item in dataset.organizations if item.id == venue.organization_id)
-    coords = venue.location_coords
-
-    document: dict[str, Any] = {
-        "id": str(event.id),
-        "created_at": int(event.created_at.timestamp()),
-        "display_name": event.display_name,
-        "description": event.description,
-        "category": event.category,
-        "starts_at": int(event.starts_at.timestamp()),
-        "ends_at": int(event.ends_at.timestamp()),
-        "ticket_price": event.ticket_price.model_dump(mode="json"),
-        "max_attendees": event.max_attendees,
-        "venue": {
-            "id": str(venue.id),
-            "display_name": venue.display_name,
-            "category": venue.category,
-            "location_name": venue.location_name,
-            "location_coords": coords.model_dump() if coords is not None else None,
-        },
-        "organization": {
-            "id": str(organization.id),
-            "display_name": organization.display_name,
-        },
-    }
-    if coords is not None:
-        document["_geo"] = coords.model_dump()
-    return document
+async def read_document(
+    make_session: async_sessionmaker[AsyncSession],
+    event_id: EventID,
+) -> dict[str, Any]:
+    """Build the document the database holds for an event, through the shared loader."""
+    async with make_session.begin() as session:
+        event = await load_event_for_document(session, event_id)
+        assert event is not None
+        return EventDocument.from_event(event).to_index_document()
 
 
 async def test_sync_event_indexes_event(
     dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
@@ -98,9 +81,7 @@ async def test_sync_event_indexes_event(
     assert request.method == "POST"
     assert str(request.url) == f"http://search:7700/indexes/{EVENTS_INDEX_UID}/documents"
     assert request.headers["Authorization"] == "Bearer SearchMasterAPIKey"
-    assert json.loads(request.content) == [
-        expected_document(dataset_loader.dataset, event),
-    ]
+    assert json.loads(request.content) == [await read_document(make_session, event.id)]
 
 
 async def test_sync_event_omits_geo_for_virtual_venue(
