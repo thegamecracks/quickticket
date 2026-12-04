@@ -335,7 +335,7 @@ async def test_edit_organization_non_member(
 
     assert response.status_code == 403
     assert response.json() == {
-        "detail": (f"User ({auth.user.id}) is not a member of organization ({organization.id})"),
+        "detail": f"User ({auth.user.id}) is not a member of organization ({organization.id})",
     }
 
 
