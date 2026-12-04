@@ -8,7 +8,6 @@ import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { calcTimeMediumRange, formatDateLong } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
-import { getMockTicketCount } from '../../lib/mocks';
 
 export default function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -107,14 +106,10 @@ function EventDetailView({ id }: { id: string }) {
 
           {/* Price and availability */}
           <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            {/* TODO: replace with actual ticket count to check against max attendees */}
-            {event.max_attendees >= getMockTicketCount(event.id) !== false ? (
-              <span className="badge badge-primary">
-                ${event.ticket_price.amount} {event.ticket_price.currency}
-              </span>
-            ) : (
-              <span className="badge badge-error">Sold Out</span>
-            )}
+            {/* TODO: show sold-out once EventRead carries tickets_sold */}
+            <span className="badge badge-primary">
+              ${event.ticket_price.amount} {event.ticket_price.currency}
+            </span>
             <button type="button" className="btn btn-primary" onClick={() => handleCheckoutClick()}>
               Checkout
             </button>
