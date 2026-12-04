@@ -21,7 +21,7 @@ from quickticket.models import (
     User,
     UserID,
 )
-from quickticket.validators import DisplayNameField
+from quickticket.validators import DisplayNameField, FormattedAddressField
 
 LOCATION_LIMIT = 20
 
@@ -34,6 +34,7 @@ class ProfileLocation(BaseModel):
     created_at: AwareDatetime
     display_name: str
     location_coords: Point
+    formatted_address: str
 
 
 class ProfileOrganizationMember(BaseModel):
@@ -82,6 +83,7 @@ class ProfileLocationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayNameField
+    formatted_address: FormattedAddressField
     location_coords: Point
 
 
@@ -116,6 +118,7 @@ async def create_profile_location(
         user_id=user.id,
         display_name=location.display_name,
         location_coords=location.location_coords,
+        formatted_address=location.formatted_address,
     )
     session.add(location_orm)
     await session.flush()
@@ -141,6 +144,7 @@ class ProfileLocationUpdate(BaseModel):
 
     display_name: DisplayNameField | MISSING = MISSING
     location_coords: Point | MISSING = MISSING
+    formatted_address: FormattedAddressField | MISSING = MISSING
 
 
 @router.patch(

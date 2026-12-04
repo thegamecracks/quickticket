@@ -11,4 +11,5 @@ export interface ProfileLocation {
   created_at: string;
   display_name: string;
   location_coords: Point;
+  formatted_address: string;
 }

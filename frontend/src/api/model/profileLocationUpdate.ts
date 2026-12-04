@@ -13,4 +13,6 @@ export interface ProfileLocationUpdate {
    */
   display_name?: string;
   location_coords?: Point;
+  /** @maxLength 256 */
+  formatted_address?: string;
 }

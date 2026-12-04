@@ -103,6 +103,11 @@ A set of coordinates a user names and keeps so that they can later sort
 **Event**s by proximity to it, usually a home address or a friend's address.
 _Avoid_: Address, home address, favorite location
 
+**Active location**:
+The one saved location a user has picked to start from, used when getting
+directions to a venue.
+_Avoid_: Default location, primary location, current location
+
 ### Identity
 
 **OpenID account**:

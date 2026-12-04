@@ -1,21 +1,27 @@
-import { useProfileLocations, useProfileOrganizationMembers } from '../../api';
+import { useQueries } from '@tanstack/react-query';
+import { Link } from 'react-router';
+
+import { getGetOrganizationQueryOptions, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
+import SavedLocationsCard from './SavedLocationsCard';
 import ThemeSelect from './ThemeSelect';
 
 export default function AccountSettingsPage() {
   const { user, login } = useAuth();
-  const { data: userLocations, isPending: addressesPending } = useProfileLocations({
-    query: { enabled: user != null },
-  });
   const { data: organizationMembers, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null },
   });
 
-  if (user === undefined || (user != null && (addressesPending || membersPending))) {
+  const memberships = organizationMembers ?? [];
+  const organizationQueries = useQueries({
+    queries: memberships.map((member) => getGetOrganizationQueryOptions({ organizationId: member.organization_id })),
+  });
+
+  if (user === undefined || (user != null && membersPending)) {
     return (
       <PageLayout fallbackTitle="Account Settings">
         <SkeletonRows rows={3} />
@@ -39,9 +45,6 @@ export default function AccountSettingsPage() {
       </PageLayout>
     );
   }
-
-  const locations = (userLocations ?? []).map((location) => location.display_name);
-  const memberships = organizationMembers ?? [];
 
   return (
     <PageLayout title="Account Settings">
@@ -95,17 +98,33 @@ export default function AccountSettingsPage() {
             <dt className="text-muted">Joined</dt>
             <dd>{formatDateLong(user.created_at)}</dd>
 
-            <dt className="text-muted">Saved locations</dt>
-            <dd>{locations.length > 0 ? locations.join(' · ') : <span className="text-muted">None</span>}</dd>
-
             <dt className="text-muted">Organizations</dt>
-            <dd className="font-mono text-xs break-all">
+            <dd>
               {memberships.length > 0 ? (
-                memberships
-                  .map((member) => `${member.organization_id}${isAdministrator(member) ? ' (admin)' : ''}`)
-                  .join(', ')
+                <span className="flex flex-wrap gap-x-4 gap-y-1">
+                  {memberships.map((member, index) => {
+                    const query = organizationQueries[index];
+                    const organization = query?.data;
+                    // Organizers reach the edit page; other members the public
+                    // page, which would otherwise show them an error.
+                    const isOrganizer = isAdministrator(member);
+                    const to = isOrganizer
+                      ? `/organization/${member.organization_id}/edit`
+                      : `/organization/${member.organization_id}`;
+                    const name = organization?.display_name ?? (query?.isError ? 'Unknown organization' : '…');
+
+                    return (
+                      <span key={member.organization_id} className="inline-flex items-baseline gap-1">
+                        <Link to={to} className="link link-hover">
+                          {name}
+                        </Link>
+                        {isOrganizer && <span className="text-xs text-muted">(organizer)</span>}
+                      </span>
+                    );
+                  })}
+                </span>
               ) : (
-                <span className="font-sans text-sm text-muted">None</span>
+                <span className="text-muted">None</span>
               )}
             </dd>
 
@@ -113,6 +132,8 @@ export default function AccountSettingsPage() {
             <dd className="font-mono text-xs break-all text-muted">{user.id}</dd>
           </dl>
         </section>
+
+        <SavedLocationsCard />
       </div>
     </PageLayout>
   );

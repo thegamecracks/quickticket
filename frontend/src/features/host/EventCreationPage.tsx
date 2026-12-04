@@ -1,8 +1,8 @@
-import { APIProvider } from '@vis.gl/react-google-maps';
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
 import { useGetOrganization, useProfileOrganizationMembers } from '../../api';
+import MapsProvider from '../../components/MapsProvider';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
@@ -218,11 +218,7 @@ function EventWizard({ organizationId }: { organizationId: string }) {
         }
       />
 
-      <APIProvider
-        apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
-        libraries={['geocoding']}
-        onError={(error) => console.error('Google Maps failed to load:', error)}
-      >
+      <MapsProvider libraries={['places']}>
         <VenueForm
           embedded
           fixedOrganizationId={org.id}
@@ -231,7 +227,7 @@ function EventWizard({ organizationId }: { organizationId: string }) {
             setSelectedVenueId(venue.id);
           }}
         />
-      </APIProvider>
+      </MapsProvider>
     </FlowLayout>
   );
 }

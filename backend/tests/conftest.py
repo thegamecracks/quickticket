@@ -346,6 +346,7 @@ async def app(
             locations=[
                 Location(
                     display_name="Test Location",
+                    formatted_address="123 Test Street, Testville, ON K1A 0A1, Canada",
                     location_coords=Point(lat=45.4215, lng=-75.6972),
                 ),
             ],

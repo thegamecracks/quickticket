@@ -150,6 +150,7 @@ class Location(Base, kw_only=True, repr=False):
         index=True,
     )
     display_name: Mapped[str_128]
+    formatted_address: Mapped[str_256]
     location_coords: Mapped[Point]
 
     # Optional
