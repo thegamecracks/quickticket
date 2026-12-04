@@ -12,5 +12,7 @@ export interface ProfileLocationCreate {
    * @maxLength 128
    */
   display_name: string;
+  /** @maxLength 256 */
+  formatted_address: string;
   location_coords: Point;
 }
