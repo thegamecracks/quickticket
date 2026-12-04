@@ -181,8 +181,10 @@ async def complete_purchase_order(
 
     # The buyer is charged the order total, so the tickets must add up to it
     # exactly. A total that does not divide by the quantity (discounts, taxes)
-    # leaves a remainder of up to quantity-1 cents, which is spread one cent
-    # across the first tickets rather than discarded.
+    # leaves a remainder of up to quantity-1 cents, spread one cent across the
+    # first tickets rather than discarded: the largest remainder method, which
+    # keeps per-ticket refunds and revenue summing to the charge. See
+    # docs/architecture/backend.md#payments-and-purchase-orders.
     base_cost, remainder = divmod(amount_total, order.quantity)
     for index in range(order.quantity):
         session.add(

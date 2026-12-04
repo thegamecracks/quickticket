@@ -287,6 +287,19 @@ Pending orders count against an event's capacity only for the session expiry
 (30 minutes); the availability query ignores older pendings, so a lost expiry
 webhook cannot permanently shrink capacity.
 
+Ticket costs are allocated from the amount actually charged, never by
+independent per-ticket rounding. An order total that does not divide evenly by
+its quantity (a discount or tax makes it non-divisible) leaves up to
+`quantity - 1` cents over; those cents are spread one each across the first
+tickets, so the tickets always sum to the order total. This is the largest
+remainder method: rounding to a document total rather than per line keeps
+refunds and revenue reports reconcilable with what Stripe charged, at the cost
+of one ticket showing a cent more than its neighbour. Billing systems do the
+same; see Stripe's [tax calculation](https://docs.stripe.com/tax/calculating)
+(“allocates the rounded tax total back to each line item”) and Zuora's
+[split invoices](https://docs.zuora.com/en/zuora-billing/bill-your-customer/invoice-management/split-invoices/split-invoices-overview)
+(“uses the Largest Remainder algorithm... while maintaining exact totals”).
+
 ## Pagination
 
 Paginated endpoints use keyset pagination by `created_at` descending. `next` is
