@@ -4,7 +4,6 @@ import asyncio
 import sys
 from logging.config import fileConfig
 
-import anyio
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
@@ -89,13 +88,16 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
+    """Run migrations in 'online' mode.
+
+    This deliberately avoids ``anyio.run``, which refuses to start whenever
+    AnyIO's pytest plugin has its "current async library" marker set. That
+    marker stays set for as long as a session-scoped async fixture is alive,
+    even though no loop is running, so migration commands invoked after such a
+    fixture used to fail with "Already running asyncio in this thread".
+    """
     loop_factory = None if sys.platform != "win32" else asyncio.SelectorEventLoop
-    anyio.run(
-        run_async_migrations,
-        backend="asyncio",
-        backend_options={"loop_factory": loop_factory},
-    )
+    asyncio.run(run_async_migrations(), loop_factory=loop_factory)
 
 
 if context.is_offline_mode():
