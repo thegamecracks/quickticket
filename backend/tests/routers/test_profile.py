@@ -18,7 +18,7 @@ from quickticket.models import (
     User,
     UserID,
 )
-from tests.conftest import AuthController, isoformat
+from tests.conftest import AuthController, assert_validation_error, isoformat
 
 USER_A_ID = UserID(UUID("11111111-1111-4111-8111-111111111111"))
 USER_B_ID = UserID(UUID("22222222-2222-4222-8222-222222222222"))
@@ -26,6 +26,7 @@ USER_B_ID = UserID(UUID("22222222-2222-4222-8222-222222222222"))
 ADDRESS_A1_ID = AddressID(UUID("00000000-0000-4000-8000-000000000001"))
 ADDRESS_A2_ID = AddressID(UUID("00000000-0000-4000-8000-000000000002"))
 ADDRESS_B1_ID = AddressID(UUID("00000000-0000-4000-8000-000000000003"))
+MISSING_ADDRESS_ID = AddressID(UUID("00000000-0000-0000-0000-000000000000"))
 
 ORGANIZATION_A_ID = OrganizationID(UUID("00000000-0000-4000-8000-000000000011"))
 ORGANIZATION_B_ID = OrganizationID(UUID("00000000-0000-4000-8000-000000000012"))
@@ -79,6 +80,19 @@ def address_payload(address: Address) -> dict[str, str]:
         "province": address.province,
         "postal_code": address.postal_code,
     }
+
+
+def new_address_payload(**overrides: object) -> dict[str, object]:
+    """Build a valid create-address payload, with optional field overrides."""
+    payload: dict[str, object] = {
+        "line_1": "4 Fourth Street",
+        "line_2": "Unit 4",
+        "city": "Testville",
+        "province": "Ontario",
+        "postal_code": "J1K 2L3",
+    }
+    payload.update(overrides)
+    return payload
 
 
 def membership_payload(member: OrganizationMember) -> dict[str, str | int]:
@@ -285,3 +299,333 @@ async def test_profile_organization_members_returns_only_current_user(
         membership_payload(membership_c),
         membership_payload(membership_a),
     ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "json"),
+    [
+        ("POST", "/api/profile/@me/addresses", new_address_payload()),
+        ("GET", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", None),
+        ("PATCH", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", {"city": "Otherville"}),
+        ("DELETE", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", None),
+    ],
+)
+async def test_profile_address_routes_unauthenticated(
+    auth: AuthController,
+    client: AsyncClient,
+    method: str,
+    path: str,
+    json: dict[str, object] | None,
+) -> None:
+    auth.user = None
+
+    response = await client.request(method, path, json=json)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+async def test_create_profile_address(
+    user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    payload = new_address_payload()
+
+    response = await client.post("/api/profile/@me/addresses", json=payload)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data == {"id": data["id"], **payload}
+    assert response.headers["location"] == (f"https://test/api/profile/@me/addresses/{data['id']}")
+
+    async with make_session.begin() as session:
+        address = await session.get(Address, UUID(data["id"]))
+        assert address is not None
+        assert address.user_id == user.id
+        assert address_payload(address) == data
+
+
+async def test_create_profile_address_defaults_line_2(client: AsyncClient) -> None:
+    payload = new_address_payload()
+    del payload["line_2"]
+
+    response = await client.post("/api/profile/@me/addresses", json=payload)
+
+    assert response.status_code == 201
+    assert response.json()["line_2"] == ""
+
+
+async def test_create_profile_address_rejects_user_id(
+    user: User,
+    client: AsyncClient,
+) -> None:
+    response = await client.post(
+        "/api/profile/@me/addresses",
+        json=new_address_payload(user_id=str(user.id)),
+    )
+
+    assert_validation_error(
+        response,
+        loc=["body", "user_id"],
+        error_type="extra_forbidden",
+        msg_contains="Extra inputs",
+    )
+
+
+@pytest.mark.parametrize("field", ["line_1", "city", "province", "postal_code"])
+async def test_create_profile_address_requires_field(
+    client: AsyncClient,
+    field: str,
+) -> None:
+    payload = new_address_payload()
+    del payload[field]
+
+    response = await client.post("/api/profile/@me/addresses", json=payload)
+
+    assert_validation_error(
+        response,
+        loc=["body", field],
+        error_type="missing",
+        msg_contains="Field required",
+    )
+
+
+@pytest.mark.parametrize("field", ["line_1", "city", "province", "postal_code"])
+async def test_create_profile_address_rejects_blank_field(
+    client: AsyncClient,
+    field: str,
+) -> None:
+    response = await client.post(
+        "/api/profile/@me/addresses",
+        json=new_address_payload(**{field: "   "}),
+    )
+
+    assert_validation_error(
+        response,
+        loc=["body", field],
+        error_type="too_short",
+        msg_contains="at least 1 item",
+    )
+
+
+async def test_create_profile_address_rejects_long_field(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/profile/@me/addresses",
+        json=new_address_payload(line_1="a" * 129),
+    )
+
+    assert_validation_error(
+        response,
+        loc=["body", "line_1"],
+        error_type="too_long",
+        msg_contains="at most 128 items",
+    )
+
+
+async def test_get_profile_address(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, _, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.get(f"/api/profile/@me/addresses/{address_a1.id}")
+
+    assert response.status_code == 200
+    assert response.json() == address_payload(address_a1)
+
+
+async def test_get_profile_address_not_found(client: AsyncClient) -> None:
+    response = await client.get(f"/api/profile/@me/addresses/{MISSING_ADDRESS_ID}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_profile_address_hides_other_user(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    _, _, other_address = await seed_addresses(make_session, user, other_user)
+
+    response = await client.get(f"/api/profile/@me/addresses/{other_address.id}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_edit_profile_address(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, _, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{address_a1.id}",
+        json={"city": "Newville"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {**address_payload(address_a1), "city": "Newville"}
+
+    async with make_session.begin() as session:
+        updated = await session.get(Address, address_a1.id)
+        assert updated is not None
+        assert updated.city == "Newville"
+        assert updated.line_1 == address_a1.line_1
+
+
+async def test_edit_profile_address_clears_line_2(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, _, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{address_a1.id}",
+        json={"line_2": ""},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["line_2"] == ""
+
+
+async def test_edit_profile_address_requires_change(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, _, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{address_a1.id}",
+        json={},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "No fields to update"}
+
+
+async def test_edit_profile_address_not_found(client: AsyncClient) -> None:
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{MISSING_ADDRESS_ID}",
+        json={"city": "Newville"},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_edit_profile_address_hides_other_user(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    _, _, other_address = await seed_addresses(make_session, user, other_user)
+
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{other_address.id}",
+        json={"city": "Hijacked"},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+    async with make_session.begin() as session:
+        unchanged = await session.get(Address, other_address.id)
+        assert unchanged is not None
+        assert unchanged.city == other_address.city
+
+
+async def test_edit_profile_address_rejects_user_id(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, _, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{address_a1.id}",
+        json={"user_id": str(other_user.id)},
+    )
+
+    assert_validation_error(
+        response,
+        loc=["body", "user_id"],
+        error_type="extra_forbidden",
+        msg_contains="Extra inputs",
+    )
+
+
+async def test_edit_profile_address_rejects_blank_field(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, _, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.patch(
+        f"/api/profile/@me/addresses/{address_a1.id}",
+        json={"city": "   "},
+    )
+
+    assert_validation_error(
+        response,
+        loc=["body", "city"],
+        error_type="too_short",
+        msg_contains="at least 1 item",
+    )
+
+
+async def test_delete_profile_address(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    address_a1, address_a2, _ = await seed_addresses(make_session, user, other_user)
+
+    response = await client.delete(f"/api/profile/@me/addresses/{address_a1.id}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+    listed = await client.get("/api/profile/@me/addresses")
+    assert listed.status_code == 200
+    assert listed.json() == [address_payload(address_a2)]
+
+    async with make_session.begin() as session:
+        assert (await session.get(Address, address_a1.id)) is None
+
+    repeated = await client.delete(f"/api/profile/@me/addresses/{address_a1.id}")
+    assert repeated.status_code == 404
+    assert repeated.json() == {"detail": "Not found"}
+
+
+async def test_delete_profile_address_hides_other_user(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    _, _, other_address = await seed_addresses(make_session, user, other_user)
+
+    response = await client.delete(f"/api/profile/@me/addresses/{other_address.id}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+    async with make_session.begin() as session:
+        assert (await session.get(Address, other_address.id)) is not None
