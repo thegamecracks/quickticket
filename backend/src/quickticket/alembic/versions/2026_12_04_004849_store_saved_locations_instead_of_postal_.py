@@ -23,14 +23,7 @@ def upgrade() -> None:
     op.execute(sa.text("DELETE FROM address"))
 
     with op.batch_alter_table("address", schema=None) as batch_op:
-        batch_op.add_column(
-            sa.Column(
-                "display_name",
-                sa.String(length=128),
-                server_default=sa.text("('')"),
-                nullable=False,
-            ),
-        )
+        batch_op.alter_column("line_1", new_column_name="display_name")
         batch_op.add_column(
             sa.Column(
                 "location_coords",
@@ -38,16 +31,24 @@ def upgrade() -> None:
                 nullable=False,
             ),
         )
-        batch_op.drop_column("line_1")
-        batch_op.drop_column("postal_code")
         batch_op.drop_column("line_2")
-        batch_op.drop_column("province")
         batch_op.drop_column("city")
+        batch_op.drop_column("province")
+        batch_op.drop_column("postal_code")
 
 
 def downgrade() -> None:
     """Downgrade schema."""
     with op.batch_alter_table("address", schema=None) as batch_op:
+        batch_op.alter_column("display_name", new_column_name="line_1")
+        batch_op.add_column(
+            sa.Column(
+                "line_2",
+                sa.String(length=128),
+                server_default=sa.text("('')"),
+                nullable=False,
+            ),
+        )
         batch_op.add_column(
             sa.Column(
                 "city",
@@ -66,27 +67,10 @@ def downgrade() -> None:
         )
         batch_op.add_column(
             sa.Column(
-                "line_2",
-                sa.String(length=128),
-                server_default=sa.text("('')"),
-                nullable=False,
-            ),
-        )
-        batch_op.add_column(
-            sa.Column(
                 "postal_code",
                 sa.String(length=128),
                 server_default=sa.text("('')"),
                 nullable=False,
             ),
         )
-        batch_op.add_column(
-            sa.Column(
-                "line_1",
-                sa.String(length=128),
-                server_default=sa.text("('')"),
-                nullable=False,
-            ),
-        )
         batch_op.drop_column("location_coords")
-        batch_op.drop_column("display_name")
