@@ -41,6 +41,7 @@ required_files=(
 published_globs=(
   "docs/**/*.md"
   "backend/docs/**/*.md"
+  "frontend/docs/**/*.md"
   "docs/images/**"
 )
 # Collection runs before the build tree is wiped, so without this the previous

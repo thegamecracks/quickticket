@@ -51,6 +51,7 @@ nav = [
   ] },
   { "Frontend" = [
       { "Overview" = "frontend/README.md" },
+      { "Search testing" = "frontend/docs/search.md" },
   ] },
   { "Glossary" = "GLOSSARY.md" },
   { "Contributing" = [
@@ -167,6 +168,7 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
 ]
 "Frontend" = [
   { "frontend/README.md" = "Frontend setup, commands, and API configuration" },
+  { "frontend/docs/*.md" = "Frontend search testing guide" },
 ]
 "Agent instructions" = [
   { "AGENTS.md" = "Repository-wide agent instructions" },
