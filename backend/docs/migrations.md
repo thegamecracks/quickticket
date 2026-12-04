@@ -39,4 +39,4 @@ default SQLite database.
 Migration behavior tests live in `tests/alembic/` and run as part of the
 normal suite; `uv run pytest tests/alembic` runs only those.
 
-Background and the full walkthrough: [`README.md`](../../README.md#creating-migrations).
+Background and the full walkthrough: [`README.md`](../README.md#creating-migrations).
