@@ -139,9 +139,9 @@ class OpenIDIdentity(Base, kw_only=True, repr=False):
 
 
 class Location(Base, kw_only=True, repr=False):
-    __tablename__ = "address"
+    __tablename__ = "location"
 
-    id: Mapped[LocationID] = mapped_column("address_id", primary_key=True, default_factory=uuid7)
+    id: Mapped[LocationID] = mapped_column("location_id", primary_key=True, default_factory=uuid7)
 
     # Required
     user_id: Mapped[UserID] = mapped_column(
