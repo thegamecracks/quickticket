@@ -10,7 +10,7 @@ import { useSearchClient } from '../../lib/search';
 /**
  * The subset of an `events` index document the results list needs. Unlike
  * `EventRead`, timestamps are epoch seconds and `venue` is a slim embedded
- * object (see `build_event_document` in backend/src/quickticket/search.py).
+ * object (see `EventDocument` in backend/src/quickticket/search/documents.py).
  */
 type EventSearchDocument = {
   id: string;
