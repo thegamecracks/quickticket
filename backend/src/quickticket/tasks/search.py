@@ -10,12 +10,11 @@ import logging
 
 from asynctasq import task
 from fastapi_injectable import injectable
-from sqlalchemy.orm import selectinload
 
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.state import SettingsDep
-from quickticket.models import Event, EventID, Venue
-from quickticket.search import SearchClient
+from quickticket.models import EventID
+from quickticket.search import SearchClient, load_event_for_document
 
 log = logging.getLogger(__name__)
 
@@ -39,11 +38,7 @@ async def sync_event(
         log.debug("Search is not configured, skipping event sync (event_id=%s)", event_id)
         return
 
-    event = await session.get(
-        Event,
-        event_id,
-        options=[selectinload(Event.venue).selectinload(Venue.organization)],
-    )
+    event = await load_event_for_document(session, event_id)
     async with SearchClient.from_settings(settings.search) as client:
         if event is None:
             await client.delete_event_document(event_id)

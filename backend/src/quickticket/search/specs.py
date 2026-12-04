@@ -97,7 +97,7 @@ class SearchIndexSpec:
 
     uid: str
     """The uid identifying the index."""
-    primary_key: str = "id"
+    primary_key: str
     """The document attribute used as the primary key."""
     settings: MeilisearchSettings
     """The index settings, applied after the index is created."""

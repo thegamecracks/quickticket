@@ -24,7 +24,11 @@ from meilisearch_python_sdk.models.task import TaskInfo, TaskResult
 from pydantic import ValidationError
 
 from quickticket.models import Event, EventID
-from quickticket.search.documents import SEARCH_INDEX_SPECS, build_event_document
+from quickticket.search.documents import (
+    EVENTS_INDEX_SPEC,
+    SEARCH_INDEX_SPECS,
+    EventDocument,
+)
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
     EVENTS_INDEX_UID,
@@ -196,7 +200,7 @@ class SearchClient:
         await self._call(
             "index event",
             self._client.index(EVENTS_INDEX_UID).add_documents(
-                [build_event_document(event)],
+                [EventDocument.from_event(event).to_index_document()],
             ),
             error=SearchError,
         )
@@ -224,7 +228,7 @@ class SearchClient:
     async def add_event_documents(self, documents: Sequence[dict[str, Any]]) -> None:
         """Add or replace a batch of event search documents.
 
-        :param documents: The documents built by :func:`build_event_document`.
+        :param documents: The documents built by :meth:`EventDocument.to_index_document`.
         :raises SearchError: If Meilisearch rejects the documents or their task fails.
         """
         task = cast(
@@ -276,6 +280,7 @@ class SearchClient:
         :returns: The number of documents deleted.
         :raises SearchError: If Meilisearch rejects a request or a task fails.
         """
+        primary_key = EVENTS_INDEX_SPEC.primary_key
         index = self._client.index(EVENTS_INDEX_UID)
         stale_ids: list[str] = []
         offset = 0
@@ -285,7 +290,7 @@ class SearchClient:
                 await self._call(
                     "list event documents",
                     index.get_documents(
-                        fields=["id"],
+                        fields=[primary_key],
                         offset=offset,
                         limit=DOCUMENT_BATCH_SIZE,
                     ),
@@ -293,9 +298,9 @@ class SearchClient:
                 ),
             )
             stale_ids.extend(
-                str(document["id"])
+                str(document[primary_key])
                 for document in page.results
-                if str(document["id"]) not in keep_ids
+                if str(document[primary_key]) not in keep_ids
             )
             offset += len(page.results)
             if not page.results or offset >= page.total:

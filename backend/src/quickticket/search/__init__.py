@@ -3,9 +3,11 @@
 All Meilisearch access goes through :class:`SearchClient`, which owns the SDK
 client and translates its errors.
 
-The specs defined here describe the key and indexes the CLI provisions,
-:func:`build_event_document` builds the documents the sync task writes, and
-:func:`reindex_events` rebuilds the events index from the database.
+:class:`EventDocument` is the one declaration of what the ``events`` index
+stores: the index settings and the eager-load chain are derived from it.
+:mod:`quickticket.search.specs` describes the key and indexes the CLI
+provisions, and :func:`reindex_events` rebuilds the events index from the
+database.
 
 """
 
@@ -22,7 +24,9 @@ from quickticket.search.client import (
 from quickticket.search.documents import (
     EVENTS_INDEX_SPEC,
     SEARCH_INDEX_SPECS,
-    build_event_document,
+    EventDocument,
+    load_event_for_document,
+    select_events_for_documents,
 )
 from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
 from quickticket.search.specs import (
@@ -52,12 +56,14 @@ __all__ = (
     "SEARCH_KEY_INDEXES",
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
+    "EventDocument",
     "SearchClient",
     "SearchError",
     "SearchIndexError",
     "SearchIndexSpec",
     "SearchKeyError",
     "SearchKeySpec",
-    "build_event_document",
+    "load_event_for_document",
     "reindex_events",
+    "select_events_for_documents",
 )

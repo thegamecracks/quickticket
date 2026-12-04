@@ -8,13 +8,11 @@ whose events are gone.
 
 import logging
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from quickticket.models import Event, EventID, Venue
+from quickticket.models import Event, EventID
 from quickticket.search.client import SearchClient
-from quickticket.search.documents import build_event_document
+from quickticket.search.documents import EventDocument, select_events_for_documents
 
 __all__ = ("REINDEX_BATCH_SIZE", "reindex_events")
 
@@ -40,12 +38,7 @@ async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
     last_id: EventID | None = None
     await client.require_event_index()
     while True:
-        statement = (
-            select(Event)
-            .options(selectinload(Event.venue).selectinload(Venue.organization))
-            .order_by(Event.id)
-            .limit(REINDEX_BATCH_SIZE)
-        )
+        statement = select_events_for_documents().order_by(Event.id).limit(REINDEX_BATCH_SIZE)
         if last_id is not None:
             statement = statement.where(Event.id > last_id)
 
@@ -53,7 +46,9 @@ async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
         if not events:
             break
 
-        await client.add_event_documents([build_event_document(event) for event in events])
+        await client.add_event_documents(
+            [EventDocument.from_event(event).to_index_document() for event in events],
+        )
         indexed_ids.update(str(event.id) for event in events)
         last_id = events[-1].id
         log.info("Indexed %d events (%d total)", len(events), len(indexed_ids))
