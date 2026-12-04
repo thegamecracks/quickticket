@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Annotated, Any, cast
 from fastapi import Depends, HTTPException
 from stripe import StripeClient, Webhook as StripeWebhook
 
-from quickticket.dependencies.state import SettingsDep
+from quickticket.dependencies.state import SettingsDep, StateDep
 from quickticket.settings import StripeSettings
 
 if TYPE_CHECKING:
@@ -57,24 +57,41 @@ class StripeService:
             raise ValueError("Missing stripe-signature header")
         return StripeWebhook.construct_event(payload, signature, self._webhook_secret)
 
-    async def refund_payment_intent(self, payment_intent_id: str) -> None:
+    async def refund_payment_intent(self, payment_intent_id: str, *, idempotency_key: str) -> None:
         """Refund a captured payment intent in full.
 
-        Used when a paid order can no longer be fulfilled.
+        Used when a paid order can no longer be fulfilled. The idempotency
+        key makes webhook-driven retries safe: a retried failure path cannot
+        double-refund the same payment.
         """
-        await self._client.v1.refunds.create_async({"payment_intent": payment_intent_id})
+        await self._client.v1.refunds.create_async(
+            {"payment_intent": payment_intent_id},
+            {"idempotency_key": idempotency_key},
+        )
 
 
-async def get_stripe_service(settings: SettingsDep) -> StripeService:
+async def get_stripe_service(state: StateDep, settings: SettingsDep) -> StripeService:
+    """Return the app-wide Stripe service, creating it on first use.
+
+    The service wraps a :class:`stripe.StripeClient` whose connection pool
+    is worth reusing, so it is cached on the app state rather than rebuilt
+    per request.
+    """
+    service = cast(StripeService | None, getattr(state, "stripe_service", None))
+    if service is not None:
+        return service
+
     stripe: StripeSettings | None = settings.stripe
     if stripe is None:
         raise HTTPException(503, "Stripe payments are not configured")
-    return StripeService(
+    service = StripeService(
         client=StripeClient(stripe.api_key.get_secret_value()),
         webhook_secret=(
             stripe.webhook_secret.get_secret_value() if stripe.webhook_secret is not None else None
         ),
     )
+    state.stripe_service = service
+    return service
 
 
 StripeServiceDep = Annotated[StripeService, Depends(get_stripe_service)]

@@ -14,11 +14,12 @@ from quickticket.models import (
     Ticket,
     User,
 )
+from quickticket.payments import CHECKOUT_SESSION_EXPIRY
 from tests.fixtures.auth import AuthController
 from tests.fixtures.payments import (
     FAKE_CHECKOUT_SESSION_ID,
     FAKE_CHECKOUT_SESSION_URL,
-    FakeStripeService,
+    StubStripeClient,
     create_paid_event,
 )
 
@@ -29,7 +30,6 @@ PURCHASE_ORDER_KEYS = frozenset(
         "quantity",
         "amount_total",
         "status",
-        "stripe_session_id",
         "created_at",
         "completed_at",
     },
@@ -53,7 +53,7 @@ async def _post_checkout(
 async def test_create_checkout(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -78,8 +78,8 @@ async def test_create_checkout(
         assert order.completed_at is None
 
     # The session creation should follow Stripe best practices
-    assert len(stripe_service.created_params) == 1
-    params = stripe_service.created_params[0]
+    assert len(stripe_stub.created_params) == 1
+    params = stripe_stub.created_params[0]
     assert params["mode"] == "payment"
     # Dynamic payment methods: never pin payment_method_types
     assert "payment_method_types" not in params
@@ -101,9 +101,8 @@ async def test_create_checkout(
     assert params["metadata"] == {
         "purchase_order_id": data["order_id"],
         "event_id": str(event.id),
+        "user_id": str(auth.user.id),
     }
-    assert params["integration_identifier"].startswith("quickticket-web-")
-    assert len(params["integration_identifier"].rsplit("-", 1)[-1]) == 8
     expires_at = params["expires_at"]
     assert isinstance(expires_at, int)
     assert expires_at > datetime.now(UTC).timestamp()
@@ -113,7 +112,7 @@ async def test_create_checkout(
 
 async def test_create_checkout_reserves_capacity(
     client: AsyncClient,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session, max_attendees=2)
@@ -126,10 +125,40 @@ async def test_create_checkout_reserves_capacity(
     assert response.status_code == 409
 
 
+async def test_create_checkout_ignores_stale_pending_orders(
+    client: AsyncClient,
+    auth: AuthController,
+    stripe_stub: StubStripeClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """A lost expiry webhook cannot permanently shrink availability.
+
+    Pending orders older than the checkout session expiry stop reserving
+    capacity even if their ``checkout.session.expired`` webhook never
+    arrived, so the event's seats become purchasable again.
+    """
+    assert auth.user is not None
+    event = await create_paid_event(make_session, max_attendees=2)
+
+    stale = PurchaseOrder(
+        event_id=event.id,
+        user_id=auth.user.id,
+        quantity=2,
+        amount_total=Money(amount=5000, currency="CAD"),
+        stripe_session_id="cs_test_stale",
+        created_at=datetime.now(UTC) - timedelta(seconds=CHECKOUT_SESSION_EXPIRY + 60),
+    )
+    async with make_session.begin() as session:
+        session.add(stale)
+
+    response = await _post_checkout(client, event.id, quantity=2)
+    assert response.status_code == 201
+
+
 async def test_create_checkout_for_free_event(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """Free events also go through Stripe as no-cost orders.
@@ -151,14 +180,14 @@ async def test_create_checkout_for_free_event(
         assert order.amount_total == Money(amount=0, currency="CAD")
 
     # Stripe no-cost orders: unit_amount 0, no payment method collected
-    params = stripe_service.created_params[0]
+    params = stripe_stub.created_params[0]
     assert params["line_items"][0]["price_data"]["unit_amount"] == 0
     assert params["customer_email"] == auth.user.email
 
 
 async def test_create_checkout_rejects_ended_event(
     client: AsyncClient,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     now = datetime.now(UTC)
@@ -175,7 +204,7 @@ async def test_create_checkout_rejects_ended_event(
 
 async def test_create_checkout_rejects_missing_event(
     client: AsyncClient,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
 ) -> None:
     """Event IDs come from the body, so a missing event is a 400, not a 404."""
     response = await _post_checkout(client, NONEXISTENT_UUID, quantity=1)
@@ -184,7 +213,7 @@ async def test_create_checkout_rejects_missing_event(
 
 async def test_create_checkout_rejects_invalid_quantity(
     client: AsyncClient,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -199,7 +228,7 @@ async def test_create_checkout_rejects_invalid_quantity(
 async def test_get_purchase_order(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -208,7 +237,7 @@ async def test_get_purchase_order(
     response = await _post_checkout(client, event.id, quantity=1)
     order_id = UUID(response.json()["order_id"])
 
-    response = await client.get(f"/api/payments/orders/{order_id}")
+    response = await client.get(f"/api/payments/purchase-orders/{order_id}")
     assert response.status_code == 200
     data = response.json()
     assert set(data) == PURCHASE_ORDER_KEYS
@@ -217,22 +246,21 @@ async def test_get_purchase_order(
     assert data["quantity"] == 1
     assert data["amount_total"] == Money(amount=2500, currency="CAD").model_dump()
     assert data["status"] == "pending"
-    assert data["stripe_session_id"] == FAKE_CHECKOUT_SESSION_ID
     assert data["completed_at"] is None
 
 
 async def test_get_purchase_order_not_found(
     client: AsyncClient,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
 ) -> None:
-    response = await client.get(f"/api/payments/orders/{NONEXISTENT_UUID}")
+    response = await client.get(f"/api/payments/purchase-orders/{NONEXISTENT_UUID}")
     assert response.status_code == 404
 
 
 async def test_get_purchase_order_requires_ownership(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -252,18 +280,18 @@ async def test_get_purchase_order_requires_ownership(
         session.add(other)
 
     auth.user = other
-    response = await client.get(f"/api/payments/orders/{order_id}")
-    assert response.status_code == 403
+    response = await client.get(f"/api/payments/purchase-orders/{order_id}")
+    assert response.status_code == 404
 
     auth.user = buyer
-    response = await client.get(f"/api/payments/orders/{order_id}")
+    response = await client.get(f"/api/payments/purchase-orders/{order_id}")
     assert response.status_code == 200
 
 
 async def test_pending_orders_dont_count_issued_tickets(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """A pending order's tickets are only counted once it completes."""

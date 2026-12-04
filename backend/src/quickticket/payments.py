@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import logging
-import secrets
-import string
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
@@ -28,7 +26,6 @@ if TYPE_CHECKING:
 
 __all__ = (
     "CHECKOUT_SESSION_EXPIRY",
-    "INTEGRATION_IDENTIFIER",
     "build_checkout_session_params",
     "complete_purchase_order",
     "count_event_tickets",
@@ -41,13 +38,6 @@ log = logging.getLogger(__name__)
 
 CHECKOUT_SESSION_EXPIRY = 30 * 60
 """Seconds until a Stripe checkout session expires; 30 minutes is Stripe's minimum."""
-
-# Tags checkout sessions in the Stripe dashboard for flow tracking; the suffix
-# of 8 random letters distinguishes this deployment's checkout flow.
-# https://docs.stripe.com/api/checkout/sessions/create#create_checkout_session-integration_identifier
-INTEGRATION_IDENTIFIER = "quickticket-web-" + "".join(
-    secrets.choice(string.ascii_lowercase) for _ in range(8)
-)
 
 
 async def get_event_for_checkout(session: AsyncSession, event_id: EventID) -> Event | None:
@@ -72,16 +62,20 @@ async def count_event_tickets(session: AsyncSession, event_id: EventID) -> int:
     ).scalar_one()
 
 
-async def sum_pending_quantities(session: AsyncSession, event_id: EventID) -> int:
+async def sum_pending_quantities(session: AsyncSession, event_id: EventID, *, now: datetime) -> int:
     """Sum the quantities of pending orders reserving capacity for an event.
 
     Pending orders reserve capacity while their checkout session awaits
     payment; completed orders are counted through their issued tickets.
+    Orders older than the session expiry stop counting even if their expiry
+    webhook was never delivered, so a lost webhook cannot permanently
+    shrink the event's availability.
     """
     stmt = (
         select(func.coalesce(func.sum(PurchaseOrder.quantity), 0))
         .where(PurchaseOrder.event_id == event_id)
         .where(PurchaseOrder.status == PurchaseOrderStatus.PENDING)
+        .where(PurchaseOrder.created_at > now - timedelta(seconds=CHECKOUT_SESSION_EXPIRY))
     )
     return (await session.execute(stmt)).scalar_one()
 
@@ -123,9 +117,9 @@ def build_checkout_session_params(
         "metadata": {
             "purchase_order_id": str(order.id),
             "event_id": str(event.id),
+            "user_id": str(user.id),
         },
         "expires_at": int(datetime.now(UTC).timestamp()) + CHECKOUT_SESSION_EXPIRY,
-        "integration_identifier": INTEGRATION_IDENTIFIER,
     }
 
 
@@ -245,4 +239,7 @@ async def _fail_and_refund(
     order.status = PurchaseOrderStatus.FAILED
     await session.flush()
     if order.payment_intent_id:
-        await stripe.refund_payment_intent(order.payment_intent_id)
+        await stripe.refund_payment_intent(
+            order.payment_intent_id,
+            idempotency_key=f"refund-{order.id}",
+        )

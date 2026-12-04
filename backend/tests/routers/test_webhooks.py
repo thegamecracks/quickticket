@@ -17,7 +17,7 @@ from quickticket.models import (
 )
 from tests.fixtures.auth import AuthController
 from tests.fixtures.payments import (
-    FakeStripeService,
+    StubStripeClient,
     create_paid_event,
     sign_webhook_payload,
     stripe_checkout_event,
@@ -77,7 +77,7 @@ async def _count_tickets(
 async def test_webhook_completes_paid_order(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -117,7 +117,7 @@ async def test_webhook_completes_paid_order(
 async def test_webhook_is_idempotent(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -138,7 +138,7 @@ async def test_webhook_is_idempotent(
 async def test_webhook_skips_unpaid_completed_session(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """Delayed-notification sessions complete before their payment settles."""
@@ -166,7 +166,7 @@ async def test_webhook_skips_unpaid_completed_session(
 async def test_webhook_completes_free_order(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """Free sessions carry no PaymentIntent and use no_payment_required."""
@@ -210,7 +210,7 @@ async def test_webhook_completes_free_order(
 async def test_webhook_completes_async_payment_succeeded(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -236,7 +236,7 @@ async def test_webhook_completes_async_payment_succeeded(
 async def test_webhook_fails_async_payment(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -258,7 +258,7 @@ async def test_webhook_fails_async_payment(
 async def test_webhook_expires_session(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -280,7 +280,7 @@ async def test_webhook_expires_session(
 async def test_webhook_rejects_invalid_signature(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -302,7 +302,7 @@ async def test_webhook_rejects_invalid_signature(
 async def test_webhook_rejects_missing_signature(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -323,7 +323,7 @@ async def test_webhook_rejects_missing_signature(
 
 async def test_webhook_ignores_unknown_session(
     client: AsyncClient,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
 ) -> None:
     response = await _post_webhook(
         client,
@@ -336,7 +336,7 @@ async def test_webhook_ignores_unknown_session(
 async def test_webhook_ignores_unhandled_event_type(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -362,7 +362,7 @@ async def test_webhook_ignores_unhandled_event_type(
 async def test_webhook_fails_and_refunds_oversold_order(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """A paid order that no longer fits the event is refunded, not fulfilled."""
@@ -415,13 +415,14 @@ async def test_webhook_fails_and_refunds_oversold_order(
         assert failed is not None
         assert failed.status == PurchaseOrderStatus.FAILED
     assert await _count_tickets(make_session, event.id) == 1
-    assert stripe_service.refunded_payment_intents == ["pi_2"]
+    assert stripe_stub.refunded_payment_intents == ["pi_2"]
+    assert stripe_stub.refund_idempotency_keys == [f"refund-{second.id}"]
 
 
 async def test_webhook_fails_and_refunds_amount_mismatch(
     client: AsyncClient,
     auth: AuthController,
-    stripe_service: FakeStripeService,
+    stripe_stub: StubStripeClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -443,4 +444,5 @@ async def test_webhook_fails_and_refunds_amount_mismatch(
         assert failed is not None
         assert failed.status == PurchaseOrderStatus.FAILED
     assert await _count_tickets(make_session, event.id) == 0
-    assert stripe_service.refunded_payment_intents == ["pi_test_1"]
+    assert stripe_stub.refunded_payment_intents == ["pi_test_1"]
+    assert stripe_stub.refund_idempotency_keys == [f"refund-{order.id}"]

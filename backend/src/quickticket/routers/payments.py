@@ -35,6 +35,8 @@ router = APIRouter(tags=["Payments"])
 log = logging.getLogger(__name__)
 
 MAX_TICKETS_PER_ORDER = 99
+"""Mirrors MAX_TICKETS_PER_ORDER in frontend/src/features/events/EventDetailPage.tsx;
+the backend enforces the authoritative limit."""
 
 
 class CheckoutCreate(BaseModel):
@@ -66,7 +68,6 @@ class PurchaseOrderRead(BaseModel):
     quantity: int
     amount_total: Money
     status: PurchaseOrderStatus
-    stripe_session_id: str | None = None
     created_at: AwareDatetime
     completed_at: AwareDatetime | None = None
 
@@ -95,7 +96,7 @@ async def create_checkout(
         raise HTTPException(409, "Event has already ended")
 
     tickets = await count_event_tickets(session, event.id)
-    reserved = await sum_pending_quantities(session, event.id)
+    reserved = await sum_pending_quantities(session, event.id, now=now)
     available = event.max_attendees - tickets - reserved
     if checkout.quantity > available:
         raise HTTPException(
@@ -134,7 +135,7 @@ async def create_checkout(
     return CheckoutCreated(order_id=order.id, url=stripe_session.url)
 
 
-@router.get("/orders/{order_id}", response_model=PurchaseOrderRead)
+@router.get("/purchase-orders/{order_id}", response_model=PurchaseOrderRead)
 async def get_purchase_order(
     user: RequiredUserDep,
     session: AsyncSessionDep,
@@ -143,11 +144,13 @@ async def get_purchase_order(
     """Get a purchase order owned by the current user.
 
     The frontend's checkout success page polls this to confirm that the
-    webhook fulfilled the order and issued its tickets.
+    webhook fulfilled the order and issued its tickets. Orders outside the
+    caller's reach 404 rather than 403, so the response does not reveal
+    whether a purchase order exists.
     """
     order = await session.get(PurchaseOrder, order_id)
     if order is None:
         raise ORMEntityNotFound(PurchaseOrder, order_id)
     if order.user_id != user.id:
-        raise HTTPException(403, "You do not have access to this purchase order")
+        raise HTTPException(404, "Not found")
     return order
