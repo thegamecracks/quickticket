@@ -6,7 +6,7 @@
  */
 import type { Point } from './point';
 
-export interface ProfileAddress {
+export interface ProfileLocation {
   id: string;
   created_at: string;
   display_name: string;

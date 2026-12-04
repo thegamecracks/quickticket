@@ -6,7 +6,7 @@
  */
 import type { Point } from './point';
 
-export interface ProfileAddressUpdate {
+export interface ProfileLocationUpdate {
   /**
    * @minLength 3
    * @maxLength 128

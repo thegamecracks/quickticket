@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type DeleteProfileAddressPathParameters = {
-  addressId: string;
+export type EditProfileLocationPathParameters = {
+  locationId: string;
 };

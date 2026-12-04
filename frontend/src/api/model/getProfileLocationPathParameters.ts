@@ -5,6 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type GetProfileAddressPathParameters = {
-  addressId: string;
+export type GetProfileLocationPathParameters = {
+  locationId: string;
 };
