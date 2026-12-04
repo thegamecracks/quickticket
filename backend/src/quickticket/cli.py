@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import TYPE_CHECKING
@@ -83,8 +84,6 @@ def _provision(call: ProvisionCall) -> None:
     error here, so it surfaces as a ClickException rather than a traceback.
 
     """
-    import anyio  # noqa: PLC0415
-
     from quickticket.search import SearchClient, SearchError  # noqa: PLC0415
     from quickticket.settings import Settings  # noqa: PLC0415
 
@@ -104,7 +103,8 @@ def _provision(call: ProvisionCall) -> None:
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:
-        anyio.run(provision)
+        # Would use anyio.run(), but it conflicts with session-scoped event loop in tests
+        asyncio.run(provision())
     except SearchError as exc:
         raise click.ClickException(str(exc)) from exc
 
