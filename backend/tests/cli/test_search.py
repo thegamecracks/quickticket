@@ -22,10 +22,10 @@ from quickticket.models import Base
 from quickticket.search import (
     EVENTS_INDEX_UID,
     REQUEST_TIMEOUT,
-    SearchClient,
     SearchError,
     SearchIndexError,
     SearchKeyError,
+    SearchProvisioner,
 )
 from tests.conftest import MockSearchTransport
 from tests.dataset import Dataset, create_test_models
@@ -39,8 +39,8 @@ SUBCOMMANDS = pytest.mark.parametrize("subcommand", ["init-key", "init-indexes",
 PROVISIONERS = pytest.mark.parametrize(
     ("subcommand", "provision"),
     [
-        pytest.param("init-key", "provision_key", id="init-key"),
-        pytest.param("init-indexes", "provision_indexes", id="init-indexes"),
+        pytest.param("init-key", "key", id="init-key"),
+        pytest.param("init-indexes", "indexes", id="init-indexes"),
     ],
 )
 
@@ -113,7 +113,7 @@ def test_search_init_provisions(
 ) -> None:
     calls: list[str] = []
 
-    async def fake_provision(self: SearchClient) -> None:
+    async def fake_provision(self: SearchProvisioner) -> None:
         calls.append(str(self.request.client.http_client.base_url))
 
     monkeypatch.chdir(tmp_path)
@@ -121,7 +121,7 @@ def test_search_init_provisions(
         "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
         FakeClient,
     )
-    monkeypatch.setattr(SearchClient, provision, fake_provision)
+    monkeypatch.setattr(SearchProvisioner, provision, fake_provision)
 
     result = CliRunner().invoke(main, ["search", subcommand])
 
@@ -134,10 +134,10 @@ def test_search_init_provisions(
 @pytest.mark.parametrize(
     ("subcommand", "provision", "error"),
     [
-        pytest.param("init-key", "provision_key", SearchKeyError, id="init-key"),
+        pytest.param("init-key", "key", SearchKeyError, id="init-key"),
         pytest.param(
             "init-indexes",
-            "provision_indexes",
+            "indexes",
             SearchIndexError,
             id="init-indexes",
         ),
@@ -151,7 +151,7 @@ def test_search_init_reports_provisioning_failure(
     provision: str,
     error: type[SearchError],
 ) -> None:
-    async def fake_provision(self: SearchClient) -> None:
+    async def fake_provision(self: SearchProvisioner) -> None:
         raise error("Meilisearch is unreachable")
 
     monkeypatch.chdir(tmp_path)
@@ -159,7 +159,7 @@ def test_search_init_reports_provisioning_failure(
         "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
         FakeClient,
     )
-    monkeypatch.setattr(SearchClient, provision, fake_provision)
+    monkeypatch.setattr(SearchProvisioner, provision, fake_provision)
 
     result = CliRunner().invoke(main, ["search", subcommand])
 

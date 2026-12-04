@@ -18,8 +18,9 @@ from quickticket.search import (
     SEARCH_KEY_DESCRIPTION,
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
+    EventIndex,
     RetryPolicy,
-    SearchClient,
+    SearchProvisioner,
     SearchRequest,
 )
 from quickticket.settings import SearchSettings
@@ -52,14 +53,25 @@ async def make_request(
 
 
 @asynccontextmanager
-async def make_client(
+async def make_provisioner(
     transport: httpx2.MockTransport,
     *,
     retry: RetryPolicy = NO_RETRY,
-) -> AsyncGenerator[SearchClient]:
-    """Yield a search client whose SDK talks to the mocked transport."""
+) -> AsyncGenerator[SearchProvisioner]:
+    """Yield a provisioner whose SDK talks to the mocked transport."""
     async with make_request(transport, retry=retry) as request:
-        yield SearchClient(request=request)
+        yield SearchProvisioner(request=request)
+
+
+@asynccontextmanager
+async def make_index(
+    transport: httpx2.MockTransport,
+    *,
+    retry: RetryPolicy = NO_RETRY,
+) -> AsyncGenerator[EventIndex]:
+    """Yield an events index whose SDK talks to the mocked transport."""
+    async with make_request(transport, retry=retry) as request:
+        yield EventIndex(request=request)
 
 
 def existing_key(**overrides: object) -> dict[str, object]:

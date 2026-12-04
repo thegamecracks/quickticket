@@ -14,7 +14,7 @@ from fastapi_injectable import injectable
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.models import EventID
-from quickticket.search import SearchClient, load_event_for_document
+from quickticket.search import EventIndex, SearchRequest, load_event_for_document
 
 log = logging.getLogger(__name__)
 
@@ -39,9 +39,10 @@ async def sync_event(
         return
 
     event = await load_event_for_document(session, event_id)
-    async with SearchClient.from_settings(settings.search) as client:
+    async with SearchRequest.open(settings.search) as request:
+        index = EventIndex(request=request)
         if event is None:
-            await client.delete_event_document(event_id)
+            await index.delete(event_id)
             return
 
-        await client.index_event(event)
+        await index.sync(event)

@@ -13,11 +13,11 @@ from fastapi_cli.cli import main as fastapi_main
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from quickticket.search import SearchClient
+    from quickticket.search import SearchProvisioner
     from quickticket.settings import SearchSettings, Settings
 
-    ProvisionCall = Callable[[SearchClient], Awaitable[object]]
-    """A `SearchClient` method that provisions something on the instance."""
+    ProvisionCall = Callable[[SearchProvisioner], Awaitable[object]]
+    """A `SearchProvisioner` method that provisions something on the instance."""
 
 log = logging.getLogger(__name__)
 
@@ -65,17 +65,17 @@ def search() -> None:
 @search.command("init-key")
 def init_key() -> None:
     """Provision the Meilisearch search-only API key."""
-    from quickticket.search import SearchClient  # noqa: PLC0415
+    from quickticket.search import SearchProvisioner  # noqa: PLC0415
 
-    _provision(SearchClient.provision_key)
+    _provision(SearchProvisioner.key)
 
 
 @search.command("init-indexes")
 def init_indexes() -> None:
     """Create the search indexes and apply their settings."""
-    from quickticket.search import SearchClient  # noqa: PLC0415
+    from quickticket.search import SearchProvisioner  # noqa: PLC0415
 
-    _provision(SearchClient.provision_indexes)
+    _provision(SearchProvisioner.indexes)
 
 
 @search.command("reindex")
@@ -85,7 +85,12 @@ def reindex() -> None:
 
     from quickticket.app import create_app_for_dependency_injection  # noqa: PLC0415
     from quickticket.dependencies.db import get_async_sessionmaker  # noqa: PLC0415
-    from quickticket.search import SearchClient, SearchError, reindex_events  # noqa: PLC0415
+    from quickticket.search import (  # noqa: PLC0415
+        EventIndex,
+        SearchError,
+        SearchRequest,
+        reindex_events,
+    )
 
     settings = _load_settings()
     search = _require_search(settings)
@@ -94,10 +99,10 @@ def reindex() -> None:
         async with create_app_for_dependency_injection(settings):
             make_session = await async_get_injected_obj(get_async_sessionmaker)
             async with (
-                SearchClient.from_settings(search) as client,
+                SearchRequest.open(search) as request,
                 make_session.begin() as session,
             ):
-                await reindex_events(session, client)
+                await reindex_events(session, EventIndex(request=request))
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:
@@ -113,13 +118,17 @@ def _provision(call: ProvisionCall) -> None:
     error here, so it surfaces as a ClickException rather than a traceback.
 
     """
-    from quickticket.search import SearchClient, SearchError  # noqa: PLC0415
+    from quickticket.search import (  # noqa: PLC0415
+        SearchError,
+        SearchProvisioner,
+        SearchRequest,
+    )
 
     search = _require_search(_load_settings())
 
     async def provision() -> None:
-        async with SearchClient.from_settings(search) as client:
-            await call(client)
+        async with SearchRequest.open(search) as request:
+            await call(SearchProvisioner(request=request))
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:

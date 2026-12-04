@@ -2,7 +2,9 @@
 
 Every request to Meilisearch goes through :class:`SearchRequest`, the seam that
 owns the SDK client, retries transient failures, waits for enqueued tasks, and
-translates what is left into :class:`SearchError`.
+translates what is left into :class:`SearchError`. Two policies sit over it:
+:class:`SearchProvisioner` reconciles the search-only key and the indexes the
+CLI provisions, and :class:`EventIndex` writes event documents.
 
 :class:`EventDocument` is the one declaration of what the ``events`` index
 stores: the index settings and the eager-load chain are derived from it.
@@ -12,7 +14,6 @@ database.
 
 """
 
-from quickticket.search.client import DOCUMENT_BATCH_SIZE, SearchClient
 from quickticket.search.documents import (
     EVENTS_INDEX_SPEC,
     SEARCH_INDEX_SPECS,
@@ -20,6 +21,8 @@ from quickticket.search.documents import (
     load_event_for_document,
     select_events_for_documents,
 )
+from quickticket.search.events import DOCUMENT_BATCH_SIZE, EventIndex
+from quickticket.search.provision import SearchProvisioner
 from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
 from quickticket.search.request import (
     NO_RETRY,
@@ -63,13 +66,14 @@ __all__ = (
     "SEARCH_KEY_UID",
     "TASK_TIMEOUT",
     "EventDocument",
+    "EventIndex",
     "RetryPolicy",
-    "SearchClient",
     "SearchError",
     "SearchIndexError",
     "SearchIndexSpec",
     "SearchKeyError",
     "SearchKeySpec",
+    "SearchProvisioner",
     "SearchRequest",
     "load_event_for_document",
     "reindex_events",

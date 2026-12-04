@@ -19,7 +19,12 @@ from quickticket.cache import cache_error_message, cache_mark_failed
 from quickticket.dependencies.cache import CacheDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.models import Event, EventID
-from quickticket.search import NO_RETRY, SearchClient, SearchKeyError
+from quickticket.search import (
+    NO_RETRY,
+    SearchKeyError,
+    SearchProvisioner,
+    SearchRequest,
+)
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 
@@ -93,8 +98,8 @@ async def get_search_key(
         return cached
 
     try:
-        async with SearchClient.from_settings(search, retry=NO_RETRY) as client:
-            key = await client.fetch_key()
+        async with SearchRequest.open(search, retry=NO_RETRY) as request:
+            key = await SearchProvisioner(request=request).read_key()
     except SearchKeyError as exc:
         await cache_mark_failed(
             cache,

@@ -11,8 +11,8 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quickticket.models import Event, EventID
-from quickticket.search.client import SearchClient
 from quickticket.search.documents import EventDocument, select_events_for_documents
+from quickticket.search.events import EventIndex
 
 __all__ = ("REINDEX_BATCH_SIZE", "reindex_events")
 
@@ -22,7 +22,7 @@ REINDEX_BATCH_SIZE = 1000
 """How many events to read from the database and send per indexing batch."""
 
 
-async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
+async def reindex_events(session: AsyncSession, index: EventIndex) -> None:
     """Rebuild the events index from every event in the database.
 
     Documents are written before stale ones are pruned, so the index stays
@@ -31,12 +31,12 @@ async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
     that read a since-deleted event landing after the prune.
 
     :param session: The session used to read the events.
-    :param client: The client used to write the documents.
+    :param index: The index the documents are written to and pruned from.
     :raises SearchError: If Meilisearch rejects a document or a task fails.
     """
     indexed_ids: set[str] = set()
     last_id: EventID | None = None
-    await client.require_event_index()
+    await index.require()
     while True:
         statement = select_events_for_documents().order_by(Event.id).limit(REINDEX_BATCH_SIZE)
         if last_id is not None:
@@ -46,12 +46,12 @@ async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
         if not events:
             break
 
-        await client.add_event_documents(
+        await index.add(
             [EventDocument.from_event(event).to_index_document() for event in events],
         )
         indexed_ids.update(str(event.id) for event in events)
         last_id = events[-1].id
         log.info("Indexed %d events (%d total)", len(events), len(indexed_ids))
 
-    removed = await client.prune_event_documents(indexed_ids)
+    removed = await index.prune(indexed_ids)
     log.info("Reindexed %d events, removed %d stale documents", len(indexed_ids), removed)
