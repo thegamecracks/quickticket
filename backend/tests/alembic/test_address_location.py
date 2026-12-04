@@ -4,29 +4,20 @@ import json
 import sqlite3
 from pathlib import Path
 
-import pytest
 from alembic import command
 from alembic.config import Config
 
 from quickticket.models import Point
 
-BACKEND_DIR = Path(__file__).parents[2]
-"""The backend directory containing the Alembic scripts."""
 
-
-def _upgrade(db_path: Path, revision: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BACKEND__DB__URL", f"sqlite+aiosqlite:///{db_path}")
-    config = Config()
-    config.set_main_option("script_location", str(BACKEND_DIR / "src/quickticket/alembic"))
-    command.upgrade(config, revision)
-
-
-def test_upgrade_populated_address_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    db_path = tmp_path / "quickticket.db"
-    _upgrade(db_path, "2376a3c64583", monkeypatch)
+def test_upgrade_populated_address_table(
+    alembic_config: Config,
+    migration_db_path: Path,
+) -> None:
+    command.upgrade(alembic_config, "2376a3c64583")
 
     address_id = "0123456789abcdef0123456789abcdef"
-    with sqlite3.connect(db_path) as connection:
+    with sqlite3.connect(migration_db_path) as connection:
         connection.execute(
             "INSERT INTO address"
             " (address_id, user_id, line_1, line_2, city, province, postal_code)"
@@ -42,9 +33,9 @@ def test_upgrade_populated_address_table(tmp_path: Path, monkeypatch: pytest.Mon
             ),
         )
 
-    _upgrade(db_path, "baca18ee95bf", monkeypatch)
+    command.upgrade(alembic_config, "baca18ee95bf")
 
-    with sqlite3.connect(db_path) as connection:
+    with sqlite3.connect(migration_db_path) as connection:
         row = connection.execute(
             "SELECT display_name, location_coords FROM address WHERE address_id = ?",
             (address_id,),
