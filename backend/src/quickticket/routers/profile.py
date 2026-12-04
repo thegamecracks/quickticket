@@ -67,9 +67,8 @@ async def _get_profile_address(
     address_id: AddressID,
 ) -> Address:
     """Retrieve one of the user's addresses, hiding addresses they do not own."""
-    address = await session.scalar(
-        select(Address).where(Address.id == address_id, Address.user_id == user.id),
-    )
+    query = select(Address).where(Address.id == address_id, Address.user_id == user.id)
+    address = await session.scalar(query)
     if address is None:
         raise HTTPException(404, "Not found")
     return address
