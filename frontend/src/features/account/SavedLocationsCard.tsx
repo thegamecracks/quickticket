@@ -19,8 +19,8 @@ const formatCoords = (location: ProfileLocation): string =>
   `${location.location_coords.lat.toFixed(4)}, ${location.location_coords.lng.toFixed(4)}`;
 
 /**
- * Modal for adding or editing a saved address. Picking a place sets the
- * coordinates; the address itself is whatever name the user gives it.
+ * Modal for adding or editing a saved location. Picking a place sets the
+ * coordinates; the location is then whatever name the user gives it.
  */
 function LocationDialog({
   title,
@@ -78,8 +78,8 @@ function LocationDialog({
 
         <MapsProvider libraries={['places']}>
           <PlaceAutocomplete
-            id="locationAddress"
-            label={hasCoords ? 'Replace the address' : 'Address *'}
+            id="locationPlace"
+            label={hasCoords ? 'Replace the location' : 'Location *'}
             value={search}
             onTextChange={setSearch}
             onPick={(place) => {
@@ -114,8 +114,8 @@ function LocationDialog({
   );
 }
 
-/** Saved addresses card: the user's own addresses, stored by the profile API. */
-export default function SavedAddressesCard() {
+/** Saved locations card: the user's own locations, stored by the profile API. */
+export default function SavedLocationsCard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data: locations, isPending } = useProfileLocations({
@@ -129,7 +129,7 @@ export default function SavedAddressesCard() {
   const editLocation = useEditProfileLocation({ mutation: { onSuccess: onSaved } });
   const deleteLocation = useDeleteProfileLocation({ mutation: { onSuccess: onSaved } });
 
-  // TODO(#184): the active address drives the starting point when getting
+  // TODO(#184): the active location drives the starting point when getting
   // directions to a venue; where it is stored is undecided, so it is local.
   const [activeId, setActiveId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -144,9 +144,9 @@ export default function SavedAddressesCard() {
     <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
       <div className="flex items-start justify-between gap-4 border-b border-base-300 pb-3">
         <div>
-          <h2 className="text-lg font-semibold">Saved Addresses</h2>
+          <h2 className="text-lg font-semibold">Saved Locations</h2>
           <p className="mt-1 text-sm text-muted">
-            Your active address is the starting point when getting directions to a venue.
+            Your active location is the starting point when getting directions to a venue.
           </p>
         </div>
 
@@ -156,23 +156,23 @@ export default function SavedAddressesCard() {
           onClick={() => setAdding(true)}
           disabled={rows.length >= 20}
         >
-          Add address
+          Add location
         </button>
       </div>
 
       {isPending ? (
         <SkeletonRows rows={2} />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted">No saved addresses yet.</p>
+        <p className="text-sm text-muted">No saved locations yet.</p>
       ) : (
         <ul className="divide-y divide-base-300">
           {rows.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
               <input
                 type="radio"
-                name="activeSavedAddress"
+                name="activeSavedLocation"
                 className="radio radio-primary radio-sm"
-                aria-label={`Use ${row.display_name} as the active address`}
+                aria-label={`Use ${row.display_name} as the active location`}
                 checked={row.id === activeRowId}
                 onChange={() => setActiveId(row.id)}
               />
@@ -216,11 +216,11 @@ export default function SavedAddressesCard() {
         </ul>
       )}
 
-      {rows.length >= 20 && <p className="text-xs text-muted">You have reached the limit of 20 saved addresses.</p>}
+      {rows.length >= 20 && <p className="text-xs text-muted">You have reached the limit of 20 saved locations.</p>}
 
       {adding && (
         <LocationDialog
-          title="Add address"
+          title="Add location"
           initialName=""
           hasCoords={false}
           saving={saving}
@@ -242,7 +242,7 @@ export default function SavedAddressesCard() {
 
       {editing && (
         <LocationDialog
-          title="Edit address"
+          title="Edit location"
           initialName={editing.display_name}
           hasCoords={editing.location_coords != null}
           saving={saving}

@@ -7,7 +7,7 @@ import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
-import SavedAddressesCard from './SavedAddressesCard';
+import SavedLocationsCard from './SavedLocationsCard';
 import ThemeSelect from './ThemeSelect';
 
 export default function AccountSettingsPage() {
@@ -133,7 +133,7 @@ export default function AccountSettingsPage() {
           </dl>
         </section>
 
-        <SavedAddressesCard />
+        <SavedLocationsCard />
       </div>
     </PageLayout>
   );

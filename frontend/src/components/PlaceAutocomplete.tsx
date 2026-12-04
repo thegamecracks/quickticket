@@ -3,24 +3,13 @@ import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useRef,
 
 import type { Point } from '../lib/types';
 
-/** Structured address fields parsed from a picked place. */
-export type ParsedAddress = {
-  streetAddress: string;
-  unit: string;
-  city: string;
-  province: string;
-  postalCode: string;
-  country: string;
-};
-
 /** Everything QuickTicket needs from a place picked from the dropdown. */
 export type PickedPlace = {
   /** The place's common name, e.g. "Massey Hall" or the address itself. */
   displayName: string;
-  /** The address to show in the field, falling back to the place's name. */
+  /** The text to show in the field after picking, falling back to the name. */
   addressText: string;
   coords: Point | null;
-  address: ParsedAddress;
 };
 
 const SUGGESTION_LIMIT = 6;
@@ -123,12 +112,8 @@ export default function PlaceAutocomplete({
     try {
       const place = prediction.toPlace();
       await place.fetchFields({
-        fields: ['displayName', 'formattedAddress', 'addressComponents', 'location'],
+        fields: ['displayName', 'formattedAddress', 'location'],
       });
-
-      const components = place.addressComponents ?? [];
-      const find = (types: string[]): string =>
-        components.find((component) => component.types.some((type) => types.includes(type)))?.longText ?? '';
 
       const displayName = place.displayName ?? prediction.mainText?.text ?? value;
       const addressText = place.formattedAddress || displayName;
@@ -137,14 +122,6 @@ export default function PlaceAutocomplete({
         displayName,
         addressText,
         coords: place.location ? { lat: place.location.lat(), lng: place.location.lng() } : null,
-        address: {
-          streetAddress: [find(['street_number']), find(['route'])].filter(Boolean).join(' '),
-          unit: find(['subpremise']),
-          city: find(['locality', 'administrative_area_level_3', 'postal_town']),
-          province: find(['administrative_area_level_1']),
-          postalCode: find(['postal_code']),
-          country: find(['country']),
-        },
       });
 
       // The session ends with this details fetch; the next typing session
