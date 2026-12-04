@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 
 class ProfileAddress(BaseModel):
     id: AddressID
+    created_at: AwareDatetime
     display_name: str
     location_coords: Point
 

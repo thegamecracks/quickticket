@@ -77,6 +77,7 @@ def address_payload(address: Address) -> dict[str, object]:
         "id": str(address.id),
         "display_name": address.display_name,
         "location_coords": address.location_coords.model_dump(),
+        "created_at": isoformat(address.created_at),
     }
 
 
@@ -322,8 +323,12 @@ async def test_create_profile_address(
 
     assert response.status_code == 201
     data = response.json()
-    assert data == {"id": data["id"], **payload}
-    assert response.headers["location"] == (f"https://test/api/profile/@me/addresses/{data['id']}")
+
+    assert set(data) == {"id", "created_at", "display_name", "location_coords"}
+    assert data["created_at"] is not None
+    assert data["display_name"] == payload["display_name"]
+    assert data["location_coords"] == payload["location_coords"]
+    assert response.headers["location"] == f"https://test/api/profile/@me/addresses/{data['id']}"
 
     async with make_session.begin() as session:
         address = await session.get(Address, UUID(data["id"]))

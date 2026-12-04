@@ -29,6 +29,15 @@ def upgrade() -> None:
                 nullable=False,
             ),
         )
+        batch_op.add_column(
+            sa.Column(
+                "created_at",
+                sa.DateTime(),
+                server_default=sa.text("(CURRENT_TIMESTAMP)"),
+                nullable=False,
+            ),
+        )
+        batch_op.create_index(batch_op.f("ix_address_created_at"), ["created_at"], unique=False)
         batch_op.drop_column("line_2")
         batch_op.drop_column("city")
         batch_op.drop_column("province")
@@ -72,3 +81,5 @@ def downgrade() -> None:
             ),
         )
         batch_op.drop_column("location_coords")
+        batch_op.drop_column("created_at")
+        batch_op.drop_index(batch_op.f("ix_address_created_at"))

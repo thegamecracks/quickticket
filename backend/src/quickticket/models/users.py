@@ -152,6 +152,9 @@ class Address(Base, kw_only=True, repr=False):
     display_name: Mapped[str_128]
     location_coords: Mapped[Point]
 
+    # Optional
+    created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
+
     # Relationships
     user: Mapped[User] = relationship(
         default=None,
