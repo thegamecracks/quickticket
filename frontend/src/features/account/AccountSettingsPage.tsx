@@ -95,7 +95,7 @@ export default function AccountSettingsPage() {
             <dt className="text-muted">Joined</dt>
             <dd>{formatDateLong(user.created_at)}</dd>
 
-            <dt className="text-muted">Addresses</dt>
+            <dt className="text-muted">Saved locations</dt>
             <dd>{locations.length > 0 ? locations.join(' · ') : <span className="text-muted">None</span>}</dd>
 
             <dt className="text-muted">Organizations</dt>
