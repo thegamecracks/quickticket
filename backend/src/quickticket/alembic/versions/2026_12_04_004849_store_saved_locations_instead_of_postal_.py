@@ -20,8 +20,6 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    op.execute(sa.text("DELETE FROM address"))
-
     with op.batch_alter_table("address", schema=None) as batch_op:
         batch_op.alter_column("line_1", new_column_name="display_name")
         batch_op.add_column(
