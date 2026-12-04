@@ -55,10 +55,10 @@ def create_banner_routes[T: BannerEntity](
 ## Deeper docs
 
 - Cross-module architecture and known gaps → [`../docs/architecture/backend.md`](../docs/architecture/backend.md).
-- Changing a model or its request/response DTOs → [`docs/agents/models.md`](docs/agents/models.md).
-- Writing a migration → [`docs/agents/migrations.md`](docs/agents/migrations.md).
-- Planning, writing, or debugging tests → [`docs/agents/testing.md`](docs/agents/testing.md).
-- Writing a dependency → [`docs/agents/dependencies.md`](docs/agents/dependencies.md).
+- Changing a model or its request/response DTOs → [`docs/models.md`](docs/models.md).
+- Writing a migration → [`docs/migrations.md`](docs/migrations.md).
+- Planning, writing, or debugging tests → [`docs/testing.md`](docs/testing.md).
+- Writing a dependency → [`docs/dependencies.md`](docs/dependencies.md).
 - Running the app, SQLite/OpenID setup, Docker, worker → [`README.md`](README.md).
 
 ## Library docs

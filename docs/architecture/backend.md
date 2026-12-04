@@ -4,7 +4,7 @@ This document records contracts that span modules: how a request is assembled,
 where transactions begin and end, how authentication crosses the cache and
 database, and which invariants the worker and image pipeline depend on.
 Rationale for a single module stays in that module's docstrings, and test seams
-stay in [`backend/docs/agents/testing.md`](../../backend/docs/agents/testing.md).
+stay in [`backend/docs/testing.md`](../../backend/docs/testing.md).
 
 Architectural decisions with meaningful trade-offs are recorded in
 [`docs/adr/`](../adr/).

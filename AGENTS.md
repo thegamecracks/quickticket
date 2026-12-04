@@ -9,8 +9,8 @@ Ticket sales platform for small and medium-scale events, in two packages:
 - Naming or renaming a domain concept in code, docs, or UI copy → read
   [`GLOSSARY.md`](GLOSSARY.md).
 - Architectural decisions → [`docs/adr/`](docs/adr/).
-- Editing docs → read [`docs/agents/docs.md`](docs/agents/docs.md).
-- Committing → follow [`docs/agents/git.md`](docs/agents/git.md).
+- Editing docs → read [`docs/zensical.md`](docs/zensical.md).
+- Committing → follow [`docs/git.md`](docs/git.md).
 
 ## Resources
 

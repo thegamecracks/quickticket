@@ -19,6 +19,6 @@ source of truth.
 
 ## Working in the repo
 
-- [Git conventions](agents/git.md)
+- [Git conventions](git.md)
 - [Code of Conduct](../CODE_OF_CONDUCT.md)
 - [Agent instructions](../AGENTS.md)
