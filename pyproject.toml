@@ -9,3 +9,6 @@ dev = [
     "mkdocstrings-python>=2.0.11",
     "zensical>=0.1.5",
 ]
+
+[tool.uv]
+exclude-newer = "1 days"
