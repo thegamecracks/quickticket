@@ -353,6 +353,14 @@ follow-up work:
   only work in-process; a queue or scheduled refresher would be needed for
   multiple web servers, at the cost of coupling authentication to a worker.
 - Rate-limit counters are process-local, as described above.
+- The per-owner row-count limits (`LOCATION_LIMIT` in `routers/profile.py`,
+  `VENUE_LIMIT` in `routers/venues.py`) read `count(*)` and then insert, so two
+  concurrent creates can both pass the check and leave the owner one row over
+  the limit. No declarative constraint can express "at most N rows per owner",
+  because a `CHECK` cannot count rows. Enforcing it in the database would take
+  dialect-specific triggers, which `Base.metadata.create_all` (what the test
+  suite uses) would not create, and which SQLite's `batch_alter_table` drops
+  whenever a later migration rebuilds the table.
 - Keyset pagination cannot page through a tie group at least `limit` items wide.
 - Image storage and database updates are not atomic, and orphaned objects are
   not cleaned up.
