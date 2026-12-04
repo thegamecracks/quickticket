@@ -20,8 +20,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from quickticket.cli import main
 from quickticket.models import Base
 from quickticket.search import (
-    CLIENT_TIMEOUT,
     EVENTS_INDEX_UID,
+    REQUEST_TIMEOUT,
     SearchClient,
     SearchError,
     SearchIndexError,
@@ -29,9 +29,9 @@ from quickticket.search import (
 )
 from tests.conftest import MockSearchTransport
 from tests.dataset import Dataset, create_test_models
-from tests.search.test_client import index_response, task_response
+from tests.search.helpers import index_response, task_response
 
-CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": CLIENT_TIMEOUT}
+CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": REQUEST_TIMEOUT}
 """The keyword arguments every provisioning command builds its HTTP client with."""
 
 SUBCOMMANDS = pytest.mark.parametrize("subcommand", ["init-key", "init-indexes", "reindex"])
@@ -52,6 +52,7 @@ class FakeClient:
 
     def __init__(self, **kwargs: object) -> None:
         self.kwargs = kwargs
+        self.base_url = kwargs["base_url"]
         FakeClient.instances.append(self)
 
     async def aclose(self) -> None:
@@ -113,7 +114,7 @@ def test_search_init_provisions(
     calls: list[str] = []
 
     async def fake_provision(self: SearchClient) -> None:
-        calls.append(str(self.settings.url))
+        calls.append(str(self.request.client.http_client.base_url))
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(

@@ -1,33 +1,35 @@
-"""Authenticated access to Meilisearch and translation of its errors.
+"""QuickTicket's policies over the Meilisearch request seam.
 
-All Meilisearch access goes through :class:`SearchClient`, which owns the SDK
-client and turns its errors, retries, and task states into QuickTicket's.
+Every request goes through :class:`quickticket.search.request.SearchRequest`,
+which owns the SDK client, retries transient failures, waits for enqueued
+tasks, and translates what is left into an error. :class:`SearchClient` is what
+QuickTicket does with that: reading and provisioning the search-only key,
+provisioning indexes, and writing event documents.
 
 """
 
 import logging
-import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Sequence
+from collections.abc import AsyncGenerator, Collection, Sequence
 from contextlib import asynccontextmanager
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, Self
 
-import anyio
-from meilisearch_python_sdk import AsyncClient
-from meilisearch_python_sdk.errors import (
-    MeilisearchApiError,
-    MeilisearchCommunicationError,
-    MeilisearchTimeoutError,
-)
-from meilisearch_python_sdk.models.client import KeyUpdate
+from meilisearch_python_sdk.models.client import Key, KeyUpdate
 from meilisearch_python_sdk.models.documents import DocumentsInfo
-from meilisearch_python_sdk.models.task import TaskInfo, TaskResult
-from pydantic import ValidationError
+from meilisearch_python_sdk.models.index import IndexInfo
 
 from quickticket.models import Event, EventID
 from quickticket.search.documents import (
     EVENTS_INDEX_SPEC,
     SEARCH_INDEX_SPECS,
     EventDocument,
+)
+from quickticket.search.request import (
+    RetryPolicy,
+    SearchError,
+    SearchIndexError,
+    SearchKeyError,
+    SearchRequest,
 )
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
@@ -39,82 +41,40 @@ from quickticket.search.specs import (
 from quickticket.settings import SearchSettings
 
 __all__ = (
-    "CLIENT_TIMEOUT",
     "DOCUMENT_BATCH_SIZE",
-    "INDEX_TASK_TIMEOUT_MS",
-    "PROVISION_TASK_TIMEOUT_MS",
     "SearchClient",
-    "SearchError",
-    "SearchIndexError",
-    "SearchKeyError",
 )
 
 log = logging.getLogger(__name__)
-
-CLIENT_TIMEOUT = 5
-"""The request timeout, in seconds, for the client that ``SearchClient`` owns."""
-
-PROVISION_TASK_TIMEOUT_MS = 30_000
-"""How long to wait for a provisioning task to finish, in milliseconds."""
-
-INDEX_TASK_TIMEOUT_MS = 60_000
-"""How long to wait for a document indexing task to finish, in milliseconds."""
 
 DOCUMENT_BATCH_SIZE = 1000
 """How many documents to read or delete per Meilisearch request."""
 
 
-class SearchError(RuntimeError):
-    """Raised when Meilisearch cannot be reached or rejects a request."""
-
-
-class SearchKeyError(SearchError):
-    """Raised when the search-only API key cannot be provisioned or read."""
-
-
-class SearchIndexError(SearchError):
-    """Raised when a search index cannot be provisioned."""
-
-
-class _RetryableSearchError(Exception):
-    """Raised internally when provisioning should be retried."""
-
-
+@dataclass(kw_only=True, repr=False)
 class SearchClient:
-    """An authenticated connection to Meilisearch.
+    """QuickTicket's policies over an authenticated Meilisearch connection.
 
-    Wraps the SDK's client, which attaches the master key itself, so callers
-    never handle the secret, and translates the SDK's errors into QuickTicket's.
-
-    Every instance owns an HTTP client, so it must be closed: use
-    `from_settings()` wherever one is built and discarded.
+    The connection and its retry policy belong to the seam this wraps, so a
+    client built with :meth:`from_settings` and one built with
+    :data:`~quickticket.search.request.NO_RETRY` share every method and differ
+    only in how hard they try.
 
     """
 
-    def __init__(self, settings: SearchSettings) -> None:
-        self.settings = settings
-        self._client = AsyncClient(
-            str(settings.url),
-            settings.master_api_key.get_secret_value(),
-            timeout=CLIENT_TIMEOUT,
-        )
+    request: SearchRequest
 
     @classmethod
     @asynccontextmanager
     async def from_settings(
         cls,
         settings: SearchSettings,
-    ) -> AsyncGenerator[SearchClient]:
+        *,
+        retry: RetryPolicy | None = None,
+    ) -> AsyncGenerator[Self]:
         """Open a client for the configured Meilisearch instance."""
-        client = cls(settings)
-        try:
-            yield client
-        finally:
-            await client.aclose()
-
-    async def aclose(self) -> None:
-        """Close the HTTP client this instance owns."""
-        await self._client.aclose()
+        async with SearchRequest.open(settings, retry=retry) as request:
+            yield cls(request=request)
 
     async def fetch_key(self, uid: str = SEARCH_KEY_UID) -> str:
         """Read the value of the search-only API key.
@@ -122,11 +82,10 @@ class SearchClient:
         :raises SearchKeyError: If the key cannot be read.
 
         """
-        key = await self._call(
+        key = await self.request.attempt(
             "get API key",
-            self._client.get_key(uid),
+            lambda: self.request.client.get_key(uid),
             error=SearchKeyError,
-            retryable=False,
             missing_ok=True,
         )
         if key is None:
@@ -140,8 +99,6 @@ class SearchClient:
         self,
         *,
         spec: SearchKeySpec = DEFAULT_SEARCH_KEY_SPEC,
-        retry_timeout: float = 30.0,
-        retry_interval: float = 1.0,
     ) -> None:
         """Create or reconcile the search-only API key.
 
@@ -154,20 +111,46 @@ class SearchClient:
         :raises SearchKeyError: If the key cannot be provisioned.
 
         """
-        await _retry(
-            "provisioning the search-only API key",
-            lambda: self._provision_key_once(spec=spec),
-            error=SearchKeyError,
-            retry_timeout=retry_timeout,
-            retry_interval=retry_interval,
-        )
+        key = await self._read_key(spec.uid)
+        if key is not None and not _same_permissions(key, spec):
+            log.info("Replacing search-only API key because its permissions changed")
+            await self.request.attempt(
+                "delete API key",
+                lambda: self.request.client.delete_key(spec.uid),
+                error=SearchKeyError,
+                missing_ok=True,
+            )
+            key = None
+
+        if key is None:
+            if await self._create_key(spec):
+                log.info("Provisioned search-only API key (uid=%s)", spec.uid)
+                return
+
+            # A concurrent provisioner created the key first, so reconcile
+            # against what it wrote instead of replacing it.
+            key = await self._read_key(spec.uid)
+            if key is None:
+                raise SearchKeyError(
+                    f"The search-only API key {spec.uid!r} disappeared while provisioning",
+                )
+
+        if key.name != spec.name or key.description != spec.description:
+            await self.request.attempt(
+                "update API key",
+                lambda: self.request.client.update_key(
+                    KeyUpdate(key=spec.uid, name=spec.name, description=spec.description),
+                ),
+                error=SearchKeyError,
+            )
+            log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
+
+        log.info("Search-only API key is up to date (uid=%s)", spec.uid)
 
     async def provision_indexes(
         self,
         *,
         specs: Sequence[SearchIndexSpec] = SEARCH_INDEX_SPECS,
-        retry_timeout: float = 30.0,
-        retry_interval: float = 1.0,
     ) -> None:
         """Create each search index and apply its settings.
 
@@ -179,13 +162,7 @@ class SearchClient:
 
         """
         for spec in specs:
-            await _retry(
-                f"provisioning the {spec.uid} index",
-                lambda spec=spec: self._provision_index_once(spec=spec),
-                error=SearchIndexError,
-                retry_timeout=retry_timeout,
-                retry_interval=retry_interval,
-            )
+            await self._provision_index(spec)
             log.info("Search index %s is up to date", spec.uid)
 
     async def index_event(self, event: Event) -> None:
@@ -197,12 +174,11 @@ class SearchClient:
         :raises SearchError: If Meilisearch rejects the document.
 
         """
-        await self._call(
+        await self.request.submit(
             "index event",
-            self._client.index(EVENTS_INDEX_UID).add_documents(
+            lambda: self.request.client.index(EVENTS_INDEX_UID).add_documents(
                 [EventDocument.from_event(event).to_index_document()],
             ),
-            error=SearchError,
         )
 
     async def require_event_index(self) -> None:
@@ -212,12 +188,11 @@ class SearchClient:
         would leave the index without the settings ``search init-indexes``
         applies. Refusing here keeps provisioning in one command.
 
-        :raises SearchError: If the index is missing or Meilisearch rejects the request.
+        :raises SearchError: If the index is missing.
         """
-        index = await self._call(
+        index = await self.request.attempt(
             "get index",
-            self._client.get_raw_index(EVENTS_INDEX_UID),
-            error=SearchError,
+            lambda: self.request.client.get_raw_index(EVENTS_INDEX_UID),
         )
         if index is None:
             raise SearchError(
@@ -231,15 +206,12 @@ class SearchClient:
         :param documents: The documents built by :meth:`EventDocument.to_index_document`.
         :raises SearchError: If Meilisearch rejects the documents or their task fails.
         """
-        task = cast(
-            TaskInfo,
-            await self._call(
-                "index event documents",
-                self._client.index(EVENTS_INDEX_UID).add_documents(list(documents)),
-                error=SearchError,
+        await self.request.submit(
+            "index event documents",
+            lambda: self.request.client.index(EVENTS_INDEX_UID).add_documents(
+                list(documents),
             ),
         )
-        await self._wait_for_task(task.task_uid, action="index event documents")
 
     async def delete_event_document(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
@@ -247,10 +219,11 @@ class SearchClient:
         :raises SearchError: If Meilisearch rejects the deletion.
 
         """
-        await self._call(
+        await self.request.submit(
             "delete event document",
-            self._client.index(EVENTS_INDEX_UID).delete_document(str(event_id)),
-            error=SearchError,
+            lambda: self.request.client.index(EVENTS_INDEX_UID).delete_document(
+                str(event_id),
+            ),
             missing_ok=True,
         )
 
@@ -260,15 +233,12 @@ class SearchClient:
         :param event_ids: The IDs of the documents to remove.
         :raises SearchError: If Meilisearch rejects the deletion or its task fails.
         """
-        task = cast(
-            TaskInfo,
-            await self._call(
-                "delete event documents",
-                self._client.index(EVENTS_INDEX_UID).delete_documents(list(event_ids)),
-                error=SearchError,
+        await self.request.submit(
+            "delete event documents",
+            lambda: self.request.client.index(EVENTS_INDEX_UID).delete_documents(
+                list(event_ids),
             ),
         )
-        await self._wait_for_task(task.task_uid, action="delete event documents")
 
     async def prune_event_documents(self, keep_ids: Collection[str]) -> int:
         """Delete the documents whose events are no longer in the database.
@@ -281,22 +251,20 @@ class SearchClient:
         :raises SearchError: If Meilisearch rejects a request or a task fails.
         """
         primary_key = EVENTS_INDEX_SPEC.primary_key
-        index = self._client.index(EVENTS_INDEX_UID)
         stale_ids: list[str] = []
         offset = 0
         while True:
-            page = cast(
-                DocumentsInfo,
-                await self._call(
-                    "list event documents",
-                    index.get_documents(
-                        fields=[primary_key],
-                        offset=offset,
-                        limit=DOCUMENT_BATCH_SIZE,
-                    ),
-                    error=SearchError,
+            page = await self.request.attempt(
+                "list event documents",
+                lambda offset=offset: self.request.client.index(
+                    EVENTS_INDEX_UID,
+                ).get_documents(
+                    fields=[primary_key],
+                    offset=offset,
+                    limit=DOCUMENT_BATCH_SIZE,
                 ),
             )
+            assert isinstance(page, DocumentsInfo)
             stale_ids.extend(
                 str(document[primary_key])
                 for document in page.results
@@ -311,177 +279,77 @@ class SearchClient:
 
         return len(stale_ids)
 
-    async def _provision_key_once(self, *, spec: SearchKeySpec) -> None:
-        key = await self._call(
+    async def _read_key(self, uid: str) -> Key | None:
+        return await self.request.attempt(
             "get API key",
-            self._client.get_key(spec.uid),
+            lambda: self.request.client.get_key(uid),
             error=SearchKeyError,
             missing_ok=True,
         )
-        if key is None:
-            await self._call(
-                "create API key",
-                self._client.create_key(spec.to_create()),
-                error=SearchKeyError,
-            )
-            log.info("Provisioned search-only API key (uid=%s)", spec.uid)
-            return
 
-        same_actions = set(key.actions) == set(spec.actions)
-        same_indexes = set(key.indexes) == set(spec.indexes)
-        if not (same_actions and same_indexes):
-            log.info("Replacing search-only API key because its permissions changed")
-            await self._call(
-                "delete API key",
-                self._client.delete_key(spec.uid),
-                error=SearchKeyError,
-                missing_ok=True,
-            )
-            await self._call(
-                "create API key",
-                self._client.create_key(spec.to_create()),
-                error=SearchKeyError,
-            )
-            return
+    async def _create_key(self, spec: SearchKeySpec) -> bool:
+        """Create the key, returning False when a concurrent caller won the race."""
+        key = await self.request.attempt(
+            "create API key",
+            lambda: self.request.client.create_key(spec.to_create()),
+            error=SearchKeyError,
+            conflict_ok=True,
+        )
+        return key is not None
 
-        if key.name != spec.name or key.description != spec.description:
-            await self._call(
-                "update API key",
-                self._client.update_key(
-                    KeyUpdate(key=spec.uid, name=spec.name, description=spec.description),
-                ),
-                error=SearchKeyError,
-            )
-            log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
-
-        log.info("Search-only API key is up to date (uid=%s)", spec.uid)
-
-    async def _provision_index_once(self, *, spec: SearchIndexSpec) -> None:
-        info = await self._call(
+    async def _read_index(self, uid: str) -> IndexInfo | None:
+        return await self.request.attempt(
             "get index",
-            self._client.get_raw_index(spec.uid),
+            lambda: self.request.client.get_raw_index(uid),
             error=SearchIndexError,
         )
+
+    async def _provision_index(self, spec: SearchIndexSpec) -> None:
+        info = await self._read_index(spec.uid)
         if info is None:
-            await self._call(
+            created = await self.request.attempt(
                 "create index",
-                self._client.create_index(
+                lambda: self.request.client.create_index(
                     spec.uid,
                     spec.primary_key,
-                    settings=spec.settings,
-                    wait=True,
-                    timeout_in_ms=PROVISION_TASK_TIMEOUT_MS,
+                    wait=False,
                 ),
                 error=SearchIndexError,
+                conflict_ok=True,
             )
-            log.info("Created search index %s", spec.uid)
-            return
+            if created is not None:
+                log.info("Created search index %s", spec.uid)
+            else:
+                # A concurrent provisioner created the index first, so check
+                # what it wrote before applying the settings.
+                info = await self._read_index(spec.uid)
+                if info is None:
+                    raise SearchIndexError(
+                        f"Index {spec.uid!r} disappeared while it was provisioned",
+                    )
 
-        if info.uid != spec.uid:
-            raise SearchIndexError(
-                f"Meilisearch returned index {info.uid!r}, expected {spec.uid!r}",
-            )
+        if info is not None:
+            _check_index(info, spec)
 
-        if info.primary_key != spec.primary_key:
-            raise SearchIndexError(
-                f"Index {spec.uid!r} has primary key {info.primary_key!r}, "
-                f"expected {spec.primary_key!r}. Delete the index to recreate it.",
-            )
-
-        await self._call(
+        await self.request.submit(
             "update index settings",
-            self._client.index(spec.uid).update_settings(spec.settings),
+            lambda: self.request.client.index(spec.uid).update_settings(spec.settings),
             error=SearchIndexError,
         )
 
-    async def _wait_for_task(self, task_uid: int, *, action: str) -> None:
-        """Wait for a task, reporting a failed or canceled task as an error."""
-        result = cast(
-            TaskResult,
-            await self._call(
-                action,
-                self._client.wait_for_task(
-                    task_uid,
-                    timeout_in_ms=INDEX_TASK_TIMEOUT_MS,
-                ),
-                error=SearchError,
-                retryable=False,
-            ),
-        )
-        if result.status == "failed":
-            detail = (result.error or {}).get("message", "unknown error")
-            raise SearchError(f"Failed to {action}: {detail}")
-        if result.status == "canceled":
-            raise SearchError(f"Failed to {action}: the task was canceled")
 
-    async def _call[T](
-        self,
-        action: str,
-        call: Awaitable[T],
-        *,
-        error: type[SearchError],
-        retryable: bool = True,
-        missing_ok: bool = False,
-    ) -> T | None:
-        """Await a request, translating the SDK's errors into QuickTicket's.
-
-        :returns:
-            The request's result, or ``None`` when ``missing_ok`` is set and
-            Meilisearch reports that the entity does not exist.
-
-        """
-        try:
-            return await call
-        except MeilisearchApiError as exc:
-            if exc.status_code == 404 and missing_ok:
-                return None
-
-            raise _translate(exc, action, error=error, retryable=retryable) from exc
-        except (MeilisearchCommunicationError, MeilisearchTimeoutError) as exc:
-            if retryable:
-                raise _RetryableSearchError(str(exc)) from exc
-
-            raise error(f"Failed to {action}: {exc}") from exc
-        except ValidationError as exc:
-            raise error(f"Invalid response from Meilisearch: {exc}") from exc
+def _same_permissions(key: Key, spec: SearchKeySpec) -> bool:
+    return set(key.actions) == set(spec.actions) and set(key.indexes) == set(spec.indexes)
 
 
-def _translate(
-    exc: MeilisearchApiError,
-    action: str,
-    *,
-    error: type[SearchError],
-    retryable: bool,
-) -> Exception:
-    """Map a rejected request to the error the caller expects."""
-    if retryable and (exc.status_code >= 500 or exc.status_code == 409):
-        return _RetryableSearchError(f"Meilisearch returned {exc.status_code}: {exc.message}")
-
-    if exc.status_code in (401, 403):
-        return error(
-            "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
+def _check_index(info: IndexInfo, spec: SearchIndexSpec) -> None:
+    if info.uid != spec.uid:
+        raise SearchIndexError(
+            f"Meilisearch returned index {info.uid!r}, expected {spec.uid!r}",
         )
 
-    return error(f"Failed to {action}: {exc.status_code} {exc.message}")
-
-
-async def _retry[T](
-    action: str,
-    call: Callable[[], Awaitable[T]],
-    *,
-    error: type[SearchError],
-    retry_timeout: float,
-    retry_interval: float,
-) -> T:
-    """Call ``call`` until it succeeds or the retry deadline passes."""
-    deadline = time.monotonic() + retry_timeout
-
-    while True:
-        try:
-            return await call()
-        except _RetryableSearchError as exc:
-            if time.monotonic() >= deadline:
-                raise error(f"Timed out {action}: {exc}") from exc
-
-            log.warning("Retrying %s: %s", action, exc)
-            await anyio.sleep(retry_interval)
+    if info.primary_key != spec.primary_key:
+        raise SearchIndexError(
+            f"Index {spec.uid!r} has primary key {info.primary_key!r}, "
+            f"expected {spec.primary_key!r}. Delete the index to recreate it.",
+        )

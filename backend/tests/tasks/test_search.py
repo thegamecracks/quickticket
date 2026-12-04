@@ -32,6 +32,7 @@ from quickticket.search import (
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 from tests.conftest import DatasetLoader, UseSearch
+from tests.search.helpers import task_response
 
 
 async def run_sync(event_id: EventID) -> None:
@@ -41,6 +42,9 @@ async def run_sync(event_id: EventID) -> None:
 
 
 def accept_task(request: httpx2.Request) -> httpx2.Response:
+    """Accept a write, and report the task it enqueued as succeeded."""
+    if request.method == "GET" and request.url.path == "/tasks/0":
+        return httpx2.Response(200, json=task_response(0, "documentAdditionOrUpdate"))
     return httpx2.Response(
         202,
         json={
@@ -76,12 +80,13 @@ async def test_sync_event_indexes_event(
 
     await run_sync(event.id)
 
-    assert len(requests) == 1
+    assert len(requests) == 2
     request = requests[0]
     assert request.method == "POST"
     assert str(request.url) == f"http://search:7700/indexes/{EVENTS_INDEX_UID}/documents"
     assert request.headers["Authorization"] == "Bearer SearchMasterAPIKey"
     assert json.loads(request.content) == [await read_document(make_session, event.id)]
+    assert requests[1].url.path == "/tasks/0"
 
 
 async def test_sync_event_omits_geo_for_virtual_venue(
@@ -131,13 +136,14 @@ async def test_sync_event_deletes_missing_event(
 
     await run_sync(event_id)
 
-    assert len(requests) == 1
+    assert len(requests) == 2
     request = requests[0]
     assert request.method == "DELETE"
     assert str(request.url) == (
         f"http://search:7700/indexes/{EVENTS_INDEX_UID}/documents/{event_id}"
     )
     assert request.headers["Authorization"] == "Bearer SearchMasterAPIKey"
+    assert requests[1].url.path == "/tasks/0"
 
 
 async def test_sync_event_ignores_already_deleted_document(

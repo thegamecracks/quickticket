@@ -1,7 +1,8 @@
 """Meilisearch access, provisioning specs, and event search documents.
 
-All Meilisearch access goes through :class:`SearchClient`, which owns the SDK
-client and translates its errors.
+Every request to Meilisearch goes through :class:`SearchRequest`, the seam that
+owns the SDK client, retries transient failures, waits for enqueued tasks, and
+translates what is left into :class:`SearchError`.
 
 :class:`EventDocument` is the one declaration of what the ``events`` index
 stores: the index settings and the eager-load chain are derived from it.
@@ -11,16 +12,7 @@ database.
 
 """
 
-from quickticket.search.client import (
-    CLIENT_TIMEOUT,
-    DOCUMENT_BATCH_SIZE,
-    INDEX_TASK_TIMEOUT_MS,
-    PROVISION_TASK_TIMEOUT_MS,
-    SearchClient,
-    SearchError,
-    SearchIndexError,
-    SearchKeyError,
-)
+from quickticket.search.client import DOCUMENT_BATCH_SIZE, SearchClient
 from quickticket.search.documents import (
     EVENTS_INDEX_SPEC,
     SEARCH_INDEX_SPECS,
@@ -29,6 +21,18 @@ from quickticket.search.documents import (
     select_events_for_documents,
 )
 from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
+from quickticket.search.request import (
+    NO_RETRY,
+    REQUEST_TIMEOUT,
+    RETRY_DEADLINE,
+    RETRY_INTERVAL,
+    TASK_TIMEOUT,
+    RetryPolicy,
+    SearchError,
+    SearchIndexError,
+    SearchKeyError,
+    SearchRequest,
+)
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
     EVENTS_INDEX_UID,
@@ -42,27 +46,31 @@ from quickticket.search.specs import (
 )
 
 __all__ = (
-    "CLIENT_TIMEOUT",
     "DEFAULT_SEARCH_KEY_SPEC",
     "DOCUMENT_BATCH_SIZE",
     "EVENTS_INDEX_SPEC",
     "EVENTS_INDEX_UID",
-    "INDEX_TASK_TIMEOUT_MS",
-    "PROVISION_TASK_TIMEOUT_MS",
+    "NO_RETRY",
     "REINDEX_BATCH_SIZE",
+    "REQUEST_TIMEOUT",
+    "RETRY_DEADLINE",
+    "RETRY_INTERVAL",
     "SEARCH_INDEX_SPECS",
     "SEARCH_KEY_ACTIONS",
     "SEARCH_KEY_DESCRIPTION",
     "SEARCH_KEY_INDEXES",
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
+    "TASK_TIMEOUT",
     "EventDocument",
+    "RetryPolicy",
     "SearchClient",
     "SearchError",
     "SearchIndexError",
     "SearchIndexSpec",
     "SearchKeyError",
     "SearchKeySpec",
+    "SearchRequest",
     "load_event_for_document",
     "reindex_events",
     "select_events_for_documents",
