@@ -2,7 +2,6 @@ import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
 import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
-import { getMockTicketCount } from '../lib/mocks';
 import SkeletonImage from './SkeletonImage';
 
 type EventCardProps = {
@@ -43,14 +42,10 @@ export default function EventCard({ event, editHref }: EventCardProps) {
         {/* Price and availability — pinned to the bottom of the card */}
         <div className="mt-auto flex items-center justify-between gap-2 pt-4">
           <div className="">
-            {/* TODO: replace with actual ticket count to check against max attendees */}
-            {event.max_attendees >= getMockTicketCount(event.id) !== false ? (
-              <span className="badge badge-primary">
-                ${event.ticket_price.amount} {event.ticket_price.currency}
-              </span>
-            ) : (
-              <span className="badge badge-error">Sold Out</span>
-            )}
+            {/* TODO: show sold-out once EventRead carries tickets_sold */}
+            <span className="badge badge-primary">
+              ${event.ticket_price.amount} {event.ticket_price.currency}
+            </span>
           </div>
           <div className="card-actions justify-end">
             {editHref && (
