@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from quickticket.search import SearchClient
+    from quickticket.settings import SearchSettings, Settings
 
     ProvisionCall = Callable[[SearchClient], Awaitable[object]]
     """A `SearchClient` method that provisions something on the instance."""
@@ -85,17 +86,8 @@ def _provision(call: ProvisionCall) -> None:
 
     """
     from quickticket.search import SearchClient, SearchError  # noqa: PLC0415
-    from quickticket.settings import Settings  # noqa: PLC0415
 
-    try:
-        settings = Settings()
-    except ValueError as exc:
-        raise click.ClickException(str(exc)) from exc
-
-    if settings.search is None:
-        raise click.ClickException("Search is not configured")
-
-    search = settings.search
+    search = _require_search(_load_settings())
 
     async def provision() -> None:
         async with SearchClient.from_settings(search) as client:
@@ -107,6 +99,24 @@ def _provision(call: ProvisionCall) -> None:
         asyncio.run(provision())
     except SearchError as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _load_settings() -> Settings:
+    """Load the backend settings, reporting invalid values as a CLI error."""
+    from quickticket.settings import Settings  # noqa: PLC0415
+
+    try:
+        return Settings()
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _require_search(settings: Settings) -> SearchSettings:
+    """Return the search settings, reporting an unconfigured service as a CLI error."""
+    if settings.search is None:
+        raise click.ClickException("Search is not configured")
+
+    return settings.search
 
 
 @main.command()
