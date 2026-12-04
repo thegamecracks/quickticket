@@ -73,7 +73,7 @@ export const getGetTicketsQueryKey = (params?: GetTicketsParams) => {
 
 export const getGetTicketsInfiniteQueryOptions = <
   TData = InfiniteData<Awaited<ReturnType<typeof getTickets>>, GetTicketsParams['next']>,
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
 >(
   params?: GetTicketsParams,
   options?: {
@@ -89,7 +89,7 @@ export const getGetTicketsInfiniteQueryOptions = <
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getTickets>>, QueryKey, GetTicketsParams['next']> = ({
     signal,
     pageParam,
-  }) => getTickets({ ...params, next: pageParam ?? params?.next }, signal);
+  }) => getTickets({ ...params, next: pageParam ?? params?.['next'] }, signal);
 
   return { queryKey, queryFn, ...queryOptions } as UseInfiniteQueryOptions<
     Awaited<ReturnType<typeof getTickets>>,
@@ -101,7 +101,7 @@ export const getGetTicketsInfiniteQueryOptions = <
 };
 
 export type GetTicketsInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof getTickets>>>;
-export type GetTicketsInfiniteQueryError = undefined | HTTPValidationError;
+export type GetTicketsInfiniteQueryError = void | HTTPValidationError;
 
 /**
  * Get a list of tickets.
@@ -114,7 +114,7 @@ export type GetTicketsInfiniteQueryError = undefined | HTTPValidationError;
  */
 export function useGetTicketsInfinite<
   TData = InfiniteData<Awaited<ReturnType<typeof getTickets>>, GetTicketsParams['next']>,
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
 >(
   params: undefined | GetTicketsParams,
   options: {
@@ -144,7 +144,7 @@ export function useGetTicketsInfinite<
  */
 export function useGetTicketsInfinite<
   TData = InfiniteData<Awaited<ReturnType<typeof getTickets>>, GetTicketsParams['next']>,
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
 >(
   params?: GetTicketsParams,
   options?: {
@@ -174,7 +174,7 @@ export function useGetTicketsInfinite<
  */
 export function useGetTicketsInfinite<
   TData = InfiniteData<Awaited<ReturnType<typeof getTickets>>, GetTicketsParams['next']>,
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
 >(
   params?: GetTicketsParams,
   options?: {
@@ -195,7 +195,7 @@ export function useGetTicketsInfinite<
  */
 export function useGetTicketsInfinite<
   TData = InfiniteData<Awaited<ReturnType<typeof getTickets>>, GetTicketsParams['next']>,
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
 >(
   params?: GetTicketsParams,
   options?: {
@@ -216,7 +216,7 @@ export function useGetTicketsInfinite<
 
 export const getGetTicketsQueryOptions = <
   TData = Awaited<ReturnType<typeof getTickets>>,
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
 >(
   params?: GetTicketsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTickets>>, TError, TData>> },
@@ -235,7 +235,7 @@ export const getGetTicketsQueryOptions = <
 };
 
 export type GetTicketsQueryResult = NonNullable<Awaited<ReturnType<typeof getTickets>>>;
-export type GetTicketsQueryError = undefined | HTTPValidationError;
+export type GetTicketsQueryError = void | HTTPValidationError;
 
 /**
  * Get a list of tickets.
@@ -246,7 +246,7 @@ export type GetTicketsQueryError = undefined | HTTPValidationError;
  * At least one ``*_id`` filter must be set. Returns 400 otherwise.
  * @summary Get Tickets
  */
-export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = undefined | HTTPValidationError>(
+export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = void | HTTPValidationError>(
   params: undefined | GetTicketsParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTickets>>, TError, TData>> &
@@ -270,7 +270,7 @@ export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TE
  * At least one ``*_id`` filter must be set. Returns 400 otherwise.
  * @summary Get Tickets
  */
-export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = undefined | HTTPValidationError>(
+export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = void | HTTPValidationError>(
   params?: GetTicketsParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTickets>>, TError, TData>> &
@@ -294,7 +294,7 @@ export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TE
  * At least one ``*_id`` filter must be set. Returns 400 otherwise.
  * @summary Get Tickets
  */
-export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = undefined | HTTPValidationError>(
+export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = void | HTTPValidationError>(
   params?: GetTicketsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTickets>>, TError, TData>> },
   queryClient?: QueryClient,
@@ -308,7 +308,7 @@ export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TE
  * At least one ``*_id`` filter must be set. Returns 400 otherwise.
  * @summary Get Tickets
  */
-export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = undefined | HTTPValidationError>(
+export function useGetTickets<TData = Awaited<ReturnType<typeof getTickets>>, TError = void | HTTPValidationError>(
   params?: GetTicketsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getTickets>>, TError, TData>> },
   queryClient?: QueryClient,

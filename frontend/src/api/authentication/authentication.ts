@@ -116,7 +116,7 @@ export const getOauthPostLoginQueryKey = (params?: OauthPostLoginParams) => {
 
 export const getOauthPostLoginQueryOptions = <
   TData = Awaited<ReturnType<typeof oauthPostLogin>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLoginParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> },
@@ -136,12 +136,12 @@ export const getOauthPostLoginQueryOptions = <
 };
 
 export type OauthPostLoginQueryResult = NonNullable<Awaited<ReturnType<typeof oauthPostLogin>>>;
-export type OauthPostLoginQueryError = unknown | undefined | HTTPValidationError;
+export type OauthPostLoginQueryError = unknown | void | HTTPValidationError;
 
 /** @summary Oauth Post Login */
 export function useOauthPostLogin<
   TData = Awaited<ReturnType<typeof oauthPostLogin>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLoginParams,
   options: {
@@ -160,7 +160,7 @@ export function useOauthPostLogin<
 /** @summary Oauth Post Login */
 export function useOauthPostLogin<
   TData = Awaited<ReturnType<typeof oauthPostLogin>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLoginParams,
   options?: {
@@ -179,7 +179,7 @@ export function useOauthPostLogin<
 /** @summary Oauth Post Login */
 export function useOauthPostLogin<
   TData = Awaited<ReturnType<typeof oauthPostLogin>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLoginParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> },
@@ -188,7 +188,7 @@ export function useOauthPostLogin<
 /** @summary Oauth Post Login */
 export function useOauthPostLogin<
   TData = Awaited<ReturnType<typeof oauthPostLogin>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLoginParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogin>>, TError, TData>> },
@@ -217,7 +217,7 @@ export const oauthLogout = (params?: OauthLogoutParams, signal?: AbortSignal) =>
 
 export const getOauthLogoutMutationKey = () => ['oauthLogout'] as const;
 
-export const getOauthLogoutMutationOptions = <TError = undefined | HTTPValidationError, TContext = unknown>(options?: {
+export const getOauthLogoutMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof oauthLogout>>,
     TError,
@@ -245,7 +245,7 @@ export const getOauthLogoutMutationOptions = <TError = undefined | HTTPValidatio
 
 export type OauthLogoutMutationResult = NonNullable<Awaited<ReturnType<typeof oauthLogout>>>;
 
-export type OauthLogoutMutationError = undefined | HTTPValidationError;
+export type OauthLogoutMutationError = void | HTTPValidationError;
 export type OauthLogoutMutationVariables = { params?: OauthLogoutParams };
 
 /**
@@ -256,7 +256,7 @@ export type OauthLogoutMutationVariables = { params?: OauthLogoutParams };
  * login cookies immediately and then redirects to ``redirect_uri``.
  * @summary Oauth Logout
  */
-export const useOauthLogout = <TError = undefined | HTTPValidationError, TContext = unknown>(
+export const useOauthLogout = <TError = void | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof oauthLogout>>,
@@ -282,7 +282,7 @@ export const getOauthPostLogoutQueryKey = (params?: OauthPostLogoutParams) => {
 
 export const getOauthPostLogoutQueryOptions = <
   TData = Awaited<ReturnType<typeof oauthPostLogout>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLogoutParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> },
@@ -302,12 +302,12 @@ export const getOauthPostLogoutQueryOptions = <
 };
 
 export type OauthPostLogoutQueryResult = NonNullable<Awaited<ReturnType<typeof oauthPostLogout>>>;
-export type OauthPostLogoutQueryError = unknown | undefined | HTTPValidationError;
+export type OauthPostLogoutQueryError = unknown | void | HTTPValidationError;
 
 /** @summary Oauth Post Logout */
 export function useOauthPostLogout<
   TData = Awaited<ReturnType<typeof oauthPostLogout>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLogoutParams,
   options: {
@@ -326,7 +326,7 @@ export function useOauthPostLogout<
 /** @summary Oauth Post Logout */
 export function useOauthPostLogout<
   TData = Awaited<ReturnType<typeof oauthPostLogout>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLogoutParams,
   options?: {
@@ -345,7 +345,7 @@ export function useOauthPostLogout<
 /** @summary Oauth Post Logout */
 export function useOauthPostLogout<
   TData = Awaited<ReturnType<typeof oauthPostLogout>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLogoutParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> },
@@ -354,7 +354,7 @@ export function useOauthPostLogout<
 /** @summary Oauth Post Logout */
 export function useOauthPostLogout<
   TData = Awaited<ReturnType<typeof oauthPostLogout>>,
-  TError = unknown | undefined | HTTPValidationError,
+  TError = unknown | void | HTTPValidationError,
 >(
   params: OauthPostLogoutParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof oauthPostLogout>>, TError, TData>> },
