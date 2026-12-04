@@ -1,20 +1,11 @@
 """Task queue worker setup and execution."""
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
-
-from asgi_lifespan import LifespanManager
 from asynctasq import BaseTask, TaskExecutor
-from fastapi import FastAPI
 from fastapi_injectable import async_get_injected_obj, injectable, injectable_scope
 from sqlalchemy import NullPool
 
-from quickticket.app import app as app_factory
-from quickticket.dependencies.db import (
-    AsyncEngineFactory,
-    AsyncSessionMakerDep,
-    engine_factory,
-)
+from quickticket.app import create_app_for_dependency_injection
+from quickticket.dependencies.db import AsyncSessionMakerDep
 from quickticket.dependencies.state import get_async_exit_stack
 from quickticket.models import Base
 
@@ -24,7 +15,9 @@ async def run_worker() -> None:
     # https://github.com/adamrefaey/asynctasq/blob/ac6ca93cd2f04b1e03815c01ccf0404a11a6f773/docs/running-workers.md#programmatic-workers
     from asynctasq import Config, DriverFactory, Worker  # noqa: PLC0415
 
-    async with create_app_for_dependency_injection():
+    async with create_app_for_dependency_injection(
+        engine_args={"poolclass": NullPool, "pool_pre_ping": True},
+    ):
         stack = await async_get_injected_obj(get_async_exit_stack)
         await attach_asynctasq_to_models()  # ty: ignore[missing-argument]
 
@@ -43,19 +36,6 @@ async def run_worker() -> None:
 
         # Start worker (blocks until SIGTERM/SIGINT)
         await worker.start()
-
-
-@asynccontextmanager
-async def create_app_for_dependency_injection() -> AsyncGenerator[FastAPI]:
-    app = app_factory()
-    app.dependency_overrides[engine_factory] = AsyncEngineFactory(
-        engine_args={
-            "poolclass": NullPool,
-            "pool_pre_ping": True,
-        },
-    )
-    async with LifespanManager(app):
-        yield app
 
 
 @injectable
