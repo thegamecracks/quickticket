@@ -48,21 +48,21 @@ const pointsEqual = (a: Point | null, b: Point | null): boolean => {
 
 /**
  * Returns an error message, or undefined when the form is valid.
- * `pickedCoords` is the place picked this session, or the venue's stored
- * coordinates when editing.
+ * `hasPickedAddress` is false until a suggestion is picked (or the stored
+ * coordinates validate an edited venue).
  */
-const validateVenueForm = (form: VenueFormState, pickedCoords: Point | null): string | undefined => {
+const validateVenueForm = (form: VenueFormState, hasPickedAddress: boolean): string | undefined => {
   if (!form.displayName.trim() || !form.description.trim() || !form.category.trim()) {
     return 'Please complete all required venue details.';
   }
 
   if (form.venueType === 'physical') {
-    if (!form.locationName.trim()) {
-      return 'Please complete the venue address.';
+    if (!hasPickedAddress) {
+      return 'Search for the venue address and pick a suggestion from the list.';
     }
 
-    if (!pickedCoords) {
-      return 'Search for the venue address and pick a suggestion from the list.';
+    if (!form.locationName.trim()) {
+      return 'Please enter a location name.';
     }
   }
 
@@ -190,10 +190,13 @@ function VenueFormBody({
   const [form, setForm] = useState<VenueFormState>(() => (venue ? fromVenue(venue) : emptyForm));
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
 
-  // Coordinates for the physical venue: seeded from the stored venue and
-  // only ever replaced by picking a new suggestion — never re-geocoded
-  // from text edits.
-  const [pickedCoords, setPickedCoords] = useState<Point | null>(() => venue?.location_coords ?? null);
+  // Search text for the address field; transient, only picks are saved.
+  const [addressSearch, setAddressSearch] = useState('');
+  // The picked address drives the map pin: seeded from the stored venue, and
+  // only ever replaced by picking a new suggestion.
+  const [pickedAddress, setPickedAddress] = useState<{ coords: Point | null; text: string } | null>(() =>
+    venue?.location_coords ? { coords: venue.location_coords, text: '' } : null,
+  );
 
   // Only administrators of an organization can create venues in it.
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
@@ -257,8 +260,15 @@ function VenueFormBody({
     setFeedback(null);
   };
 
+  const handleAddressTextChange = (text: string) => {
+    setAddressSearch(text);
+    setFeedback(null);
+  };
+
   const handleAddressPick = (place: PickedPlace) => {
-    setPickedCoords(place.coords);
+    setPickedAddress({ coords: place.coords, text: place.fieldText });
+    // The pick offers a default location name; an existing name wins.
+    setForm((previous) => (previous.locationName.trim() ? previous : { ...previous, locationName: place.displayName }));
     setFeedback(null);
   };
 
@@ -275,7 +285,10 @@ function VenueFormBody({
       locationName: form.locationName.trim(),
     };
 
-    const error = validateVenueForm(formState, pickedCoords);
+    const error = validateVenueForm(
+      formState,
+      pickedAddress != null && pickedAddress.text.trim() === addressSearch.trim(),
+    );
     if (error) {
       setFeedback({ error: true, text: error });
       return;
@@ -293,7 +306,7 @@ function VenueFormBody({
 
     try {
       if (venue) {
-        const changes = venueChanges(formState, pickedCoords, venue);
+        const changes = venueChanges(formState, pickedAddress?.coords ?? null, venue);
 
         if (Object.keys(changes).length === 0) {
           setFeedback({ error: false, text: 'No changes to save.' });
@@ -312,7 +325,7 @@ function VenueFormBody({
           description: formState.description,
           category: formState.category,
           location_name: formState.venueType === 'physical' ? formState.locationName : '',
-          location_coords: formState.venueType === 'physical' ? pickedCoords : null,
+          location_coords: formState.venueType === 'physical' ? (pickedAddress?.coords ?? null) : null,
         },
       });
 
@@ -416,10 +429,7 @@ function VenueFormBody({
             <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
               <div className="border-b border-base-300 pb-3">
                 <h2 className="text-lg font-semibold">Location Information</h2>
-                <p className="mt-1 text-sm text-base-content/70">
-                  Search for your venue and pick a suggestion to set its address and map pin. Renaming it afterwards
-                  only changes the displayed name.
-                </p>
+                <p className="mt-1 text-sm text-base-content/70">Help attendees find your venue.</p>
               </div>
 
               <fieldset>
@@ -455,7 +465,7 @@ function VenueFormBody({
                   Virtual venues don't require a physical address. Please enter information into the description.
                 </p>
               ) : (
-                <div>
+                <div className="space-y-5">
                   <PlaceAutocomplete
                     id="venueAddress"
                     label={
@@ -463,17 +473,30 @@ function VenueFormBody({
                         Address <span className="text-error">*</span>
                       </>
                     }
-                    value={form.locationName}
-                    onTextChange={(text) => updateField('locationName', text)}
+                    value={addressSearch}
+                    onTextChange={handleAddressTextChange}
                     onPick={handleAddressPick}
                     placeholder="Search for an address or place, e.g. 123 Yonge Street"
                     disabled={saving}
                     dropUp
                   />
 
-                  <p className="mt-2 text-xs text-base-content/60">
-                    The map pin is set by the suggestion you pick; renaming the address afterwards never moves it.
-                  </p>
+                  <div>
+                    <label htmlFor="venueLocationName" className="mb-2 block text-sm font-medium">
+                      Location Name <span className="text-error">*</span>
+                    </label>
+
+                    <input
+                      id="venueLocationName"
+                      type="text"
+                      className="input input-bordered w-full"
+                      placeholder="e.g. Massey Hall"
+                      value={form.locationName}
+                      onChange={(event) => updateField('locationName', event.target.value)}
+                      maxLength={128}
+                      required
+                    />
+                  </div>
                 </div>
               )}
             </section>
@@ -526,7 +549,8 @@ function VenueFormBody({
                   className="btn btn-ghost"
                   onClick={() => {
                     setForm(emptyForm);
-                    setPickedCoords(null);
+                    setAddressSearch('');
+                    setPickedAddress(null);
                     setFeedback(null);
                   }}
                 >

@@ -18,6 +18,8 @@ export type PickedPlace = {
   /** The place's common name, e.g. "Massey Hall" or the address itself. */
   displayName: string;
   formattedAddress: string;
+  /** The text the field shows after picking: the address, or the name. */
+  fieldText: string;
   coords: Point | null;
   address: ParsedAddress;
 };
@@ -130,10 +132,13 @@ export default function PlaceAutocomplete({
         components.find((component) => component.types.some((type) => types.includes(type)))?.longText ?? '';
 
       const displayName = place.displayName ?? prediction.mainText?.text ?? value;
+      const formattedAddress = place.formattedAddress ?? '';
+      const fieldText = formattedAddress || displayName;
 
       onPick({
         displayName,
-        formattedAddress: place.formattedAddress ?? '',
+        formattedAddress,
+        fieldText,
         coords: place.location ? { lat: place.location.lat(), lng: place.location.lng() } : null,
         address: {
           streetAddress: [find(['street_number']), find(['route'])].filter(Boolean).join(' '),
@@ -150,7 +155,7 @@ export default function PlaceAutocomplete({
       sessionTokenRef.current = null;
       setSuggestions([]);
       suppressRef.current = true;
-      onTextChange(displayName);
+      onTextChange(fieldText);
       inputRef.current?.focus();
     } catch (error) {
       console.error('Fetching place details failed:', error);
