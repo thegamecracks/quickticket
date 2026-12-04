@@ -262,6 +262,31 @@ predicate and returns 404 for tickets outside the caller's reach, rather than
 403, so it does not reveal whether a ticket exists. Any new ticket filter must
 be combined with `_visible_tickets`, not replace it.
 
+## Payments and purchase orders
+
+Ticket sales go through Stripe Checkout, hosted on Stripe's side. `POST
+/api/payments/checkout` validates availability, inserts a pending
+`purchase_order` that reserves capacity, creates a Stripe Checkout Session
+carrying the order's ID in `client_reference_id` and `metadata`, and returns
+the session URL; the SPA redirects the buyer to Stripe and collects nothing,
+so no Stripe client library exists in the frontend. Free events create
+no-cost sessions (`unit_amount` 0) that complete without collecting a payment
+method.
+
+Fulfillment happens only in the webhook handler (`POST /api/webhooks/stripe`),
+which is exempt from CSRF because it authenticates by Stripe's signature
+rather than session cookies. `checkout.session.completed` (and the
+async-payment variants) flip the order to completed and issue its tickets
+under a row lock, making webhook replays idempotent; oversold or mispaid
+sessions mark the order failed and refund through Stripe with an idempotency
+key. The success page the buyer returns to only polls
+`GET /api/payments/purchase-orders/{id}`, because buyers are not guaranteed
+to return and a poll-triggered fulfillment would race the webhook.
+
+Pending orders count against an event's capacity only for the session expiry
+(30 minutes); the availability query ignores older pendings, so a lost expiry
+webhook cannot permanently shrink capacity.
+
 ## Pagination
 
 Paginated endpoints use keyset pagination by `created_at` descending. `next` is
@@ -382,6 +407,12 @@ follow-up work:
   suite uses) would not create, and which SQLite's `batch_alter_table` drops
   whenever a later migration rebuilds the table.
 - Keyset pagination cannot page through a tie group at least `limit` items wide.
+- A paid purchase order whose webhook never arrives stays pending and never
+  issues its tickets, because only the webhook fulfills. A sync endpoint that
+  asks Stripe for the session status would self-heal this.
+- Pending purchase orders whose expiry webhook is lost keep their `pending`
+  status in the database forever; they stop reserving capacity after the
+  session expiry, but nothing transitions the rows themselves.
 - Image storage and database updates are not atomic, and orphaned objects are
   not cleaned up.
 - Only one OpenID identity per user is used by request resolution, even though
