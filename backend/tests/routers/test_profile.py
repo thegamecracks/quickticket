@@ -404,6 +404,76 @@ async def test_create_profile_location_rejects_long_field(client: AsyncClient) -
     )
 
 
+async def test_create_profile_location_reached_limit(
+    user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    async with make_session.begin() as session:
+        session.add_all(
+            [
+                Location(
+                    user_id=user.id,
+                    display_name=f"Saved Place {i}",
+                    location_coords=Point(lat=45.4, lng=-75.6),
+                )
+                for i in range(20)
+            ],
+        )
+
+    response = await client.post("/api/profile/@me/locations", json=new_location_payload())
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Reached maximum saved location limit: 20"}
+
+
+async def test_create_profile_location_limit_ignores_other_users(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    async with make_session.begin() as session:
+        session.add_all(
+            [
+                Location(
+                    user_id=other_user.id,
+                    display_name=f"Other Place {i}",
+                    location_coords=Point(lat=45.4, lng=-75.6),
+                )
+                for i in range(20)
+            ],
+        )
+
+    response = await client.post("/api/profile/@me/locations", json=new_location_payload())
+
+    assert response.status_code == 201
+
+
+async def test_create_profile_location_limit_frees_slot_after_delete(
+    user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    async with make_session.begin() as session:
+        locations = [
+            Location(
+                user_id=user.id,
+                display_name=f"Saved Place {i}",
+                location_coords=Point(lat=45.4, lng=-75.6),
+            )
+            for i in range(20)
+        ]
+        session.add_all(locations)
+
+    deleted = await client.delete(f"/api/profile/@me/locations/{locations[0].id}")
+    assert deleted.status_code == 204
+
+    response = await client.post("/api/profile/@me/locations", json=new_location_payload())
+
+    assert response.status_code == 201
+
+
 async def test_get_profile_location(
     user: User,
     other_user: User,

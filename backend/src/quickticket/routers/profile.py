@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
+from sqlalchemy.sql.functions import count
+from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
@@ -21,6 +22,8 @@ from quickticket.models import (
     UserID,
 )
 from quickticket.validators import DisplayNameField
+
+LOCATION_LIMIT = 20
 
 router = APIRouter(tags=["Profiles"])
 log = logging.getLogger(__name__)
@@ -87,6 +90,7 @@ class ProfileLocationCreate(BaseModel):
     response_model=ProfileLocation,
     responses={
         HTTP_201_CREATED: {"description": "The location was successfully created."},
+        HTTP_409_CONFLICT: {"description": "The maximum saved location limit was reached."},
     },
     status_code=HTTP_201_CREATED,
 )
@@ -98,6 +102,13 @@ async def create_profile_location(
     response: Response,
 ) -> Location:
     """Create a new location for the current user."""
+    query = select(count()).where(Location.user_id == user.id)
+    location_count = await session.scalar(query)
+    assert location_count is not None
+
+    if location_count >= LOCATION_LIMIT:
+        raise HTTPException(409, f"Reached maximum saved location limit: {LOCATION_LIMIT}")
+
     location_orm = Location(
         user_id=user.id,
         display_name=location.display_name,
