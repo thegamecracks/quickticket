@@ -80,6 +80,6 @@ def downgrade() -> None:
                 nullable=False,
             ),
         )
+        batch_op.drop_index(batch_op.f("ix_address_created_at"))
         batch_op.drop_column("location_coords")
         batch_op.drop_column("created_at")
-        batch_op.drop_index(batch_op.f("ix_address_created_at"))
