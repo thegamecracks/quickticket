@@ -83,8 +83,8 @@ class ProfileLocationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayNameField
+    formatted_address: FormattedAddressField
     location_coords: Point
-    formatted_address: FormattedAddressField = ""
 
 
 @router.post(

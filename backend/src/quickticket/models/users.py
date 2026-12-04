@@ -150,10 +150,10 @@ class Location(Base, kw_only=True, repr=False):
         index=True,
     )
     display_name: Mapped[str_128]
+    formatted_address: Mapped[str_256]
     location_coords: Mapped[Point]
 
     # Optional
-    formatted_address: Mapped[str_256] = mapped_column(default="")
     created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
 
     # Relationships

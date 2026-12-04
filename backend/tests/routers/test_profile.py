@@ -123,13 +123,14 @@ async def seed_locations(
         formatted_address="500 Work Street, Testville, ON K1A 0B2, Canada",
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
-    # One location keeps no formatted address, since locations saved before the
-    # column existed have a blank one.
+    # One location keeps a blank formatted address, since locations saved
+    # before the column existed have a blank one.
     location_a1 = Location(
         id=LOCATION_A1_ID,
         user_id=user.id,
         display_name="Home",
         location_coords=Point(lat=45.4, lng=-75.6),
+        formatted_address="",
         created_at=datetime(2026, 1, 2, tzinfo=UTC),
     )
     other_location = Location(
@@ -137,6 +138,7 @@ async def seed_locations(
         user_id=other_user.id,
         display_name="Other Place",
         location_coords=Point(lat=46.8, lng=-71.2),
+        formatted_address="800 Other Street, Otherville, ON K1A 0D4, Canada",
         created_at=datetime(2026, 1, 3, tzinfo=UTC),
     )
     async with make_session.begin() as session:
@@ -349,18 +351,6 @@ async def test_create_profile_location(
         assert location_payload(location) == data
 
 
-async def test_create_profile_location_without_formatted_address(
-    client: AsyncClient,
-) -> None:
-    payload = new_location_payload()
-    del payload["formatted_address"]
-
-    response = await client.post("/api/profile/@me/locations", json=payload)
-
-    assert response.status_code == 201
-    assert response.json()["formatted_address"] == ""
-
-
 async def test_create_profile_location_with_blank_formatted_address(
     client: AsyncClient,
 ) -> None:
@@ -390,7 +380,7 @@ async def test_create_profile_location_rejects_user_id(
     )
 
 
-@pytest.mark.parametrize("field", ["display_name", "location_coords"])
+@pytest.mark.parametrize("field", ["display_name", "formatted_address", "location_coords"])
 async def test_create_profile_location_requires_field(
     client: AsyncClient,
     field: str,
@@ -464,6 +454,7 @@ async def test_create_profile_location_reached_limit(
                     user_id=user.id,
                     display_name=f"Saved Place {i}",
                     location_coords=Point(lat=45.4, lng=-75.6),
+                    formatted_address=f"{i} Saved Street, Testville, ON K1A 0A1, Canada",
                 )
                 for i in range(20)
             ],
@@ -488,6 +479,7 @@ async def test_create_profile_location_limit_ignores_other_users(
                     user_id=other_user.id,
                     display_name=f"Other Place {i}",
                     location_coords=Point(lat=45.4, lng=-75.6),
+                    formatted_address=f"{i} Other Street, Testville, ON K1A 0A1, Canada",
                 )
                 for i in range(20)
             ],
@@ -509,6 +501,7 @@ async def test_create_profile_location_limit_frees_slot_after_delete(
                 user_id=user.id,
                 display_name=f"Saved Place {i}",
                 location_coords=Point(lat=45.4, lng=-75.6),
+                formatted_address=f"{i} Saved Street, Testville, ON K1A 0A1, Canada",
             )
             for i in range(20)
         ]
