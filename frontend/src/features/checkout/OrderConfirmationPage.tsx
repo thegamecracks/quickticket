@@ -1,9 +1,9 @@
-import axios from 'axios';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useGetPurchaseOrder } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
+import { apiErrorStatus } from '../../lib/apiErrors';
 import { formatMoney } from '../../lib/general';
 
 const POLL_INTERVAL_MS = 2000;
@@ -29,6 +29,15 @@ export default function OrderConfirmationPage() {
   }
 
   return <OrderConfirmationView orderId={orderId} />;
+}
+
+/** Describe a failed order lookup in words the buyer can act on.
+ * 401 means their session expired mid-payment, not that the order is gone. */
+function confirmationErrorText(error: unknown): string {
+  const status = apiErrorStatus(error);
+  if (status === 401) return 'Your session expired. Please sign in again to see your order.';
+  if (status === 403 || status === 404) return 'Order not found.';
+  return 'Could not check your order status. Please refresh this page.';
 }
 
 function OrderConfirmationView({ orderId }: { orderId: string }) {
@@ -57,15 +66,13 @@ function OrderConfirmationView({ orderId }: { orderId: string }) {
     },
   );
 
-  const notFound = isError && axios.isAxiosError(error) && [401, 403, 404].includes(error.response?.status ?? 0);
-
   return (
     <PageLayout title="Order Confirmation" back={{ to: '/events' }}>
       {isPending && <SkeletonText lines={4} />}
 
       {isError && (
         <div role="alert" className="alert alert-error">
-          <span>{notFound ? 'Order not found.' : 'Could not check your order status. Please refresh this page.'}</span>
+          <span>{confirmationErrorText(error)}</span>
         </div>
       )}
 

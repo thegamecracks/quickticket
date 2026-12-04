@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router';
 import { useCreateCheckout, useGetEvent, useGetEventTicketsSold } from '../../api';
@@ -7,7 +6,7 @@ import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
-import { formatApiError } from '../../lib/apiErrors';
+import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
@@ -58,7 +57,7 @@ function EventDetailView({ id }: { id: string }) {
       // Send the buyer to Stripe's hosted checkout page.
       window.location.assign(created.url);
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.status === 401) {
+      if (apiErrorStatus(err) === 401) {
         setPurchaseError('Please sign in to purchase tickets.');
       } else {
         setPurchaseError(formatApiError(err, 'Could not start checkout. Please try again.'));
@@ -175,7 +174,7 @@ function EventDetailView({ id }: { id: string }) {
                     className="btn btn-sm"
                     onClick={() => login(`${window.location.origin}/events/${event.id}`)}
                   >
-                    Sign in
+                    Sign in to purchase tickets
                   </button>
                 </div>
               ) : (

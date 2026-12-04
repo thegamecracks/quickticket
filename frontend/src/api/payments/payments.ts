@@ -119,15 +119,17 @@ export const useCreateCheckout = <TError = HTTPValidationError, TContext = unkno
  * Get a purchase order owned by the current user.
  *
  * The frontend's checkout success page polls this to confirm that the
- * webhook fulfilled the order and issued its tickets.
+ * webhook fulfilled the order and issued its tickets. Orders outside the
+ * caller's reach 404 rather than 403, so the response does not reveal
+ * whether a purchase order exists.
  * @summary Get Purchase Order
  */
 export const getPurchaseOrder = ({ orderId }: GetPurchaseOrderPathParameters, signal?: AbortSignal) => {
-  return specApi<PurchaseOrderRead>({ url: `/api/payments/orders/${orderId}`, method: 'GET', signal });
+  return specApi<PurchaseOrderRead>({ url: `/api/payments/purchase-orders/${orderId}`, method: 'GET', signal });
 };
 
 export const getGetPurchaseOrderQueryKey = ({ orderId }: GetPurchaseOrderPathParameters) => {
-  return [`/api/payments/orders/${orderId}`] as const;
+  return [`/api/payments/purchase-orders/${orderId}`] as const;
 };
 
 export const getGetPurchaseOrderQueryOptions = <
@@ -158,7 +160,9 @@ export type GetPurchaseOrderQueryError = HTTPValidationError;
  * Get a purchase order owned by the current user.
  *
  * The frontend's checkout success page polls this to confirm that the
- * webhook fulfilled the order and issued its tickets.
+ * webhook fulfilled the order and issued its tickets. Orders outside the
+ * caller's reach 404 rather than 403, so the response does not reveal
+ * whether a purchase order exists.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
@@ -180,7 +184,9 @@ export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchas
  * Get a purchase order owned by the current user.
  *
  * The frontend's checkout success page polls this to confirm that the
- * webhook fulfilled the order and issued its tickets.
+ * webhook fulfilled the order and issued its tickets. Orders outside the
+ * caller's reach 404 rather than 403, so the response does not reveal
+ * whether a purchase order exists.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
@@ -202,7 +208,9 @@ export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchas
  * Get a purchase order owned by the current user.
  *
  * The frontend's checkout success page polls this to confirm that the
- * webhook fulfilled the order and issued its tickets.
+ * webhook fulfilled the order and issued its tickets. Orders outside the
+ * caller's reach 404 rather than 403, so the response does not reveal
+ * whether a purchase order exists.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
@@ -214,7 +222,9 @@ export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchas
  * Get a purchase order owned by the current user.
  *
  * The frontend's checkout success page polls this to confirm that the
- * webhook fulfilled the order and issued its tickets.
+ * webhook fulfilled the order and issued its tickets. Orders outside the
+ * caller's reach 404 rather than 403, so the response does not reveal
+ * whether a purchase order exists.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(

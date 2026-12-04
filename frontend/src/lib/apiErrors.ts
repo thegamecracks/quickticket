@@ -17,6 +17,15 @@ function formatDetail(detail: string | ValidationError[] | undefined, fallback: 
 }
 
 /**
+ * Get the HTTP status code from a failed API request, if any.
+ * Non-axios errors (and requests that never got a response) have none.
+ */
+export function apiErrorStatus(error: unknown): number | undefined {
+  if (axios.isAxiosError(error)) return error.response?.status;
+  return undefined;
+}
+
+/**
  * Format a human-readable message from a failed API request, e.g. to show
  * in a toast. Non-API errors (and responses without `detail`) fall back to
  * the given message.

@@ -16,7 +16,6 @@ export interface PurchaseOrderRead {
   quantity: number;
   amount_total: Money;
   status: PurchaseOrderStatus;
-  stripe_session_id?: string | null;
   created_at: string;
   completed_at?: string | null;
 }
