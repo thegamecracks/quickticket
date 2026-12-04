@@ -7,6 +7,7 @@
 
 export interface PartialOrganization {
   id: string;
+  public_id: string;
   created_at: string;
   display_name: string;
 }

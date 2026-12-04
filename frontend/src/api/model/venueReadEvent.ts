@@ -8,6 +8,7 @@ import type { Money } from './money';
 
 export interface VenueReadEvent {
   id: string;
+  public_id: string;
   created_at: string;
   display_name: string;
   description: string;
