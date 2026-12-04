@@ -13,6 +13,7 @@ from quickticket.models.base import Base
 from quickticket.models.types import (
     AddressID,
     NotificationID,
+    Point,
     UserID,
     can_cascade_delete,
     current_timestamp,
@@ -148,11 +149,8 @@ class Address(Base, kw_only=True, repr=False):
         default=None,
         index=True,
     )
-    line_1: Mapped[str_128]
-    line_2: Mapped[str_128]
-    city: Mapped[str_128]
-    province: Mapped[str_128]
-    postal_code: Mapped[str_128]
+    display_name: Mapped[str_128]
+    location_coords: Mapped[Point]
 
     # Relationships
     user: Mapped[User] = relationship(

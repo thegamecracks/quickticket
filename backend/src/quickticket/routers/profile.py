@@ -1,10 +1,9 @@
 """Routes for the current user's profile and related collections."""
 
 import logging
-from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import MISSING, AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import MISSING, AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
@@ -17,10 +16,11 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMember,
     OrganizationMemberPermissions,
+    Point,
     User,
     UserID,
 )
-from quickticket.validators import filter_oneline_field
+from quickticket.validators import DisplayNameField
 
 router = APIRouter(tags=["Profiles"])
 log = logging.getLogger(__name__)
@@ -28,39 +28,22 @@ log = logging.getLogger(__name__)
 
 class ProfileAddress(BaseModel):
     id: AddressID
-    line_1: str
-    line_2: str
-    city: str
-    province: str
-    postal_code: str
-
-
-AddressLine = Annotated[
-    str,
-    AfterValidator(filter_oneline_field),
-    Field(min_length=1, max_length=128),
-]
-AddressLineOptional = Annotated[str, AfterValidator(filter_oneline_field), Field(max_length=128)]
+    display_name: str
+    location_coords: Point
 
 
 class ProfileAddressCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    line_1: AddressLine
-    line_2: AddressLineOptional = ""
-    city: AddressLine
-    province: AddressLine
-    postal_code: AddressLine
+    display_name: DisplayNameField
+    location_coords: Point
 
 
 class ProfileAddressUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    line_1: AddressLine | MISSING = MISSING
-    line_2: AddressLineOptional | MISSING = MISSING
-    city: AddressLine | MISSING = MISSING
-    province: AddressLine | MISSING = MISSING
-    postal_code: AddressLine | MISSING = MISSING
+    display_name: DisplayNameField | MISSING = MISSING
+    location_coords: Point | MISSING = MISSING
 
 
 class ProfileOrganizationMember(BaseModel):
@@ -122,7 +105,11 @@ async def create_profile_address(
     response: Response,
 ) -> Address:
     """Create a new address for the current user."""
-    address_orm = Address(user_id=user.id, **address.model_dump())
+    address_orm = Address(
+        user_id=user.id,
+        display_name=address.display_name,
+        location_coords=address.location_coords,
+    )
     session.add(address_orm)
     await session.flush()
 

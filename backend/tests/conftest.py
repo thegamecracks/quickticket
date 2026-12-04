@@ -37,7 +37,7 @@ from quickticket.dependencies.db import (
 )
 from quickticket.dependencies.images import MIN_FILESIZE
 from quickticket.dependencies.store import Store, get_object_store
-from quickticket.models import Address, Base, User
+from quickticket.models import Address, Base, Point, User
 from quickticket.settings import (
     CacheSettings,
     DatabaseSettings,
@@ -345,11 +345,8 @@ async def app(
             email="test.user@example.com",
             addresses=[
                 Address(
-                    line_1="123 Test Street",
-                    line_2="Unit 4",
-                    city="Testville",
-                    province="Ontario",
-                    postal_code="A1B 2C3",
+                    display_name="Test Location",
+                    location_coords=Point(lat=45.4215, lng=-75.6972),
                 ),
             ],
         )

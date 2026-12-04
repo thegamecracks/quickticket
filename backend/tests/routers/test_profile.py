@@ -15,6 +15,7 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMember,
     OrganizationMemberPermissions,
+    Point,
     User,
     UserID,
 )
@@ -70,26 +71,20 @@ async def other_user(make_session: async_sessionmaker[AsyncSession]) -> User:
     return other_user
 
 
-def address_payload(address: Address) -> dict[str, str]:
-    """Return the wire shape of an address, without the ORM-only ``user_id``."""
+def address_payload(address: Address) -> dict[str, object]:
+    """Return the wire shape of a saved address."""
     return {
         "id": str(address.id),
-        "line_1": address.line_1,
-        "line_2": address.line_2,
-        "city": address.city,
-        "province": address.province,
-        "postal_code": address.postal_code,
+        "display_name": address.display_name,
+        "location_coords": address.location_coords.model_dump(),
     }
 
 
 def new_address_payload(**overrides: object) -> dict[str, object]:
     """Build a valid create-address payload, with optional field overrides."""
     payload: dict[str, object] = {
-        "line_1": "4 Fourth Street",
-        "line_2": "Unit 4",
-        "city": "Testville",
-        "province": "Ontario",
-        "postal_code": "J1K 2L3",
+        "display_name": "Testville Community Centre",
+        "location_coords": {"lat": 45.4215, "lng": -75.6972},
     }
     payload.update(overrides)
     return payload
@@ -119,29 +114,20 @@ async def seed_addresses(
     address_a2 = Address(
         id=ADDRESS_A2_ID,
         user_id=user.id,
-        line_1="2 Second Street",
-        line_2="Unit 2",
-        city="Testville",
-        province="Ontario",
-        postal_code="D4E 5F6",
+        display_name="Work",
+        location_coords=Point(lat=45.5, lng=-75.7),
     )
     address_a1 = Address(
         id=ADDRESS_A1_ID,
         user_id=user.id,
-        line_1="1 First Street",
-        line_2="Unit 1",
-        city="Testville",
-        province="Ontario",
-        postal_code="A1B 2C3",
+        display_name="Home",
+        location_coords=Point(lat=45.4, lng=-75.6),
     )
     other_address = Address(
         id=ADDRESS_B1_ID,
         user_id=other_user.id,
-        line_1="3 Third Street",
-        line_2="Unit 3",
-        city="Otherville",
-        province="Quebec",
-        postal_code="G7H 8I9",
+        display_name="Other Place",
+        location_coords=Point(lat=46.8, lng=-71.2),
     )
     async with make_session.begin() as session:
         session.add_all([address_a2, address_a1, other_address])
@@ -306,7 +292,7 @@ async def test_profile_organization_members_returns_only_current_user(
     [
         ("POST", "/api/profile/@me/addresses", new_address_payload()),
         ("GET", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", None),
-        ("PATCH", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", {"city": "Otherville"}),
+        ("PATCH", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", {"display_name": "Other Place"}),
         ("DELETE", f"/api/profile/@me/addresses/{ADDRESS_A1_ID}", None),
     ],
 )
@@ -346,16 +332,6 @@ async def test_create_profile_address(
         assert address_payload(address) == data
 
 
-async def test_create_profile_address_defaults_line_2(client: AsyncClient) -> None:
-    payload = new_address_payload()
-    del payload["line_2"]
-
-    response = await client.post("/api/profile/@me/addresses", json=payload)
-
-    assert response.status_code == 201
-    assert response.json()["line_2"] == ""
-
-
 async def test_create_profile_address_rejects_user_id(
     user: User,
     client: AsyncClient,
@@ -373,7 +349,7 @@ async def test_create_profile_address_rejects_user_id(
     )
 
 
-@pytest.mark.parametrize("field", ["line_1", "city", "province", "postal_code"])
+@pytest.mark.parametrize("field", ["display_name", "location_coords"])
 async def test_create_profile_address_requires_field(
     client: AsyncClient,
     field: str,
@@ -391,33 +367,29 @@ async def test_create_profile_address_requires_field(
     )
 
 
-@pytest.mark.parametrize("field", ["line_1", "city", "province", "postal_code"])
-async def test_create_profile_address_rejects_blank_field(
-    client: AsyncClient,
-    field: str,
-) -> None:
+async def test_create_profile_address_rejects_blank_name(client: AsyncClient) -> None:
     response = await client.post(
         "/api/profile/@me/addresses",
-        json=new_address_payload(**{field: "   "}),
+        json=new_address_payload(display_name="   "),
     )
 
     assert_validation_error(
         response,
-        loc=["body", field],
+        loc=["body", "display_name"],
         error_type="too_short",
-        msg_contains="at least 1 item",
+        msg_contains="at least 3 items",
     )
 
 
 async def test_create_profile_address_rejects_long_field(client: AsyncClient) -> None:
     response = await client.post(
         "/api/profile/@me/addresses",
-        json=new_address_payload(line_1="a" * 129),
+        json=new_address_payload(display_name="a" * 129),
     )
 
     assert_validation_error(
         response,
-        loc=["body", "line_1"],
+        loc=["body", "display_name"],
         error_type="too_long",
         msg_contains="at most 128 items",
     )
@@ -468,20 +440,20 @@ async def test_edit_profile_address(
 
     response = await client.patch(
         f"/api/profile/@me/addresses/{address_a1.id}",
-        json={"city": "Newville"},
+        json={"display_name": "New Name"},
     )
 
     assert response.status_code == 200
-    assert response.json() == {**address_payload(address_a1), "city": "Newville"}
+    assert response.json() == {**address_payload(address_a1), "display_name": "New Name"}
 
     async with make_session.begin() as session:
         updated = await session.get(Address, address_a1.id)
         assert updated is not None
-        assert updated.city == "Newville"
-        assert updated.line_1 == address_a1.line_1
+        assert updated.display_name == "New Name"
+        assert updated.location_coords == address_a1.location_coords
 
 
-async def test_edit_profile_address_clears_line_2(
+async def test_edit_profile_address_updates_coords(
     user: User,
     other_user: User,
     client: AsyncClient,
@@ -491,11 +463,16 @@ async def test_edit_profile_address_clears_line_2(
 
     response = await client.patch(
         f"/api/profile/@me/addresses/{address_a1.id}",
-        json={"line_2": ""},
+        json={"location_coords": {"lat": 40.0, "lng": -80.0}},
     )
 
     assert response.status_code == 200
-    assert response.json()["line_2"] == ""
+    assert response.json()["location_coords"] == {"lat": 40.0, "lng": -80.0}
+
+    async with make_session.begin() as session:
+        updated = await session.get(Address, address_a1.id)
+        assert updated is not None
+        assert updated.location_coords == Point(lat=40.0, lng=-80.0)
 
 
 async def test_edit_profile_address_requires_change(
@@ -518,7 +495,7 @@ async def test_edit_profile_address_requires_change(
 async def test_edit_profile_address_not_found(client: AsyncClient) -> None:
     response = await client.patch(
         f"/api/profile/@me/addresses/{MISSING_ADDRESS_ID}",
-        json={"city": "Newville"},
+        json={"display_name": "New Name"},
     )
 
     assert response.status_code == 404
@@ -535,7 +512,7 @@ async def test_edit_profile_address_hides_other_user(
 
     response = await client.patch(
         f"/api/profile/@me/addresses/{other_address.id}",
-        json={"city": "Hijacked"},
+        json={"display_name": "Hijacked"},
     )
 
     assert response.status_code == 404
@@ -544,7 +521,7 @@ async def test_edit_profile_address_hides_other_user(
     async with make_session.begin() as session:
         unchanged = await session.get(Address, other_address.id)
         assert unchanged is not None
-        assert unchanged.city == other_address.city
+        assert unchanged.display_name == other_address.display_name
 
 
 async def test_edit_profile_address_rejects_user_id(
@@ -578,14 +555,14 @@ async def test_edit_profile_address_rejects_blank_field(
 
     response = await client.patch(
         f"/api/profile/@me/addresses/{address_a1.id}",
-        json={"city": "   "},
+        json={"display_name": "   "},
     )
 
     assert_validation_error(
         response,
-        loc=["body", "city"],
+        loc=["body", "display_name"],
         error_type="too_short",
-        msg_contains="at least 1 item",
+        msg_contains="at least 3 items",
     )
 
 
