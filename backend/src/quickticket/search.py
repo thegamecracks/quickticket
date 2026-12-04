@@ -4,17 +4,18 @@ All Meilisearch access goes through :class:`SearchClient`, which owns the SDK
 client and translates its errors.
 
 The specs defined here describe the key and indexes the CLI provisions,
-and :func:`build_event_document` builds the documents the sync task writes.
+:func:`build_event_document` builds the documents the sync task writes, and
+:func:`reindex_events` rebuilds the events index from the database.
 
 """
 
 import logging
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import anyio
 from meilisearch_python_sdk import AsyncClient
@@ -24,10 +25,15 @@ from meilisearch_python_sdk.errors import (
     MeilisearchTimeoutError,
 )
 from meilisearch_python_sdk.models.client import KeyCreate, KeyUpdate
+from meilisearch_python_sdk.models.documents import DocumentsInfo
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
+from meilisearch_python_sdk.models.task import TaskInfo, TaskResult
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from quickticket.models import Event, EventID
+from quickticket.models import Event, EventID, Venue
 from quickticket.settings import SearchSettings
 
 __all__ = (
@@ -35,7 +41,9 @@ __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
     "EVENTS_INDEX_SPEC",
     "EVENTS_INDEX_UID",
+    "INDEX_TASK_TIMEOUT_MS",
     "PROVISION_TASK_TIMEOUT_MS",
+    "REINDEX_BATCH_SIZE",
     "SEARCH_INDEX_SPECS",
     "SEARCH_KEY_ACTIONS",
     "SEARCH_KEY_DESCRIPTION",
@@ -49,6 +57,7 @@ __all__ = (
     "SearchKeyError",
     "SearchKeySpec",
     "build_event_document",
+    "reindex_events",
 )
 
 log = logging.getLogger(__name__)
@@ -58,6 +67,12 @@ CLIENT_TIMEOUT = 5
 
 PROVISION_TASK_TIMEOUT_MS = 30_000
 """How long to wait for a provisioning task to finish, in milliseconds."""
+
+INDEX_TASK_TIMEOUT_MS = 60_000
+"""How long to wait for a document indexing task to finish, in milliseconds."""
+
+REINDEX_BATCH_SIZE = 1000
+"""How many events to read from the database and send per indexing batch."""
 
 SEARCH_KEY_UID = "00000000-0000-4000-8000-000000000000"
 """The UID identifying the search-only key managed by QuickTicket.
@@ -310,6 +325,42 @@ class SearchClient:
             error=SearchError,
         )
 
+    async def require_event_index(self) -> None:
+        """Ensure the events index exists before documents are written.
+
+        Meilisearch creates an index from the first document it receives, which
+        would leave the index without the settings ``search init-indexes``
+        applies. Refusing here keeps provisioning in one command.
+
+        :raises SearchError: If the index is missing or Meilisearch rejects the request.
+        """
+        index = await self._call(
+            "get index",
+            self._client.get_raw_index(EVENTS_INDEX_UID),
+            error=SearchError,
+        )
+        if index is None:
+            raise SearchError(
+                f"The {EVENTS_INDEX_UID!r} index does not exist. "
+                "Run `quickticket search init-indexes` first.",
+            )
+
+    async def add_event_documents(self, documents: Sequence[dict[str, Any]]) -> None:
+        """Add or replace a batch of event search documents.
+
+        :param documents: The documents built by :func:`build_event_document`.
+        :raises SearchError: If Meilisearch rejects the documents or their task fails.
+        """
+        task = cast(
+            TaskInfo,
+            await self._call(
+                "index event documents",
+                self._client.index(EVENTS_INDEX_UID).add_documents(list(documents)),
+                error=SearchError,
+            ),
+        )
+        await self._wait_for_task(task.task_uid, action="index event documents")
+
     async def delete_event_document(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
 
@@ -322,6 +373,62 @@ class SearchClient:
             error=SearchError,
             missing_ok=True,
         )
+
+    async def delete_event_documents(self, event_ids: Sequence[str]) -> None:
+        """Remove a batch of event search documents.
+
+        :param event_ids: The IDs of the documents to remove.
+        :raises SearchError: If Meilisearch rejects the deletion or its task fails.
+        """
+        task = cast(
+            TaskInfo,
+            await self._call(
+                "delete event documents",
+                self._client.index(EVENTS_INDEX_UID).delete_documents(list(event_ids)),
+                error=SearchError,
+            ),
+        )
+        await self._wait_for_task(task.task_uid, action="delete event documents")
+
+    async def prune_event_documents(self, keep_ids: Collection[str]) -> int:
+        """Delete the documents whose events are no longer in the database.
+
+        The whole index is read before anything is deleted, because each
+        deletion would otherwise shift the offsets of the pages still to read.
+
+        :param keep_ids: The IDs of the documents that still have an event.
+        :returns: The number of documents deleted.
+        :raises SearchError: If Meilisearch rejects a request or a task fails.
+        """
+        index = self._client.index(EVENTS_INDEX_UID)
+        stale_ids: list[str] = []
+        offset = 0
+        while True:
+            page = cast(
+                DocumentsInfo,
+                await self._call(
+                    "list event documents",
+                    index.get_documents(
+                        fields=["id"],
+                        offset=offset,
+                        limit=REINDEX_BATCH_SIZE,
+                    ),
+                    error=SearchError,
+                ),
+            )
+            stale_ids.extend(
+                str(document["id"])
+                for document in page.results
+                if str(document["id"]) not in keep_ids
+            )
+            offset += len(page.results)
+            if not page.results or offset >= page.total:
+                break
+
+        for start in range(0, len(stale_ids), REINDEX_BATCH_SIZE):
+            await self.delete_event_documents(stale_ids[start : start + REINDEX_BATCH_SIZE])
+
+        return len(stale_ids)
 
     async def _provision_key_once(self, *, spec: SearchKeySpec) -> None:
         key = await self._call(
@@ -406,6 +513,26 @@ class SearchClient:
             error=SearchIndexError,
         )
 
+    async def _wait_for_task(self, task_uid: int, *, action: str) -> None:
+        """Wait for a task, reporting a failed or canceled task as an error."""
+        result = cast(
+            TaskResult,
+            await self._call(
+                action,
+                self._client.wait_for_task(
+                    task_uid,
+                    timeout_in_ms=INDEX_TASK_TIMEOUT_MS,
+                ),
+                error=SearchError,
+                retryable=False,
+            ),
+        )
+        if result.status == "failed":
+            detail = (result.error or {}).get("message", "unknown error")
+            raise SearchError(f"Failed to {action}: {detail}")
+        if result.status == "canceled":
+            raise SearchError(f"Failed to {action}: the task was canceled")
+
     async def _call[T](
         self,
         action: str,
@@ -436,6 +563,44 @@ class SearchClient:
             raise error(f"Failed to {action}: {exc}") from exc
         except ValidationError as exc:
             raise error(f"Invalid response from Meilisearch: {exc}") from exc
+
+
+async def reindex_events(session: AsyncSession, client: SearchClient) -> None:
+    """Rebuild the events index from every event in the database.
+
+    Documents are written before stale ones are pruned, so the index stays
+    searchable throughout and a failed run leaves a superset of the correct
+    documents rather than an empty index. The remaining race is a sync task
+    that read a since-deleted event landing after the prune.
+
+    :param session: The session used to read the events.
+    :param client: The client used to write the documents.
+    :raises SearchError: If Meilisearch rejects a document or a task fails.
+    """
+    indexed_ids: set[str] = set()
+    last_id: EventID | None = None
+    await client.require_event_index()
+    while True:
+        statement = (
+            select(Event)
+            .options(selectinload(Event.venue).selectinload(Venue.organization))
+            .order_by(Event.id)
+            .limit(REINDEX_BATCH_SIZE)
+        )
+        if last_id is not None:
+            statement = statement.where(Event.id > last_id)
+
+        events = (await session.scalars(statement)).all()
+        if not events:
+            break
+
+        await client.add_event_documents([build_event_document(event) for event in events])
+        indexed_ids.update(str(event.id) for event in events)
+        last_id = events[-1].id
+        log.info("Indexed %d events (%d total)", len(events), len(indexed_ids))
+
+    removed = await client.prune_event_documents(indexed_ids)
+    log.info("Reindexed %d events, removed %d stale documents", len(indexed_ids), removed)
 
 
 def _translate(

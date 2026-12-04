@@ -78,6 +78,34 @@ def init_indexes() -> None:
     _provision(SearchClient.provision_indexes)
 
 
+@search.command("reindex")
+def reindex() -> None:
+    """Rebuild the events search index from the database."""
+    from fastapi_injectable import async_get_injected_obj  # noqa: PLC0415
+
+    from quickticket.app import create_app_for_dependency_injection  # noqa: PLC0415
+    from quickticket.dependencies.db import get_async_sessionmaker  # noqa: PLC0415
+    from quickticket.search import SearchClient, SearchError, reindex_events  # noqa: PLC0415
+
+    settings = _load_settings()
+    search = _require_search(settings)
+
+    async def rebuild() -> None:
+        async with create_app_for_dependency_injection(settings):
+            make_session = await async_get_injected_obj(get_async_sessionmaker)
+            async with (
+                SearchClient.from_settings(search) as client,
+                make_session.begin() as session,
+            ):
+                await reindex_events(session, client)
+
+    logging.basicConfig(format="{message}", style="{", level=logging.INFO)
+    try:
+        asyncio.run(rebuild())
+    except SearchError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 def _provision(call: ProvisionCall) -> None:
     """Run a provisioning call against the configured Meilisearch instance.
 
