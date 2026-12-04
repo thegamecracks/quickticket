@@ -32,20 +32,6 @@ class ProfileAddress(BaseModel):
     location_coords: Point
 
 
-class ProfileAddressCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    display_name: DisplayNameField
-    location_coords: Point
-
-
-class ProfileAddressUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    display_name: DisplayNameField | MISSING = MISSING
-    location_coords: Point | MISSING = MISSING
-
-
 class ProfileOrganizationMember(BaseModel):
     organization_id: OrganizationID
     user_id: UserID
@@ -89,6 +75,13 @@ async def _get_profile_address(
     return address
 
 
+class ProfileAddressCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayNameField
+    location_coords: Point
+
+
 @router.post(
     "/@me/addresses",
     response_model=ProfileAddress,
@@ -127,6 +120,13 @@ async def get_profile_address(
 ) -> Address:
     """Get one of the current user's addresses."""
     return await _get_profile_address(session, user, address_id)
+
+
+class ProfileAddressUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayNameField | MISSING = MISSING
+    location_coords: Point | MISSING = MISSING
 
 
 @router.patch(
