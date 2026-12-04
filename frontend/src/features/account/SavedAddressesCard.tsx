@@ -87,6 +87,7 @@ function AddressPickerModal({
               dialogRef.current?.close();
               onPick(place);
             }}
+            inline
           />
         </PlacesProvider>
 

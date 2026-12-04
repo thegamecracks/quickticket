@@ -41,6 +41,7 @@ export default function PlaceAutocomplete({
   placeholder,
   disabled,
   dropUp,
+  inline,
 }: {
   id: string;
   label?: ReactNode;
@@ -51,6 +52,11 @@ export default function PlaceAutocomplete({
   disabled?: boolean;
   /** Opens the suggestion list above the input instead of below it. */
   dropUp?: boolean;
+  /**
+   * Renders the suggestion list in the document flow instead of as an
+   * overlay, so the surrounding container (e.g. a modal) grows to fit it.
+   */
+  inline?: boolean;
 }) {
   const places = useMapsLibrary('places');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -211,8 +217,12 @@ export default function PlaceAutocomplete({
         <div
           id={`${id}-listbox`}
           role="listbox"
-          style={dropUp ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }}
-          className="absolute z-20 max-h-72 w-full overflow-auto rounded-xl border border-base-300 bg-base-100 py-1 shadow-lg"
+          style={inline ? undefined : dropUp ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }}
+          className={
+            inline
+              ? 'mt-1 max-h-72 w-full overflow-auto rounded-xl border border-base-300 bg-base-100 py-1'
+              : 'absolute z-20 max-h-72 w-full overflow-auto rounded-xl border border-base-300 bg-base-100 py-1 shadow-lg'
+          }
         >
           {suggestions.map((suggestion, index) => {
             const prediction = suggestion.placePrediction;
