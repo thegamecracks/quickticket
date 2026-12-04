@@ -164,7 +164,8 @@ headers. Pinning the envelope belongs in `tests/test_app.py`.
 `mock_http_client` handler, returning the list of requests the app sent. Pass
 `None` to leave search unconfigured. `tests/search/test_client.py` tests
 `SearchClient` directly against `httpx2.MockTransport` instead, since it wraps a
-client rather than a dependency.
+client rather than a dependency. `tests/search/test_documents.py` pins the event
+document and the index settings derived from it.
 
 ### asynctasq
 

@@ -54,8 +54,8 @@ the subclass if the SDK starts accepting `uid`.
 
 `quickticket search init-indexes` creates the indexes declared in
 `SEARCH_INDEX_SPECS` (`src/quickticket/search/documents.py`) and applies their
-settings. The settings are a `MeilisearchSettings` model rather than a raw dict, so a
-misspelled attribute fails type checking instead of being ignored by
+settings. The settings are a `MeilisearchSettings` model rather than a raw dict,
+so a misspelled attribute fails type checking instead of being ignored by
 Meilisearch. Settings are applied by that command rather than by the sync tasks,
 because Meilisearch reindexes a whole index whenever its searchable, filterable,
 or sortable attributes change.
@@ -90,6 +90,26 @@ state:
 The remaining race is a task that reads, stalls, and then writes landing after a
 task that read newer state. The window is one task's preemption between its read
 and its write.
+
+### The event document
+
+`EventDocument` (`src/quickticket/search/documents.py`) is the one declaration
+of what the `events` index stores. A field marked `SEARCHABLE`, `FILTERABLE`, or
+`SORTABLE` contributes its path to the index settings, and the field marked
+`PRIMARY_KEY` becomes the index's primary key, so `EVENTS_INDEX_SPEC` cannot
+drift from the document: adding an attribute to the document declares how
+Meilisearch may use it in the same line. Nested documents contribute dotted
+paths (`venue.display_name`, `ticket_price.amount`), and the `geo` field is
+serialized under Meilisearch's reserved `_geo` attribute, omitted entirely when
+the venue has no coordinates. Timestamps are UNIX epoch seconds because that is
+what Meilisearch sorts and filters.
+
+`EventDocument.from_event()` builds the document from an event, and
+`to_index_document()` serializes it to the JSON that is written. The event's
+venue and organization are embedded, so the eager-load chain lives next to the
+fields that read it: `load_event_for_document()` and
+`select_events_for_documents()` are the only supported ways to read events for a
+document, and callers cannot forget the relationships.
 
 ### Rebuilding the events index
 
@@ -163,9 +183,10 @@ whenever provisioning changes, and both the create and reuse branches of
 `init-indexes`.
 
 Route tests enable search with the `use_search` fixture and assert the
-dispatched task, not the request the task would send: `tests/tasks/test_search.py`
-owns the document shape. `test_create_event_commits_before_search_sync` pins
-the ordering between the session commit and the dispatch.
+dispatched task, not the request the task would send: `tests/search/test_documents.py`
+owns the document shape, and `tests/tasks/test_search.py` asserts the task
+writes what the shared loader builds. `test_create_event_commits_before_search_sync`
+pins the ordering between the session commit and the dispatch.
 
 `reindex_events` is covered at its own seam in `tests/search/test_client.py`:
 the real test database provides the events and a `MockTransport` stands in for
