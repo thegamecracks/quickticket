@@ -394,7 +394,7 @@ export const useCreateOrganization = <TError = void | HTTPValidationError, TCont
   return useMutation(getCreateOrganizationMutationOptions(options), queryClient);
 };
 /**
- * Get an organization by ID.
+ * Get an organization by public ID or UUID.
  * @summary Get Organization
  */
 export const getOrganization = ({ organizationId }: GetOrganizationPathParameters, signal?: AbortSignal) => {
@@ -433,7 +433,7 @@ export type GetOrganizationQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetOrganizationQueryError = HTTPValidationError;
 
 /**
- * Get an organization by ID.
+ * Get an organization by public ID or UUID.
  * @summary Get Organization
  */
 export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
@@ -452,7 +452,7 @@ export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganiza
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get an organization by ID.
+ * Get an organization by public ID or UUID.
  * @summary Get Organization
  */
 export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
@@ -471,7 +471,7 @@ export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganiza
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get an organization by ID.
+ * Get an organization by public ID or UUID.
  * @summary Get Organization
  */
 export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(
@@ -480,7 +480,7 @@ export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganiza
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get an organization by ID.
+ * Get an organization by public ID or UUID.
  * @summary Get Organization
  */
 export function useGetOrganization<TData = Awaited<ReturnType<typeof getOrganization>>, TError = HTTPValidationError>(

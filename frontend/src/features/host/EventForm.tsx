@@ -159,9 +159,11 @@ export default function EventForm({
 
     try {
       let eventId: string;
+      let eventPublicId: string;
 
       if (initialEvent) {
         eventId = initialEvent.id;
+        eventPublicId = initialEvent.public_id;
         await editEvent.mutateAsync({ pathParams: { eventId }, data: payload });
       } else {
         if (!shownVenue) {
@@ -172,6 +174,7 @@ export default function EventForm({
 
         const created = await createEvent.mutateAsync({ data: { ...payload, venue_id: shownVenue.id } });
         eventId = created.id;
+        eventPublicId = created.public_id;
       }
 
       const uploadFailed: string[] = [];
@@ -190,7 +193,7 @@ export default function EventForm({
         }
       }
 
-      navigate(`/events/${eventId}`, { state: uploadFailed.length ? { uploadFailed } : null });
+      navigate(`/events/${eventPublicId}`, { state: uploadFailed.length ? { uploadFailed } : null });
     } catch {
       // The global mutation cache already toasted the backend's reason;
       // keep a persistent fallback banner for when the toast is missed.

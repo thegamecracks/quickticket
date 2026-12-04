@@ -69,7 +69,7 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
             <button
               type="button"
               className="btn btn-outline btn-primary max-sm:col-start-2! max-sm:row-start-2! self-start sm:self-center sm:justify-self-end"
-              onClick={() => navigate(`/venue/${venue.id}`)}
+              onClick={() => navigate(`/venue/${venue.public_id}`)}
             >
               View
             </button>

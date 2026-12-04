@@ -352,7 +352,7 @@ export const useCreateEvent = <TError = HTTPValidationError, TContext = unknown>
   return useMutation(getCreateEventMutationOptions(options), queryClient);
 };
 /**
- * Get an event by ID.
+ * Get an event by public ID or UUID.
  * @summary Get Event
  */
 export const getEvent = ({ eventId }: GetEventPathParameters, signal?: AbortSignal) => {
@@ -384,7 +384,7 @@ export type GetEventQueryResult = NonNullable<Awaited<ReturnType<typeof getEvent
 export type GetEventQueryError = HTTPValidationError;
 
 /**
- * Get an event by ID.
+ * Get an event by public ID or UUID.
  * @summary Get Event
  */
 export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
@@ -399,7 +399,7 @@ export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get an event by ID.
+ * Get an event by public ID or UUID.
  * @summary Get Event
  */
 export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
@@ -414,7 +414,7 @@ export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get an event by ID.
+ * Get an event by public ID or UUID.
  * @summary Get Event
  */
 export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(
@@ -423,7 +423,7 @@ export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get an event by ID.
+ * Get an event by public ID or UUID.
  * @summary Get Event
  */
 export function useGetEvent<TData = Awaited<ReturnType<typeof getEvent>>, TError = HTTPValidationError>(

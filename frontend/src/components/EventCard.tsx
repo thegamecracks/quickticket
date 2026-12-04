@@ -25,7 +25,7 @@ export default function EventCard({ event, editHref }: EventCardProps) {
   const navigate = useNavigate();
 
   const handleViewEvent = () => {
-    navigate(`/events/${event.id}`);
+    navigate(`/events/${event.public_id}`);
   };
 
   return (

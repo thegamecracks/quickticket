@@ -144,7 +144,7 @@ function EventDetailView({ id }: { id: string }) {
               <h3 className="font-semibold text-xl">
                 <span className="text-2xl font-semibold block">
                   Location{' '}
-                  <Link className="link link-primary" to={`/venue/${event.venue.id}`}>
+                  <Link className="link link-primary" to={`/venue/${event.venue.public_id}`}>
                     {event.venue.location_name}
                   </Link>
                 </span>

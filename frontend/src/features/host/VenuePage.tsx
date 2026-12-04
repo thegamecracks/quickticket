@@ -67,7 +67,7 @@ function VenuePageView({ id }: { id: string }) {
         </figure>
         <span className="text-2xl font-semibold block">
           Venue owned by{' '}
-          <Link className="link link-primary" to={`/organization/${venue.organization.id}`}>
+          <a className="link link-primary" href={`/organization/${venue.organization.public_id}`}>
             {venue.organization.display_name}
           </Link>
         </span>

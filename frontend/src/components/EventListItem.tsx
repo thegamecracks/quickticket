@@ -12,7 +12,7 @@ export default function EventListItem({ event }: EventListItemProps) {
   const navigate = useNavigate();
 
   const handleViewEvent = () => {
-    navigate(`/events/${event.id}`);
+    navigate(`/events/${event.public_id}`);
   };
 
   return (

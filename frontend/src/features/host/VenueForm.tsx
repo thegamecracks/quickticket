@@ -345,7 +345,7 @@ function VenueFormBody({
       if (onCreated) {
         onCreated(created);
       } else {
-        navigate(`/venue/${created.id}`);
+        navigate(`/venue/${created.public_id}`);
       }
     } catch {
       // The global mutation cache already toasted the backend's reason.
@@ -558,7 +558,7 @@ function VenueFormBody({
                   type="button"
                   className="btn btn-ghost"
                   disabled={saving}
-                  onClick={() => navigate(`/venue/${venue?.id}`)}
+                  onClick={() => navigate(`/venue/${venue?.public_id}`)}
                 >
                   Cancel
                 </button>
@@ -593,7 +593,7 @@ function VenueFormBody({
   return (
     <PageLayout
       title={isEdit ? 'Edit Venue' : 'Create Venue'}
-      back={isEdit && venue ? { to: `/venue/${venue.id}` } : undefined}
+      back={isEdit && venue ? { to: `/venue/${venue.public_id}` } : undefined}
     >
       {content}
     </PageLayout>
