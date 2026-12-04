@@ -20,10 +20,17 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    # Locations saved before this migration only kept their coordinates, so the
-    # column is nullable rather than given a placeholder address.
+    # Locations saved before this migration have no address, so they read back
+    # blank like every other required string column.
     with op.batch_alter_table("location", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("formatted_address", sa.String(length=256), nullable=False))
+        batch_op.add_column(
+            sa.Column(
+                "formatted_address",
+                sa.String(length=256),
+                server_default=sa.text("('')"),
+                nullable=False,
+            ),
+        )
 
 
 def downgrade() -> None:
