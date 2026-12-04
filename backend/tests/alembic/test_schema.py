@@ -5,12 +5,28 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 def test_migrations_match_models(alembic_config: Config) -> None:
     """A fresh migration must leave no autogenerate diff against the models."""
     command.upgrade(alembic_config, "head")
     command.check(alembic_config)
+
+
+def test_migrations_run_after_an_async_fixture(
+    alembic_config: Config,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """Migration commands must work in a session that used an async fixture.
+
+    Requesting ``make_session`` creates the session-scoped engine, which keeps
+    AnyIO's pytest runner leased for the rest of the session. While leased, its
+    "current async library" marker is set even though no loop is running, which
+    made the migration environment refuse to start. Ordering the alembic tests
+    before every async test hid the problem.
+    """
+    command.upgrade(alembic_config, "head")
 
 
 def test_owner_unique_index_survives_migrations(

@@ -36,7 +36,7 @@ with no migration and a migration whose names drifted from the models. Postgres
 reports pre-existing JSON type differences, so run the check against the
 default SQLite database.
 
-Migration behavior tests live in `tests/alembic/` and run with
-`uv run pytest tests/alembic`.
+Migration behavior tests live in `tests/alembic/` and run as part of the
+normal suite; `uv run pytest tests/alembic` runs only those.
 
 Background and the full walkthrough: [`README.md`](../../README.md#creating-migrations).
