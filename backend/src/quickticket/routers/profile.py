@@ -102,6 +102,9 @@ async def create_profile_location(
     response: Response,
 ) -> Location:
     """Create a new location for the current user."""
+    # NOTE: The count and insert are not atomic, so concurrent requests can
+    # both pass this check and exceed LOCATION_LIMIT. See "Known gaps" in
+    # docs/architecture/backend.md for why the database does not enforce it.
     query = select(count()).where(Location.user_id == user.id)
     location_count = await session.scalar(query)
     assert location_count is not None

@@ -191,6 +191,9 @@ async def create_venue(
     controller = await get_organization_controller(session, user, venue.organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
+    # NOTE: The count and insert are not atomic, so concurrent requests can
+    # both pass this check and exceed VENUE_LIMIT. See "Known gaps" in
+    # docs/architecture/backend.md for why the database does not enforce it.
     venue_count = await session.scalar(
         select(count()).where(Venue.organization_id == controller.organization.id),
     )
