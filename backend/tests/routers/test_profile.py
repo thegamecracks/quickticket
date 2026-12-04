@@ -77,6 +77,7 @@ def location_payload(location: Location) -> dict[str, object]:
         "id": str(location.id),
         "display_name": location.display_name,
         "location_coords": location.location_coords.model_dump(),
+        "formatted_address": location.formatted_address,
         "created_at": isoformat(location.created_at),
     }
 
@@ -86,6 +87,7 @@ def new_location_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "display_name": "Testville Community Centre",
         "location_coords": {"lat": 45.4215, "lng": -75.6972},
+        "formatted_address": "123 Testville Road, Testville, ON K1A 0A1, Canada",
     }
     payload.update(overrides)
     return payload
@@ -118,8 +120,11 @@ async def seed_locations(
         user_id=user.id,
         display_name="Work",
         location_coords=Point(lat=45.5, lng=-75.7),
+        formatted_address="500 Work Street, Testville, ON K1A 0B2, Canada",
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
+    # One location keeps no formatted address, since locations saved before the
+    # column existed have none.
     location_a1 = Location(
         id=LOCATION_A1_ID,
         user_id=user.id,
@@ -330,10 +335,11 @@ async def test_create_profile_location(
     assert response.status_code == 201
     data = response.json()
 
-    assert set(data) == {"id", "created_at", "display_name", "location_coords"}
+    assert set(data) == {"id", "created_at", "display_name", "location_coords", "formatted_address"}
     assert data["created_at"] is not None
     assert data["display_name"] == payload["display_name"]
     assert data["location_coords"] == payload["location_coords"]
+    assert data["formatted_address"] == payload["formatted_address"]
     assert response.headers["location"] == f"https://test/api/profile/@me/locations/{data['id']}"
 
     async with make_session.begin() as session:
@@ -341,6 +347,18 @@ async def test_create_profile_location(
         assert location is not None
         assert location.user_id == user.id
         assert location_payload(location) == data
+
+
+async def test_create_profile_location_without_formatted_address(
+    client: AsyncClient,
+) -> None:
+    payload = new_location_payload()
+    del payload["formatted_address"]
+
+    response = await client.post("/api/profile/@me/locations", json=payload)
+
+    assert response.status_code == 201
+    assert response.json()["formatted_address"] is None
 
 
 async def test_create_profile_location_rejects_user_id(
@@ -403,6 +421,28 @@ async def test_create_profile_location_rejects_long_field(client: AsyncClient) -
         loc=["body", "display_name"],
         error_type="too_long",
         msg_contains="at most 128 items",
+    )
+
+
+@pytest.mark.parametrize(
+    ("formatted_address", "error_type"),
+    [("   ", "too_short"), ("a" * 257, "too_long")],
+)
+async def test_create_profile_location_rejects_bad_formatted_address(
+    client: AsyncClient,
+    formatted_address: str,
+    error_type: str,
+) -> None:
+    response = await client.post(
+        "/api/profile/@me/locations",
+        json=new_location_payload(formatted_address=formatted_address),
+    )
+
+    assert_validation_error(
+        response,
+        loc=["body", "formatted_address"],
+        error_type=error_type,
+        msg_contains="item",
     )
 
 
@@ -554,6 +594,32 @@ async def test_edit_profile_location_updates_coords(
         updated = await session.get(Location, location_a1.id)
         assert updated is not None
         assert updated.location_coords == Point(lat=40.0, lng=-80.0)
+
+
+async def test_edit_profile_location_sets_and_clears_formatted_address(
+    user: User,
+    other_user: User,
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    _, location_a1, _ = await seed_locations(make_session, user, other_user)
+    assert location_a1.formatted_address is None
+
+    response = await client.patch(
+        f"/api/profile/@me/locations/{location_a1.id}",
+        json={"formatted_address": "9 New Road, Testville, ON K1A 0C3, Canada"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["formatted_address"] == "9 New Road, Testville, ON K1A 0C3, Canada"
+
+    response = await client.patch(
+        f"/api/profile/@me/locations/{location_a1.id}",
+        json={"formatted_address": None},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["formatted_address"] is None
 
 
 async def test_edit_profile_location_requires_change(

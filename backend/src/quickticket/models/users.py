@@ -153,6 +153,7 @@ class Location(Base, kw_only=True, repr=False):
     location_coords: Mapped[Point]
 
     # Optional
+    formatted_address: Mapped[str | None] = mapped_column(String(256), default=None)
     created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
 
     # Relationships
