@@ -53,6 +53,7 @@ nav = [
   { "Contributing" = [
       { "Code of conduct" = "CODE_OF_CONDUCT.md" },
       { "Git conventions" = "docs/agents/git.md" },
+      { "Documentation site" = "docs/agents/docs.md" },
       { "Agent instructions" = [
           { "Repository" = "AGENTS.md" },
           { "Backend" = "backend/AGENTS.md" },
@@ -168,7 +169,8 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
   { "AGENTS.md" = "Repository-wide agent instructions" },
   { "backend/AGENTS.md" = "Backend agent instructions" },
   { "frontend/AGENTS.md" = "Frontend agent instructions" },
-  { "docs/agents/*.md" = "Git conventions" },
+  { "docs/agents/git.md" = "Git conventions" },
+  { "docs/agents/docs.md" = "Documentation site build" },
 ]
 
 [project.markdown_extensions]
