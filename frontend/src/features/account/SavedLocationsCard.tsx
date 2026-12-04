@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -14,42 +13,10 @@ import MapsProvider from '../../components/MapsProvider';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { reverseGeocodeAddress } from '../../lib/geocode';
 
-/** "43.6532, -79.3832" — shown until the coordinates resolve to an address. */
+/** "43.6532, -79.3832" — shown for locations saved before addresses were kept. */
 const formatCoords = (location: ProfileLocation): string =>
   `${location.location_coords.lat.toFixed(4)}, ${location.location_coords.lng.toFixed(4)}`;
-
-/**
- * Resolves each location's coordinates to a street address once, keeping
- * whatever has already been looked up.
- */
-function useAddressNames(locations: ProfileLocation[]): Record<string, string> {
-  const geocoding = useMapsLibrary('geocoding');
-  const [names, setNames] = useState<Record<string, string>>({});
-  const requested = useRef(new Set<string>());
-
-  useEffect(() => {
-    if (!geocoding) return;
-
-    let cancelled = false;
-
-    for (const location of locations) {
-      if (requested.current.has(location.id)) continue;
-      requested.current.add(location.id);
-
-      void reverseGeocodeAddress(geocoding, location.location_coords).then((address) => {
-        if (!cancelled && address) setNames((previous) => ({ ...previous, [location.id]: address }));
-      });
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [geocoding, locations]);
-
-  return names;
-}
 
 /**
  * Modal for adding or editing a saved location. Picking a place sets the
@@ -68,7 +35,7 @@ function LocationDialog({
   /** True when the location already has coordinates (edit mode). */
   hasCoords: boolean;
   saving: boolean;
-  onSave: (changes: { displayName: string; coords: PickedPlace['coords'] }) => void;
+  onSave: (changes: { displayName: string; coords: PickedPlace['coords']; address: string | null }) => void;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -85,7 +52,7 @@ function LocationDialog({
 
   const submit = () => {
     if (!canSave || saving) return;
-    onSave({ displayName: name.trim(), coords });
+    onSave({ displayName: name.trim(), coords, address: picked?.addressText ?? null });
   };
 
   return (
@@ -109,18 +76,20 @@ function LocationDialog({
           />
         </div>
 
-        <PlaceAutocomplete
-          id="locationPlace"
-          label={hasCoords ? 'Replace the location' : 'Location *'}
-          value={search}
-          onTextChange={setSearch}
-          onPick={(place) => {
-            setPicked(place);
-            // Offer the place's own name; a name already typed wins.
-            setName((previous) => (previous.trim() ? previous : place.displayName));
-          }}
-          inline
-        />
+        <MapsProvider libraries={['places']}>
+          <PlaceAutocomplete
+            id="locationPlace"
+            label={hasCoords ? 'Replace the location' : 'Location *'}
+            value={search}
+            onTextChange={setSearch}
+            onPick={(place) => {
+              setPicked(place);
+              // Offer the place's own name; a name already typed wins.
+              setName((previous) => (previous.trim() ? previous : place.displayName));
+            }}
+            inline
+          />
+        </MapsProvider>
 
         {coords == null && hasCoords && (
           <p className="text-sm text-muted">The saved map pin is kept unless you pick a place.</p>
@@ -147,14 +116,6 @@ function LocationDialog({
 
 /** Saved locations card: the user's own locations, stored by the profile API. */
 export default function SavedLocationsCard() {
-  return (
-    <MapsProvider libraries={['places', 'geocoding']}>
-      <SavedLocationsCardBody />
-    </MapsProvider>
-  );
-}
-
-function SavedLocationsCardBody() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data: locations, isPending } = useProfileLocations({
@@ -176,7 +137,6 @@ function SavedLocationsCardBody() {
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
 
   const rows = locations ?? [];
-  const addressNames = useAddressNames(rows);
   const activeRowId = rows.some((row) => row.id === activeId) ? activeId : (rows[0]?.id ?? null);
   const saving = createLocation.isPending || editLocation.isPending;
 
@@ -219,8 +179,8 @@ function SavedLocationsCardBody() {
 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{row.display_name}</p>
-                <p className="truncate text-xs text-muted" title={addressNames[row.id] ?? formatCoords(row)}>
-                  {addressNames[row.id] ?? formatCoords(row)}
+                <p className="truncate text-xs text-muted" title={row.formatted_address ?? formatCoords(row)}>
+                  {row.formatted_address ?? formatCoords(row)}
                 </p>
               </div>
 
@@ -267,10 +227,16 @@ function SavedLocationsCardBody() {
           hasCoords={false}
           saving={saving}
           onClose={() => setAdding(false)}
-          onSave={({ displayName, coords }) => {
+          onSave={({ displayName, coords, address }) => {
             if (!coords) return;
             createLocation.mutate(
-              { data: { display_name: displayName, location_coords: coords } },
+              {
+                data: {
+                  display_name: displayName,
+                  location_coords: coords,
+                  formatted_address: address,
+                },
+              },
               {
                 onSuccess: () => {
                   onSaved();
@@ -289,11 +255,13 @@ function SavedLocationsCardBody() {
           hasCoords={editing.location_coords != null}
           saving={saving}
           onClose={() => setEditing(null)}
-          onSave={({ displayName, coords }) => {
+          onSave={({ displayName, coords, address }) => {
             editLocation.mutate(
               {
                 pathParams: { locationId: editing.id },
-                data: coords ? { display_name: displayName, location_coords: coords } : { display_name: displayName },
+                data: coords
+                  ? { display_name: displayName, location_coords: coords, formatted_address: address }
+                  : { display_name: displayName },
               },
               {
                 onSuccess: () => {
