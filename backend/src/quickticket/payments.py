@@ -179,13 +179,20 @@ async def complete_purchase_order(
         await _fail_and_refund(session, stripe, order)
         return order
 
-    paid_cost = Money(amount=amount_total // order.quantity, currency=currency.upper())
-    for _ in range(order.quantity):
+    # The buyer is charged the order total, so the tickets must add up to it
+    # exactly. A total that does not divide by the quantity (discounts, taxes)
+    # leaves a remainder of up to quantity-1 cents, which is spread one cent
+    # across the first tickets rather than discarded.
+    base_cost, remainder = divmod(amount_total, order.quantity)
+    for index in range(order.quantity):
         session.add(
             Ticket(
                 event_id=order.event_id,
                 user_id=order.user_id,
-                paid_cost=paid_cost,
+                paid_cost=Money(
+                    amount=base_cost + (1 if index < remainder else 0),
+                    currency=currency.upper(),
+                ),
                 order_id=order.id,
             ),
         )

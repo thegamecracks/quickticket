@@ -43,6 +43,9 @@ class Ticket(Base, kw_only=True, repr=False):
         index=True,
     )
     paid_cost: Mapped[Money]
+    """What this ticket cost the attendee, which need not match the event's
+    current ticket price. Tickets of one purchase order together add up to the
+    order's total."""
 
     # Optional
     order_id: Mapped[PurchaseOrderID | None] = mapped_column(

@@ -114,6 +114,49 @@ async def test_webhook_completes_paid_order(
         assert all(ticket.paid_cost == Money(amount=2500, currency="CAD") for ticket in tickets)
 
 
+async def test_webhook_ticket_costs_add_up_to_the_amount_charged(
+    client: AsyncClient,
+    auth: AuthController,
+    stripe_stub: StubStripeClient,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """A total that does not divide evenly is split without losing cents.
+
+    Discounts or taxes can make an order total non-divisible by its quantity.
+    The leftover cents are spread across the first tickets so the tickets add
+    up to exactly what the buyer was charged.
+    """
+    event = await create_paid_event(make_session)
+    order = await _create_pending_order(
+        make_session,
+        auth,
+        event,
+        quantity=3,
+        amount_total=2501,
+        stripe_session_id="cs_test_1",
+    )
+
+    response = await _post_webhook(
+        client,
+        stripe_checkout_event(
+            "checkout.session.completed",
+            "cs_test_1",
+            amount_total=2501,
+            payment_intent="pi_test_1",
+        ),
+    )
+    assert response.status_code == 200
+
+    async with make_session.begin() as session:
+        tickets = (
+            (await session.execute(select(Ticket).where(Ticket.order_id == order.id)))
+            .scalars()
+            .all()
+        )
+        assert sorted(ticket.paid_cost.amount for ticket in tickets) == [833, 834, 834]
+        assert sum(ticket.paid_cost.amount for ticket in tickets) == 2501
+
+
 async def test_webhook_is_idempotent(
     client: AsyncClient,
     auth: AuthController,
