@@ -108,8 +108,9 @@ async def seed_addresses(
 ) -> tuple[Address, Address, Address]:
     """Seed two addresses for the user and one for the other user.
 
-    The insertion order deliberately disagrees with the ID order that the route
-    sorts by, so a result without ordering cannot satisfy the assertion.
+    The addresses are returned in the order the route should return them:
+    ``created_at`` ascending. The insertion and ID orders deliberately disagree
+    with that order, so a result without ordering cannot satisfy the assertion.
 
     """
     address_a2 = Address(
@@ -117,22 +118,25 @@ async def seed_addresses(
         user_id=user.id,
         display_name="Work",
         location_coords=Point(lat=45.5, lng=-75.7),
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
     address_a1 = Address(
         id=ADDRESS_A1_ID,
         user_id=user.id,
         display_name="Home",
         location_coords=Point(lat=45.4, lng=-75.6),
+        created_at=datetime(2026, 1, 2, tzinfo=UTC),
     )
     other_address = Address(
         id=ADDRESS_B1_ID,
         user_id=other_user.id,
         display_name="Other Place",
         location_coords=Point(lat=46.8, lng=-71.2),
+        created_at=datetime(2026, 1, 3, tzinfo=UTC),
     )
     async with make_session.begin() as session:
-        session.add_all([address_a2, address_a1, other_address])
-    return address_a1, address_a2, other_address
+        session.add_all([address_a1, address_a2, other_address])
+    return address_a2, address_a1, other_address
 
 
 async def seed_organization_members(
@@ -254,17 +258,17 @@ async def test_profile_collection_routes_empty(
     assert response.json() == []
 
 
-async def test_profile_addresses_returns_only_current_user(
+async def test_profile_addresses_returns_only_current_user_in_created_order(
     user: User,
     other_user: User,
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    address_a1, address_a2, _ = await seed_addresses(make_session, user, other_user)
+    address_a2, address_a1, _ = await seed_addresses(make_session, user, other_user)
 
     response = await client.get("/api/profile/@me/addresses")
     assert response.status_code == 200
-    assert response.json() == [address_payload(address_a1), address_payload(address_a2)]
+    assert response.json() == [address_payload(address_a2), address_payload(address_a1)]
 
 
 async def test_profile_organization_members_returns_only_current_user(
@@ -577,7 +581,7 @@ async def test_delete_profile_address(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    address_a1, address_a2, _ = await seed_addresses(make_session, user, other_user)
+    address_a2, address_a1, _ = await seed_addresses(make_session, user, other_user)
 
     response = await client.delete(f"/api/profile/@me/addresses/{address_a1.id}")
 

@@ -54,7 +54,7 @@ class User(Base, kw_only=True, repr=False):
     addresses: Mapped[list[Address]] = relationship(
         default_factory=list,
         back_populates="user",
-        order_by="Address.id",
+        order_by="Address.created_at, Address.id",
         **can_cascade_delete,
     )
     notifications: Mapped[list[Notification]] = relationship(
