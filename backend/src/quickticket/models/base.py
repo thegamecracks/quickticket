@@ -10,8 +10,8 @@ from sqlalchemy.orm import DeclarativeBase, MappedAsDataclass
 
 from quickticket.models.money import Money, MoneySerializer
 from quickticket.models.types import (
-    AddressID,
     EventID,
+    LocationID,
     MimeType,
     MimeTypeSerializer,
     NotificationID,
@@ -50,7 +50,7 @@ class Base(AsyncAttrs, MappedAsDataclass, DeclarativeBase, kw_only=True, repr=Fa
     }
     type_annotation_map.update(
         {
-            AddressID: Uuid,
+            LocationID: Uuid,
             EventID: Uuid,
             NotificationID: Uuid,
             OrganizationID: Uuid,

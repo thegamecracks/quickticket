@@ -96,6 +96,13 @@ A message from an organization about one of its events, delivered to that
 event's attendees as notifications.
 _Avoid_: Update, broadcast, notification
 
+### Discovery
+
+**Saved location**:
+A set of coordinates a user names and keeps so that they can later sort
+**Event**s by proximity to it, usually a home address or a friend's address.
+_Avoid_: Address, home address, favorite location
+
 ### Identity
 
 **OpenID account**:

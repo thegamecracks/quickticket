@@ -1,4 +1,4 @@
-import { useProfileAddresses, useProfileOrganizationMembers } from '../../api';
+import { useProfileLocations, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
@@ -8,7 +8,7 @@ import ThemeSelect from './ThemeSelect';
 
 export default function AccountSettingsPage() {
   const { user, login } = useAuth();
-  const { data: userAddresses, isPending: addressesPending } = useProfileAddresses({
+  const { data: userLocations, isPending: addressesPending } = useProfileLocations({
     query: { enabled: user != null },
   });
   const { data: organizationMembers, isPending: membersPending } = useProfileOrganizationMembers({
@@ -40,9 +40,7 @@ export default function AccountSettingsPage() {
     );
   }
 
-  const addresses = (userAddresses ?? []).map(
-    (address) => `${address.line_1}, ${address.city}, ${address.province} ${address.postal_code}`,
-  );
+  const locations = (userLocations ?? []).map((location) => location.display_name);
   const memberships = organizationMembers ?? [];
 
   return (
@@ -97,8 +95,8 @@ export default function AccountSettingsPage() {
             <dt className="text-muted">Joined</dt>
             <dd>{formatDateLong(user.created_at)}</dd>
 
-            <dt className="text-muted">Addresses</dt>
-            <dd>{addresses.length > 0 ? addresses.join(' · ') : <span className="text-muted">None</span>}</dd>
+            <dt className="text-muted">Saved locations</dt>
+            <dd>{locations.length > 0 ? locations.join(' · ') : <span className="text-muted">None</span>}</dd>
 
             <dt className="text-muted">Organizations</dt>
             <dd className="font-mono text-xs break-all">

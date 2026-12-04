@@ -9,16 +9,29 @@ import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { specApi } from '../../lib/api';
-import type { Profile, ProfileAddress, ProfileOrganizationMember } from '../model';
+import type {
+  DeleteProfileLocationPathParameters,
+  EditProfileLocationPathParameters,
+  GetProfileLocationPathParameters,
+  HTTPValidationError,
+  Profile,
+  ProfileLocation,
+  ProfileLocationCreate,
+  ProfileLocationUpdate,
+  ProfileOrganizationMember,
+} from '../model';
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -124,51 +137,51 @@ export function useProfileMe<TData = Awaited<ReturnType<typeof profileMe>>, TErr
 }
 
 /**
- * Retrieve the user's addresses.
- * @summary Profile Addresses
+ * Retrieve the user's locations.
+ * @summary Profile Locations
  */
-export const profileAddresses = (signal?: AbortSignal) => {
-  return specApi<ProfileAddress[]>({ url: `/api/profile/@me/addresses`, method: 'GET', signal });
+export const profileLocations = (signal?: AbortSignal) => {
+  return specApi<ProfileLocation[]>({ url: `/api/profile/@me/locations`, method: 'GET', signal });
 };
 
-export const getProfileAddressesQueryKey = () => {
-  return [`/api/profile/@me/addresses`] as const;
+export const getProfileLocationsQueryKey = () => {
+  return [`/api/profile/@me/locations`] as const;
 };
 
-export const getProfileAddressesQueryOptions = <
-  TData = Awaited<ReturnType<typeof profileAddresses>>,
+export const getProfileLocationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof profileLocations>>,
   TError = unknown,
 >(options?: {
-  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>>;
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileLocations>>, TError, TData>>;
 }) => {
   const { query: queryOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getProfileAddressesQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getProfileLocationsQueryKey();
 
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof profileAddresses>>> = ({ signal }) => profileAddresses(signal);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof profileLocations>>> = ({ signal }) => profileLocations(signal);
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof profileAddresses>>,
+    Awaited<ReturnType<typeof profileLocations>>,
     TError,
     TData
   > & { queryKey: DataTag<QueryKey, TData, TError> };
 };
 
-export type ProfileAddressesQueryResult = NonNullable<Awaited<ReturnType<typeof profileAddresses>>>;
-export type ProfileAddressesQueryError = unknown;
+export type ProfileLocationsQueryResult = NonNullable<Awaited<ReturnType<typeof profileLocations>>>;
+export type ProfileLocationsQueryError = unknown;
 
 /**
- * Retrieve the user's addresses.
- * @summary Profile Addresses
+ * Retrieve the user's locations.
+ * @summary Profile Locations
  */
-export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = unknown>(
+export function useProfileLocations<TData = Awaited<ReturnType<typeof profileLocations>>, TError = unknown>(
   options: {
-    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> &
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileLocations>>, TError, TData>> &
       Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof profileAddresses>>,
+          Awaited<ReturnType<typeof profileLocations>>,
           TError,
-          Awaited<ReturnType<typeof profileAddresses>>
+          Awaited<ReturnType<typeof profileLocations>>
         >,
         'initialData'
       >;
@@ -176,17 +189,17 @@ export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAdd
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Retrieve the user's addresses.
- * @summary Profile Addresses
+ * Retrieve the user's locations.
+ * @summary Profile Locations
  */
-export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = unknown>(
+export function useProfileLocations<TData = Awaited<ReturnType<typeof profileLocations>>, TError = unknown>(
   options?: {
-    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> &
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileLocations>>, TError, TData>> &
       Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof profileAddresses>>,
+          Awaited<ReturnType<typeof profileLocations>>,
           TError,
-          Awaited<ReturnType<typeof profileAddresses>>
+          Awaited<ReturnType<typeof profileLocations>>
         >,
         'initialData'
       >;
@@ -194,22 +207,22 @@ export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAdd
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Retrieve the user's addresses.
- * @summary Profile Addresses
+ * Retrieve the user's locations.
+ * @summary Profile Locations
  */
-export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = unknown>(
-  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> },
+export function useProfileLocations<TData = Awaited<ReturnType<typeof profileLocations>>, TError = unknown>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileLocations>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Retrieve the user's addresses.
- * @summary Profile Addresses
+ * Retrieve the user's locations.
+ * @summary Profile Locations
  */
-export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAddresses>>, TError = unknown>(
-  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileAddresses>>, TError, TData>> },
+export function useProfileLocations<TData = Awaited<ReturnType<typeof profileLocations>>, TError = unknown>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof profileLocations>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getProfileAddressesQueryOptions(options);
+  const queryOptions = getProfileLocationsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -218,6 +231,354 @@ export function useProfileAddresses<TData = Awaited<ReturnType<typeof profileAdd
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+/**
+ * Create a new location for the current user.
+ * @summary Create Profile Location
+ */
+export const createProfileLocation = (profileLocationCreate: ProfileLocationCreate, signal?: AbortSignal) => {
+  return specApi<ProfileLocation>({
+    url: `/api/profile/@me/locations`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: profileLocationCreate,
+    signal,
+  });
+};
+
+export const getCreateProfileLocationMutationKey = () => ['createProfileLocation'] as const;
+
+export const getCreateProfileLocationMutationOptions = <
+  TError = undefined | HTTPValidationError,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createProfileLocation>>,
+    TError,
+    CreateProfileLocationMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createProfileLocation>>,
+  TError,
+  CreateProfileLocationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateProfileLocationMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createProfileLocation>>,
+    CreateProfileLocationMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createProfileLocation(data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateProfileLocationMutationResult = NonNullable<Awaited<ReturnType<typeof createProfileLocation>>>;
+export type CreateProfileLocationMutationBody = ProfileLocationCreate;
+export type CreateProfileLocationMutationError = undefined | HTTPValidationError;
+export type CreateProfileLocationMutationVariables = { data: ProfileLocationCreate };
+
+/**
+ * Create a new location for the current user.
+ * @summary Create Profile Location
+ */
+export const useCreateProfileLocation = <TError = undefined | HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createProfileLocation>>,
+      TError,
+      CreateProfileLocationMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createProfileLocation>>,
+  TError,
+  CreateProfileLocationMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateProfileLocationMutationOptions(options), queryClient);
+};
+/**
+ * Get one of the current user's locations.
+ * @summary Get Profile Location
+ */
+export const getProfileLocation = ({ locationId }: GetProfileLocationPathParameters, signal?: AbortSignal) => {
+  return specApi<ProfileLocation>({ url: `/api/profile/@me/locations/${locationId}`, method: 'GET', signal });
+};
+
+export const getGetProfileLocationQueryKey = ({ locationId }: GetProfileLocationPathParameters) => {
+  return [`/api/profile/@me/locations/${locationId}`] as const;
+};
+
+export const getGetProfileLocationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProfileLocation>>,
+  TError = HTTPValidationError,
+>(
+  { locationId }: GetProfileLocationPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProfileLocation>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetProfileLocationQueryKey({ locationId });
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getProfileLocation>>> = ({ signal }) =>
+    getProfileLocation({ locationId }, signal);
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: locationId !== null && locationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getProfileLocation>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetProfileLocationQueryResult = NonNullable<Awaited<ReturnType<typeof getProfileLocation>>>;
+export type GetProfileLocationQueryError = HTTPValidationError;
+
+/**
+ * Get one of the current user's locations.
+ * @summary Get Profile Location
+ */
+export function useGetProfileLocation<
+  TData = Awaited<ReturnType<typeof getProfileLocation>>,
+  TError = HTTPValidationError,
+>(
+  pathParams: GetProfileLocationPathParameters,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProfileLocation>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProfileLocation>>,
+          TError,
+          Awaited<ReturnType<typeof getProfileLocation>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get one of the current user's locations.
+ * @summary Get Profile Location
+ */
+export function useGetProfileLocation<
+  TData = Awaited<ReturnType<typeof getProfileLocation>>,
+  TError = HTTPValidationError,
+>(
+  pathParams: GetProfileLocationPathParameters,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProfileLocation>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProfileLocation>>,
+          TError,
+          Awaited<ReturnType<typeof getProfileLocation>>
+        >,
+        'initialData'
+      >;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get one of the current user's locations.
+ * @summary Get Profile Location
+ */
+export function useGetProfileLocation<
+  TData = Awaited<ReturnType<typeof getProfileLocation>>,
+  TError = HTTPValidationError,
+>(
+  pathParams: GetProfileLocationPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProfileLocation>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Get one of the current user's locations.
+ * @summary Get Profile Location
+ */
+export function useGetProfileLocation<
+  TData = Awaited<ReturnType<typeof getProfileLocation>>,
+  TError = HTTPValidationError,
+>(
+  { locationId }: GetProfileLocationPathParameters,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getProfileLocation>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetProfileLocationQueryOptions({ locationId }, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * Edit one of the current user's locations.
+ * @summary Edit Profile Location
+ */
+export const editProfileLocation = (
+  { locationId }: EditProfileLocationPathParameters,
+  profileLocationUpdate: ProfileLocationUpdate,
+  signal?: AbortSignal,
+) => {
+  return specApi<ProfileLocation>({
+    url: `/api/profile/@me/locations/${locationId}`,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    data: profileLocationUpdate,
+    signal,
+  });
+};
+
+export const getEditProfileLocationMutationKey = () => ['editProfileLocation'] as const;
+
+export const getEditProfileLocationMutationOptions = <
+  TError = undefined | HTTPValidationError,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof editProfileLocation>>,
+    TError,
+    EditProfileLocationMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof editProfileLocation>>,
+  TError,
+  EditProfileLocationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getEditProfileLocationMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof editProfileLocation>>,
+    EditProfileLocationMutationVariables
+  > = (props) => {
+    const { pathParams, data } = props ?? {};
+
+    return editProfileLocation(pathParams, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type EditProfileLocationMutationResult = NonNullable<Awaited<ReturnType<typeof editProfileLocation>>>;
+export type EditProfileLocationMutationBody = ProfileLocationUpdate;
+export type EditProfileLocationMutationError = undefined | HTTPValidationError;
+export type EditProfileLocationMutationVariables = {
+  pathParams: EditProfileLocationPathParameters;
+  data: ProfileLocationUpdate;
+};
+
+/**
+ * Edit one of the current user's locations.
+ * @summary Edit Profile Location
+ */
+export const useEditProfileLocation = <TError = undefined | HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof editProfileLocation>>,
+      TError,
+      EditProfileLocationMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof editProfileLocation>>,
+  TError,
+  EditProfileLocationMutationVariables,
+  TContext
+> => {
+  return useMutation(getEditProfileLocationMutationOptions(options), queryClient);
+};
+/**
+ * Delete one of the current user's locations.
+ * @summary Delete Profile Location
+ */
+export const deleteProfileLocation = ({ locationId }: DeleteProfileLocationPathParameters, signal?: AbortSignal) => {
+  return specApi<void>({ url: `/api/profile/@me/locations/${locationId}`, method: 'DELETE', signal });
+};
+
+export const getDeleteProfileLocationMutationKey = () => ['deleteProfileLocation'] as const;
+
+export const getDeleteProfileLocationMutationOptions = <TError = HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteProfileLocation>>,
+    TError,
+    DeleteProfileLocationMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteProfileLocation>>,
+  TError,
+  DeleteProfileLocationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteProfileLocationMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteProfileLocation>>,
+    DeleteProfileLocationMutationVariables
+  > = (props) => {
+    const { pathParams } = props ?? {};
+
+    return deleteProfileLocation(pathParams);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteProfileLocationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProfileLocation>>>;
+
+export type DeleteProfileLocationMutationError = HTTPValidationError;
+export type DeleteProfileLocationMutationVariables = { pathParams: DeleteProfileLocationPathParameters };
+
+/**
+ * Delete one of the current user's locations.
+ * @summary Delete Profile Location
+ */
+export const useDeleteProfileLocation = <TError = HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteProfileLocation>>,
+      TError,
+      DeleteProfileLocationMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteProfileLocation>>,
+  TError,
+  DeleteProfileLocationMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteProfileLocationMutationOptions(options), queryClient);
+};
 /**
  * Retrieve the user's organization members.
  * @summary Profile Organization Members
