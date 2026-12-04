@@ -4,8 +4,19 @@ import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import SkeletonImage from './SkeletonImage';
 
+/**
+ * The fields the card reads, narrower than `EventRead` so a search hit's slim
+ * embedded venue can drive the same card.
+ */
+export type EventCardEvent = Pick<
+  EventRead,
+  'id' | 'display_name' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
+> & {
+  venue: Pick<EventRead['venue'], 'display_name'>;
+};
+
 type EventCardProps = {
-  event: EventRead;
+  event: EventCardEvent;
   /** When set (e.g. on the organizer's own listings), shows an Edit link. */
   editHref?: string;
 };
