@@ -42,6 +42,7 @@ nav = [
           { "Routers" = "docs/reference/python/routers.md" },
           { "Tasks" = "docs/reference/python/tasks.md" },
       ] },
+      { "Models" = "backend/docs/agents/models.md" },
       { "Migrations" = "backend/docs/agents/migrations.md" },
       { "Testing" = "backend/docs/agents/testing.md" },
       { "Dependencies" = "backend/docs/agents/dependencies.md" },
@@ -160,7 +161,7 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
 "Backend" = [
   { "backend/README.md" = "Backend setup, configuration, Docker, migrations, tests, and worker" },
   { "docs/reference/python/*.md" = "Python API reference generated from backend docstrings" },
-  { "backend/docs/agents/*.md" = "Backend migration, testing, and dependency guides" },
+  { "backend/docs/agents/*.md" = "Backend model, migration, testing, and dependency guides" },
 ]
 "Frontend" = [
   { "frontend/README.md" = "Frontend setup, commands, and API configuration" },
