@@ -198,9 +198,10 @@ class SearchRequest:
         Waiting is part of the seam so that no caller can enqueue work and
         report success without knowing whether Meilisearch accepted it.
 
-        The call must be idempotent: a failure while waiting for the task
-        re-runs the call, because the seam cannot tell whether the task it
-        enqueued was the one that failed.
+        The call must be idempotent: a transient failure of the enqueue re-runs
+        it, and Meilisearch may have applied the request before the connection
+        dropped. A failure while waiting retries the wait alone, because the
+        task already enqueued is the one being waited on.
 
         :param action: What the call does, for error messages and logs.
         :param call: The request to send, re-invoked for each attempt.

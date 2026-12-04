@@ -56,10 +56,12 @@ master-key problem; everything else is permanent, including a 409 the caller did
 not expect, which resending cannot resolve. Retrying is therefore a property of
 the seam, not of whether a caller remembered to wrap itself.
 
-A call passed to the seam is a thunk, because a failed attempt re-runs it, and a
-call passed to `submit` must also be idempotent, because a failure while waiting
-re-runs it too. Waiting is part of the seam so that no caller can enqueue work
-and report success without knowing whether Meilisearch accepted it.
+A call passed to the seam is a thunk, because a failed attempt re-runs it. A
+call passed to `submit` must also be idempotent, because a transient failure of
+the enqueue re-runs it and Meilisearch may have applied the request before the
+connection dropped; a failure while waiting retries the wait alone. Waiting is
+part of the seam so that no caller can enqueue work and report success without
+knowing whether Meilisearch accepted it.
 
 Timeouts and retry budgets are module constants: `REQUEST_TIMEOUT` per request,
 `TASK_TIMEOUT` per enqueued task, and `RETRY_DEADLINE`/`RETRY_INTERVAL` for the
