@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { APIProvider, useMapsLibrary } from '@vis.gl/react-google-maps';
-import { type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { APIProvider } from '@vis.gl/react-google-maps';
+import { type SubmitEvent, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   getGetOrganizationQueryKey,
@@ -15,13 +15,11 @@ import {
 } from '../../api';
 import type { VenueRead, VenueUpdate } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
+import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonText } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { type GeocodedAddress, geocodeAddress, reverseGeocodeCoords } from '../../lib/geocode';
 import { isAdministrator } from '../../lib/organizations';
 import type { Point } from '../../lib/types';
-
-type AddressFields = GeocodedAddress;
 
 type VenueType = 'physical' | 'virtual';
 
@@ -30,12 +28,8 @@ type VenueFormState = {
   description: string;
   category: string;
   venueType: VenueType;
-  streetAddress: string;
-  unit: string;
-  city: string;
-  province: string;
-  postalCode: string;
-  country: string;
+  /** Free-text place name; sourced from a picked suggestion, freely editable. */
+  locationName: string;
 };
 
 const emptyForm: VenueFormState = {
@@ -43,44 +37,37 @@ const emptyForm: VenueFormState = {
   description: '',
   category: '',
   venueType: 'physical',
-  streetAddress: '',
-  unit: '',
-  city: '',
-  province: '',
-  postalCode: '',
-  country: 'Canada',
+  locationName: '',
 };
 
-const ADDRESS_FIELDS = ['streetAddress', 'unit', 'city', 'province', 'postalCode', 'country'] as const;
+/** True when both points are present and equal, or both are absent. */
+const pointsEqual = (a: Point | null, b: Point | null): boolean => {
+  if (!a || !b) return a === b;
+  return a.lat === b.lat && a.lng === b.lng;
+};
 
-/** Combines the structured fields into the backend's location_name field. */
-const buildLocationName = (form: VenueFormState): string =>
-  form.venueType === 'physical'
-    ? ADDRESS_FIELDS.map((field) => form[field].trim())
-        .filter(Boolean)
-        .join(', ')
-    : '';
-
-/** Returns an error message, or undefined when the form is valid. */
-const validateVenueForm = (form: VenueFormState): string | undefined => {
+/**
+ * Returns an error message, or undefined when the form is valid.
+ * `pickedCoords` is the place picked this session, or the venue's stored
+ * coordinates when editing.
+ */
+const validateVenueForm = (form: VenueFormState, pickedCoords: Point | null): string | undefined => {
   if (!form.displayName.trim() || !form.description.trim() || !form.category.trim()) {
     return 'Please complete all required venue details.';
   }
 
   if (form.venueType === 'physical') {
-    if (
-      !form.streetAddress.trim() ||
-      !form.city.trim() ||
-      !form.province.trim() ||
-      !form.postalCode.trim() ||
-      !form.country.trim()
-    ) {
+    if (!form.locationName.trim()) {
       return 'Please complete the venue address.';
+    }
+
+    if (!pickedCoords) {
+      return 'Search for the venue address and pick a suggestion from the list.';
     }
   }
 
-  if (buildLocationName(form).length > 128) {
-    return 'The combined location details exceed 128 characters. Please shorten the address or platform name.';
+  if (form.locationName.trim().length > 128) {
+    return 'The location name exceeds 128 characters. Please shorten it.';
   }
 
   return undefined;
@@ -89,12 +76,9 @@ const validateVenueForm = (form: VenueFormState): string | undefined => {
 /**
  * Diff a (trimmed) form state against the loaded venue to build the PATCH
  * body. Only changed fields are included — the backend PATCH is partial.
+ * Coordinates only change through a pick, never through text edits.
  */
-const venueChanges = (
-  form: VenueFormState,
-  venue: VenueRead,
-  seedAddress: AddressFields,
-): { changes: VenueUpdate; addressChanged: boolean } => {
+const venueChanges = (form: VenueFormState, pickedCoords: Point | null, venue: VenueRead): VenueUpdate => {
   const changes: VenueUpdate = {};
 
   if (form.displayName !== venue.display_name) {
@@ -107,20 +91,19 @@ const venueChanges = (
     changes.category = form.category;
   }
 
-  let addressChanged = false;
-
   if (form.venueType === 'virtual') {
     if (venue.location_name !== '') changes.location_name = '';
     if (venue.location_coords !== null) changes.location_coords = null;
   } else {
-    addressChanged = ADDRESS_FIELDS.some((field) => form[field] !== seedAddress[field]);
-
-    if (addressChanged) {
-      changes.location_name = buildLocationName(form);
+    if (form.locationName !== venue.location_name) {
+      changes.location_name = form.locationName;
+    }
+    if (!pointsEqual(pickedCoords, venue.location_coords ?? null)) {
+      changes.location_coords = pickedCoords;
     }
   }
 
-  return { changes, addressChanged };
+  return changes;
 };
 
 const fromVenue = (venue: VenueRead): VenueFormState => ({
@@ -128,12 +111,7 @@ const fromVenue = (venue: VenueRead): VenueFormState => ({
   description: venue.description,
   category: venue.category,
   venueType: venue.location_coords ? 'physical' : 'virtual',
-  streetAddress: '',
-  unit: '',
-  city: '',
-  province: '',
-  postalCode: '',
-  country: '',
+  locationName: venue.location_name,
 });
 
 /** Create/edit venue form. Pass `venueId` to edit an existing venue. */
@@ -207,20 +185,15 @@ function VenueFormBody({
   const isEdit = Boolean(venue);
   const navigate = useNavigate();
   const { user } = useAuth();
-  const geocodingLib = useMapsLibrary('geocoding');
   const queryClient = useQueryClient();
 
   const [form, setForm] = useState<VenueFormState>(() => (venue ? fromVenue(venue) : emptyForm));
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
 
-  // Reverse-geocoded address the user started from; edits are detected
-  // against this snapshot to decide whether to re-geocode on save.
-  const seedAddressRef = useRef<AddressFields>(emptyForm);
-
-  // True while stored coordinates are being reverse-geocoded into the
-  // address fields; saving is blocked so edits are never compared against
-  // an incomplete seed.
-  const [addressSeeding, setAddressSeeding] = useState(false);
+  // Coordinates for the physical venue: seeded from the stored venue and
+  // only ever replaced by picking a new suggestion — never re-geocoded
+  // from text edits.
+  const [pickedCoords, setPickedCoords] = useState<Point | null>(() => venue?.location_coords ?? null);
 
   // Only administrators of an organization can create venues in it.
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
@@ -277,38 +250,6 @@ function VenueFormBody({
   });
   const saving = editVenue.isPending || createVenue.isPending;
 
-  // Seed the address fields from the stored coordinates once the
-  // geocoding library is ready. The coordinates are the source of truth.
-  useEffect(() => {
-    if (!venue?.location_coords || !geocodingLib) return;
-
-    let active = true;
-    setAddressSeeding(true);
-
-    reverseGeocodeCoords(geocodingLib, venue.location_coords)
-      .then((address) => {
-        if (!active || !address) return;
-        seedAddressRef.current = address;
-
-        setForm((previous) => ({
-          ...previous,
-          streetAddress: previous.streetAddress || address.streetAddress,
-          unit: previous.unit || address.unit,
-          city: previous.city || address.city,
-          province: previous.province || address.province,
-          postalCode: previous.postalCode || address.postalCode,
-          country: previous.country || address.country,
-        }));
-      })
-      .finally(() => {
-        if (active) setAddressSeeding(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [venue, geocodingLib]);
-
   const canEdit = venue ? adminMemberships.some((m) => m.organization_id === venue.organization.id) : true;
 
   const updateField = (field: keyof VenueFormState, value: string) => {
@@ -316,28 +257,25 @@ function VenueFormBody({
     setFeedback(null);
   };
 
-  const geocodeCurrentAddress = async (state: VenueFormState): Promise<Point | null> => {
-    const locationName = buildLocationName(state);
-    if (!locationName) return null;
-
-    const library = geocodingLib ?? (await google.maps.importLibrary('geocoding'));
-
-    return geocodeAddress(library, locationName);
+  const handleAddressPick = (place: PickedPlace) => {
+    setPickedCoords(place.coords);
+    setFeedback(null);
   };
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!user || saving || addressSeeding) return;
+    if (!user || saving) return;
 
     const formState = {
       ...form,
       displayName: form.displayName.trim(),
       description: form.description.trim(),
       category: form.category.trim(),
+      locationName: form.locationName.trim(),
     };
 
-    const error = validateVenueForm(formState);
+    const error = validateVenueForm(formState, pickedCoords);
     if (error) {
       setFeedback({ error: true, text: error });
       return;
@@ -355,11 +293,7 @@ function VenueFormBody({
 
     try {
       if (venue) {
-        const { changes, addressChanged } = venueChanges(formState, venue, seedAddressRef.current);
-
-        if (addressChanged) {
-          changes.location_coords = await geocodeCurrentAddress(formState);
-        }
+        const changes = venueChanges(formState, pickedCoords, venue);
 
         if (Object.keys(changes).length === 0) {
           setFeedback({ error: false, text: 'No changes to save.' });
@@ -377,8 +311,8 @@ function VenueFormBody({
           display_name: formState.displayName,
           description: formState.description,
           category: formState.category,
-          location_name: buildLocationName(formState),
-          location_coords: formState.venueType === 'physical' ? await geocodeCurrentAddress(formState) : null,
+          location_name: formState.venueType === 'physical' ? formState.locationName : '',
+          location_coords: formState.venueType === 'physical' ? pickedCoords : null,
         },
       });
 
@@ -395,34 +329,6 @@ function VenueFormBody({
       });
     }
   };
-
-  const addressFieldsDisabled = saving || form.venueType === 'virtual';
-
-  const renderTextField = (
-    id: string,
-    label: string,
-    field: keyof VenueFormState,
-    placeholder?: string,
-    required?: boolean,
-  ) => (
-    <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-medium">
-        {label}
-        {required && <span className="text-error"> *</span>}
-      </label>
-
-      <input
-        id={id}
-        type="text"
-        className="input input-bordered w-full"
-        placeholder={placeholder}
-        value={form[field] as string}
-        onChange={(event) => updateField(field, event.target.value)}
-        required={required && !addressFieldsDisabled}
-        disabled={addressFieldsDisabled}
-      />
-    </div>
-  );
 
   const content = (
     <>
@@ -511,9 +417,8 @@ function VenueFormBody({
               <div className="border-b border-base-300 pb-3">
                 <h2 className="text-lg font-semibold">Location Information</h2>
                 <p className="mt-1 text-sm text-base-content/70">
-                  {isEdit
-                    ? 'Coordinates from the saved venue are filled in below. Editing the address re-geocodes the venue.'
-                    : 'Help attendees find your venue.'}
+                  Search for your venue and pick a suggestion to set its address and map pin. Renaming it afterwards
+                  only changes the displayed name.
                 </p>
               </div>
 
@@ -527,10 +432,7 @@ function VenueFormBody({
                       name="venueType"
                       className="radio radio-primary radio-sm"
                       checked={form.venueType === 'physical'}
-                      onChange={() => {
-                        updateField('venueType', 'physical');
-                        if (form.country === '') updateField('country', 'Canada');
-                      }}
+                      onChange={() => updateField('venueType', 'physical')}
                     />
                     Physical Venue
                   </label>
@@ -553,19 +455,25 @@ function VenueFormBody({
                   Virtual venues don't require a physical address. Please enter information into the description.
                 </p>
               ) : (
-                <div className="space-y-5">
-                  {renderTextField('streetAddress', 'Street Address', 'streetAddress', 'e.g. 123 Yonge Street', true)}
-                  {renderTextField('unit', 'Unit / Suite', 'unit', 'e.g. Unit 200')}
+                <div>
+                  <PlaceAutocomplete
+                    id="venueAddress"
+                    label={
+                      <>
+                        Address <span className="text-error">*</span>
+                      </>
+                    }
+                    value={form.locationName}
+                    onTextChange={(text) => updateField('locationName', text)}
+                    onPick={handleAddressPick}
+                    placeholder="Search for an address or place, e.g. 123 Yonge Street"
+                    disabled={saving}
+                    dropUp
+                  />
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {renderTextField('city', 'City', 'city', 'e.g. Aurora', true)}
-                    {renderTextField('province', 'Province / State', 'province', 'e.g. Ontario', true)}
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {renderTextField('postalCode', 'Postal / ZIP Code', 'postalCode', 'e.g. L4G 1N2', true)}
-                    {renderTextField('country', 'Country', 'country', 'e.g. Canada', true)}
-                  </div>
+                  <p className="mt-2 text-xs text-base-content/60">
+                    The map pin is set by the suggestion you pick; renaming the address afterwards never moves it.
+                  </p>
                 </div>
               )}
             </section>
@@ -618,6 +526,7 @@ function VenueFormBody({
                   className="btn btn-ghost"
                   onClick={() => {
                     setForm(emptyForm);
+                    setPickedCoords(null);
                     setFeedback(null);
                   }}
                 >
@@ -625,16 +534,8 @@ function VenueFormBody({
                 </button>
               )}
 
-              <button type="submit" className="btn btn-primary" disabled={saving || addressSeeding}>
-                {addressSeeding
-                  ? 'Preparing address...'
-                  : saving
-                    ? isEdit
-                      ? 'Saving...'
-                      : 'Creating...'
-                    : isEdit
-                      ? 'Save Changes'
-                      : 'Create Venue'}
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                {saving ? (isEdit ? 'Saving...' : 'Creating...') : isEdit ? 'Save Changes' : 'Create Venue'}
               </button>
             </div>
           </form>
@@ -660,7 +561,7 @@ export default function VenueEditorPage({ venueId }: { venueId?: string }) {
   return (
     <APIProvider
       apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
-      libraries={['geocoding']}
+      libraries={['places']}
       onError={(error) => console.error('Google Maps failed to load:', error)}
     >
       <VenueForm venueId={venueId} />

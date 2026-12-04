@@ -220,7 +220,7 @@ function EventWizard({ organizationId }: { organizationId: string }) {
 
       <APIProvider
         apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
-        libraries={['geocoding']}
+        libraries={['places']}
         onError={(error) => console.error('Google Maps failed to load:', error)}
       >
         <VenueForm
