@@ -111,20 +111,20 @@ export default function AccountSettingsPage() {
                   {memberships.map((member, index) => {
                     const query = organizationQueries[index];
                     const organization = query?.data;
-                    const admin = isAdministrator(member);
-                    // Administrators link to the edit page; other members to
-                    // the public page.
-                    const to = admin
+                    // Organizers reach the edit page; other members the public
+                    // page, which would otherwise show them an error.
+                    const isOrganizer = isAdministrator(member);
+                    const to = isOrganizer
                       ? `/organization/${member.organization_id}/edit`
                       : `/organization/${member.organization_id}`;
-                    const name = organization?.display_name ?? (query?.isError ? member.organization_id : '…');
+                    const name = organization?.display_name ?? (query?.isError ? 'Unknown organization' : '…');
 
                     return (
                       <span key={member.organization_id} className="inline-flex items-baseline gap-1">
                         <Link to={to} className="link link-hover">
                           {name}
                         </Link>
-                        {admin && <span className="text-xs text-muted">(admin)</span>}
+                        {isOrganizer && <span className="text-xs text-muted">(organizer)</span>}
                       </span>
                     );
                   })}
