@@ -102,6 +102,8 @@ ignore = [
     "D105",    # magic docstring
     "D106",    # nested docstring
     "D107",    # __init__ docstring
+    "D203",    # incorrect blank line before class
+    "D213",    # multi line summary second line
     "EM101",   # raw strings in exceptions
     "EM102",   # f-strings in exceptions
     "ERA001",  # commented code
