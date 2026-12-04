@@ -27,6 +27,7 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="events" element={<EventsPage />} />
           <Route path="events/:id" element={<EventDetailPage />} />
+          <Route path="events/:id/:slug" element={<EventDetailPage />} />
           <Route path="events/:id/edit" element={<EditEventPage />} />
           <Route path="checkout/success" element={<OrderConfirmationPage />} />
           <Route path="about" element={<AboutPage />} />
@@ -36,8 +37,10 @@ export default function App() {
           <Route path="myTickets" element={<MyTicketsPage />} />
           <Route path="myTickets/:id" element={<TicketDetailPage />} />
           <Route path="venue/:id" element={<VenuePage />} />
+          <Route path="venue/:id/:slug" element={<VenuePage />} />
           <Route path="venue/:id/edit" element={<EditVenuePage />} />
           <Route path="organization/:id" element={<OrganizationPage />} />
+          <Route path="organization/:id/:slug" element={<OrganizationPage />} />
           <Route path="organization/:id/edit" element={<EditOrganizationPage />} />
           <Route path="settings" element={<AccountSettingsPage />} />
         </Route>
