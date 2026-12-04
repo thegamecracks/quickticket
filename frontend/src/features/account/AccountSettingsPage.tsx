@@ -4,6 +4,7 @@ import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
+import SavedAddressesCard from './SavedAddressesCard';
 import ThemeSelect from './ThemeSelect';
 
 export default function AccountSettingsPage() {
@@ -15,7 +16,12 @@ export default function AccountSettingsPage() {
     query: { enabled: user != null },
   });
 
-  if (user === undefined || (user != null && (addressesPending || membersPending))) {
+  const memberships = organizationMembers ?? [];
+  const organizationQueries = useQueries({
+    queries: memberships.map((member) => getGetOrganizationQueryOptions({ organizationId: member.organization_id })),
+  });
+
+  if (user === undefined || (user != null && membersPending)) {
     return (
       <PageLayout fallbackTitle="Account Settings">
         <SkeletonRows rows={3} />
@@ -99,13 +105,32 @@ export default function AccountSettingsPage() {
             <dd>{locations.length > 0 ? locations.join(' · ') : <span className="text-muted">None</span>}</dd>
 
             <dt className="text-muted">Organizations</dt>
-            <dd className="font-mono text-xs break-all">
+            <dd>
               {memberships.length > 0 ? (
-                memberships
-                  .map((member) => `${member.organization_id}${isAdministrator(member) ? ' (admin)' : ''}`)
-                  .join(', ')
+                <span className="flex flex-wrap gap-x-4 gap-y-1">
+                  {memberships.map((member, index) => {
+                    const query = organizationQueries[index];
+                    const organization = query?.data;
+                    const admin = isAdministrator(member);
+                    // Administrators link to the edit page; other members to
+                    // the public page.
+                    const to = admin
+                      ? `/organization/${member.organization_id}/edit`
+                      : `/organization/${member.organization_id}`;
+                    const name = organization?.display_name ?? (query?.isError ? member.organization_id : '…');
+
+                    return (
+                      <span key={member.organization_id} className="inline-flex items-baseline gap-1">
+                        <Link to={to} className="link link-hover">
+                          {name}
+                        </Link>
+                        {admin && <span className="text-xs text-muted">(admin)</span>}
+                      </span>
+                    );
+                  })}
+                </span>
               ) : (
-                <span className="font-sans text-sm text-muted">None</span>
+                <span className="text-muted">None</span>
               )}
             </dd>
 
@@ -113,6 +138,8 @@ export default function AccountSettingsPage() {
             <dd className="font-mono text-xs break-all text-muted">{user.id}</dd>
           </dl>
         </section>
+
+        <SavedAddressesCard />
       </div>
     </PageLayout>
   );
