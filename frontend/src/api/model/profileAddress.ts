@@ -4,12 +4,11 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
+import type { Point } from './point';
 
 export interface ProfileAddress {
   id: string;
-  line_1: string;
-  line_2: string;
-  city: string;
-  province: string;
-  postal_code: string;
+  created_at: string;
+  display_name: string;
+  location_coords: Point;
 }
