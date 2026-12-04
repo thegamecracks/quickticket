@@ -1,6 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { APIProvider } from '@vis.gl/react-google-maps';
-import { type SubmitEvent, useMemo, useState } from 'react';
+import { type SubmitEvent, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   getGetOrganizationQueryKey,
@@ -14,6 +13,7 @@ import {
   useProfileOrganizationMembers,
 } from '../../api';
 import type { VenueRead, VenueUpdate } from '../../api/model';
+import MapsProvider from '../../components/MapsProvider';
 import PageLayout from '../../components/PageLayout';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonText } from '../../components/Skeleton';
@@ -48,16 +48,16 @@ const pointsEqual = (a: Point | null, b: Point | null): boolean => {
 
 /**
  * Returns an error message, or undefined when the form is valid.
- * `hasPickedAddress` is false until a suggestion is picked (or the stored
- * coordinates validate an edited venue).
+ * `pickedCoords` is the place picked this session, or the venue's stored
+ * coordinates when editing.
  */
-const validateVenueForm = (form: VenueFormState, hasPickedAddress: boolean): string | undefined => {
+const validateVenueForm = (form: VenueFormState, pickedCoords: Point | null): string | undefined => {
   if (!form.displayName.trim() || !form.description.trim() || !form.category.trim()) {
     return 'Please complete all required venue details.';
   }
 
   if (form.venueType === 'physical') {
-    if (!hasPickedAddress) {
+    if (!pickedCoords) {
       return 'Search for the venue address and pick a suggestion from the list.';
     }
 
@@ -192,11 +192,13 @@ function VenueFormBody({
 
   // Search text for the address field; transient, only picks are saved.
   const [addressSearch, setAddressSearch] = useState('');
-  // The picked address drives the map pin: seeded from the stored venue, and
-  // only ever replaced by picking a new suggestion.
-  const [pickedAddress, setPickedAddress] = useState<{ coords: Point | null; text: string } | null>(() =>
-    venue?.location_coords ? { coords: venue.location_coords, text: '' } : null,
-  );
+  // Coordinates for the map pin: seeded from the stored venue, replaced by a
+  // pick, and dropped as soon as the search text is edited by hand.
+  const [pickedCoords, setPickedCoords] = useState<Point | null>(() => venue?.location_coords ?? null);
+  // A pick sets the text itself; that callback must not invalidate the pick.
+  const pickingRef = useRef(false);
+  // Once the location name is typed, picks stop offering a replacement.
+  const [locationNameEdited, setLocationNameEdited] = useState(false);
 
   // Only administrators of an organization can create venues in it.
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
@@ -260,15 +262,29 @@ function VenueFormBody({
     setFeedback(null);
   };
 
+  const updateLocationName = (value: string) => {
+    setLocationNameEdited(true);
+    updateField('locationName', value);
+  };
+
   const handleAddressTextChange = (text: string) => {
     setAddressSearch(text);
     setFeedback(null);
+
+    // Editing the text by hand invalidates the picked coordinates.
+    if (pickingRef.current) pickingRef.current = false;
+    else setPickedCoords(null);
   };
 
   const handleAddressPick = (place: PickedPlace) => {
-    setPickedAddress({ coords: place.coords, text: place.fieldText });
-    // The pick offers a default location name; an existing name wins.
-    setForm((previous) => (previous.locationName.trim() ? previous : { ...previous, locationName: place.displayName }));
+    pickingRef.current = true;
+    setPickedCoords(place.coords);
+
+    // The pick offers the place's name; a name the user typed wins.
+    if (!locationNameEdited) {
+      setForm((previous) => ({ ...previous, locationName: place.displayName }));
+    }
+
     setFeedback(null);
   };
 
@@ -285,10 +301,7 @@ function VenueFormBody({
       locationName: form.locationName.trim(),
     };
 
-    const error = validateVenueForm(
-      formState,
-      pickedAddress != null && pickedAddress.text.trim() === addressSearch.trim(),
-    );
+    const error = validateVenueForm(formState, pickedCoords);
     if (error) {
       setFeedback({ error: true, text: error });
       return;
@@ -306,7 +319,7 @@ function VenueFormBody({
 
     try {
       if (venue) {
-        const changes = venueChanges(formState, pickedAddress?.coords ?? null, venue);
+        const changes = venueChanges(formState, pickedCoords, venue);
 
         if (Object.keys(changes).length === 0) {
           setFeedback({ error: false, text: 'No changes to save.' });
@@ -325,7 +338,7 @@ function VenueFormBody({
           description: formState.description,
           category: formState.category,
           location_name: formState.venueType === 'physical' ? formState.locationName : '',
-          location_coords: formState.venueType === 'physical' ? (pickedAddress?.coords ?? null) : null,
+          location_coords: formState.venueType === 'physical' ? pickedCoords : null,
         },
       });
 
@@ -481,6 +494,12 @@ function VenueFormBody({
                     dropUp
                   />
 
+                  {venue?.location_coords && addressSearch === '' && (
+                    <p className="text-xs text-base-content/60">
+                      A map pin is already saved for this venue. Search to replace it.
+                    </p>
+                  )}
+
                   <div>
                     <label htmlFor="venueLocationName" className="mb-2 block text-sm font-medium">
                       Location Name <span className="text-error">*</span>
@@ -492,7 +511,7 @@ function VenueFormBody({
                       className="input input-bordered w-full"
                       placeholder="e.g. Massey Hall"
                       value={form.locationName}
-                      onChange={(event) => updateField('locationName', event.target.value)}
+                      onChange={(event) => updateLocationName(event.target.value)}
                       maxLength={128}
                       required
                     />
@@ -550,7 +569,8 @@ function VenueFormBody({
                   onClick={() => {
                     setForm(emptyForm);
                     setAddressSearch('');
-                    setPickedAddress(null);
+                    setPickedCoords(null);
+                    setLocationNameEdited(false);
                     setFeedback(null);
                   }}
                 >
@@ -583,12 +603,8 @@ function VenueFormBody({
 /** Create/edit venue page. Renders the full page shell around the shared form. */
 export default function VenueEditorPage({ venueId }: { venueId?: string }) {
   return (
-    <APIProvider
-      apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
-      libraries={['places']}
-      onError={(error) => console.error('Google Maps failed to load:', error)}
-    >
+    <MapsProvider libraries={['places']}>
       <VenueForm venueId={venueId} />
-    </APIProvider>
+    </MapsProvider>
   );
 }

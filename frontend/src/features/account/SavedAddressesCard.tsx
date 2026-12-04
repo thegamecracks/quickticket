@@ -1,6 +1,6 @@
-import { APIProvider } from '@vis.gl/react-google-maps';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useProfileAddresses } from '../../api';
+import MapsProvider from '../../components/MapsProvider';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
@@ -40,33 +40,21 @@ const summarize = (address: SavedAddress): string => {
   return [address.line_1, address.line_2, cityLine, address.country].filter(Boolean).join(', ');
 };
 
-/** Loads the Places library on demand so the settings page stays light. */
-function PlacesProvider({ children }: { children: ReactNode }) {
-  return (
-    <APIProvider
-      apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''}
-      libraries={['places']}
-      onError={(error) => console.error('Google Maps failed to load:', error)}
-    >
-      {children}
-    </APIProvider>
-  );
-}
-
 /** Modal for picking a place to save as an address. */
 function AddressPickerModal({
   title,
-  initialValue,
+  currentAddress,
   onPick,
   onClose,
 }: {
   title: string;
-  initialValue: string;
+  /** Shown as context; the search field always starts empty. */
+  currentAddress?: string;
   onPick: (place: PickedPlace) => void;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [draft, setDraft] = useState(initialValue);
+  const [draft, setDraft] = useState('');
 
   useEffect(() => {
     dialogRef.current?.showModal();
@@ -77,7 +65,13 @@ function AddressPickerModal({
       <div className="modal-box max-w-md space-y-4">
         <h3 className="text-lg font-semibold">{title}</h3>
 
-        <PlacesProvider>
+        {currentAddress && (
+          <p className="text-sm text-muted">
+            Current: <span className="text-base-content">{currentAddress}</span>
+          </p>
+        )}
+
+        <MapsProvider libraries={['places']}>
           <PlaceAutocomplete
             id="addressPicker"
             label="Search for an address"
@@ -89,7 +83,7 @@ function AddressPickerModal({
             }}
             inline
           />
-        </PlacesProvider>
+        </MapsProvider>
 
         <p className="text-sm text-muted">Pick a suggestion to save it as one of your addresses.</p>
 
@@ -234,6 +228,10 @@ export default function SavedAddressesCard() {
           <p className="mt-1 text-sm text-muted">
             Your active address is the starting point when getting directions to a venue.
           </p>
+          {/* TODO(#183): drop this note once the address API persists changes. */}
+          <p className="mt-1 text-xs text-base-content/60">
+            Changes here are not saved yet: the address API arrives in #183, so the list resets on reload.
+          </p>
         </div>
 
         <button type="button" className="btn btn-outline btn-sm" onClick={() => setAdding(true)}>
@@ -332,19 +330,12 @@ export default function SavedAddressesCard() {
         </ul>
       )}
 
-      {adding && (
-        <AddressPickerModal
-          title="Add address"
-          initialValue=""
-          onPick={createAddress}
-          onClose={() => setAdding(false)}
-        />
-      )}
+      {adding && <AddressPickerModal title="Add address" onPick={createAddress} onClose={() => setAdding(false)} />}
 
       {editingRow != null && (
         <AddressPickerModal
           title="Edit address"
-          initialValue={summarize(editingRow)}
+          currentAddress={summarize(editingRow)}
           onPick={replaceAddress}
           onClose={() => setEditingId(null)}
         />
