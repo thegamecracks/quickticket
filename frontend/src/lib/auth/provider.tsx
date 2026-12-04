@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { type ReactNode, useCallback, useEffect } from 'react';
 import {
-  getProfileAddressesQueryKey,
+  getProfileLocationsQueryKey,
   getProfileOrganizationMembersQueryKey,
   useProfileMe,
   useProfileOrganizationMembers,
@@ -32,7 +32,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!profileError) return;
     if (isUnauthorized(profileError)) {
       // Signed out, invalidate any cached user data
-      queryClient.removeQueries({ queryKey: getProfileAddressesQueryKey() });
+      queryClient.removeQueries({ queryKey: getProfileLocationsQueryKey() });
       queryClient.removeQueries({
         queryKey: getProfileOrganizationMembersQueryKey(),
       });

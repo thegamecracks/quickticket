@@ -5,7 +5,7 @@
 // Datetimes are ISO 8601 strings, as the API will return them.
 // Money amounts are integers in the currency's smallest unit (cents).
 
-import type { Profile, ProfileAddress } from '../api/model';
+import type { Profile, ProfileLocation } from '../api/model';
 import type { Notification } from '../features/account/types';
 import type { Event, Venue } from '../features/events/types';
 import type { Ticket } from '../features/tickets/types';
@@ -14,33 +14,27 @@ import type { Money } from './types';
 const CAD = (amount: number): Money => ({ amount, currency: 'CAD' });
 
 // ---------------------------------------------------------------------------
-// Addresses (from mockdata.sql `address`)
+// Saved locations (from mockdata.sql `location`)
 // ---------------------------------------------------------------------------
 
-export const MockAddresses: ProfileAddress[] = [
+export const MockLocations: ProfileLocation[] = [
   {
     id: 'fdb0140f-fee0-4ffc-a0ca-1cbaaff1294e',
-    line_1: '200 Bloor St. E.',
-    line_2: '',
-    city: 'Whitehorse',
-    province: 'Yukon',
-    postal_code: 'A4K 3G1',
+    created_at: '2026-09-04T12:00:00.000Z',
+    display_name: 'Home',
+    location_coords: { lat: 43.0, lng: -79.0 },
   },
   {
     id: '9b1554f1-e8fe-40f6-977d-6f7fef50efa9',
-    line_1: '4201 Bank St.',
-    line_2: '',
-    city: 'Toronto',
-    province: 'Ontario',
-    postal_code: 'J9N 3V6',
+    created_at: '2026-09-05T12:00:00.000Z',
+    display_name: 'Work 2',
+    location_coords: { lat: 43.1, lng: -79.1 },
   },
   {
     id: 'deed70ce-32c8-4bdf-b3a5-3722615ef91d',
-    line_1: '200 Bloor St. E.',
-    line_2: '',
-    city: 'Victoria',
-    province: 'British Columbia',
-    postal_code: 'X4N 1M6',
+    created_at: '2026-09-06T12:00:00.000Z',
+    display_name: 'Riverside Park 2',
+    location_coords: { lat: 43.6, lng: -79.1 },
   },
 ];
 
