@@ -27,23 +27,51 @@ or organization on create/update/delete is still TODO.
 
 ## Client
 
-Every request to Meilisearch goes through `SearchClient`, a thin wrapper over
-the `meilisearch-python-sdk` client. That client attaches the master key
-itself, so callers never handle the secret or pass a URL around.
+Every request to Meilisearch goes through `SearchRequest`
+(`src/quickticket/search/request.py`), a thin wrapper over the
+`meilisearch-python-sdk` client. That client attaches the master key itself, so
+callers never handle the secret or pass a URL around.
 
 The SDK builds its own `httpx2.AsyncClient` — it has no constructor for a client
-the caller owns — so every `SearchClient` owns a connection pool and must be
-closed. Build one with `SearchClient.from_settings()`, which applies
-`CLIENT_TIMEOUT`, and let the context manager close it; that is why the request
-dependency and the task queue no longer take `HTTPClientDep`.
+the caller owns — so every seam owns a connection pool and must be closed. Open
+one with `SearchRequest.open(settings)` and let the context manager close it;
+that is why the request dependency and the task queue no longer take
+`HTTPClientDep`.
 
 The SDK supplies the transport, the response models, and the key and index
-routes. `SearchClient` keeps what is QuickTicket's policy rather than
-Meilisearch's API: the reconcile branches, the retry loop, and the error
-taxonomy. The SDK raises `MeilisearchApiError`, `MeilisearchCommunicationError`,
-or `MeilisearchTimeoutError`; `_call` translates them into
-`SearchError`/`SearchKeyError`/`SearchIndexError`, retrying 5xx, 409, and
-transport failures, and reporting 401/403 as a master-key problem.
+routes. The seam keeps what is QuickTicket's policy rather than Meilisearch's
+API, behind two operations:
+
+- `attempt(action, call)` sends one call, retrying it until the policy's
+  deadline passes, and returns the result;
+- `submit(action, call)` sends a call that enqueues a task and waits for the
+  task to finish.
+
+Both translate the SDK's `MeilisearchApiError`, `MeilisearchCommunicationError`,
+`MeilisearchTimeoutError`, and pydantic `ValidationError` into
+`SearchError`/`SearchKeyError`/`SearchIndexError`. 5xx, 429, and transport
+failures are retried; a 404 or 409 the caller expects (`missing_ok`,
+`conflict_ok`) is a return value rather than an exception; 401/403 reports a
+master-key problem; everything else is permanent, including a 409 the caller did
+not expect, which resending cannot resolve. Retrying is therefore a property of
+the seam, not of whether a caller remembered to wrap itself.
+
+A call passed to the seam is a thunk, because a failed attempt re-runs it, and a
+call passed to `submit` must also be idempotent, because a failure while waiting
+re-runs it too. Waiting is part of the seam so that no caller can enqueue work
+and report success without knowing whether Meilisearch accepted it.
+
+Timeouts and retry budgets are module constants: `REQUEST_TIMEOUT` per request,
+`TASK_TIMEOUT` per enqueued task, and `RETRY_DEADLINE`/`RETRY_INTERVAL` for the
+retry loop. A seam opened with `NO_RETRY` translates the first failure instead,
+which is what the search key dependency does: it caches a failure for a minute,
+so retrying inside a request would only delay the 503.
+
+Two policies sit over the seam. `SearchProvisioner` (`provision.py`) reconciles
+the search-only key and the indexes the CLI provisions; each step is idempotent
+and a concurrent provisioner's work is adopted rather than overwritten, so a
+409 means "read it again", not "fail". `EventIndex` (`events.py`) writes event
+documents. Neither knows how a request is retried or translated.
 
 One SDK gap: its `KeyCreate` has no `uid` field, and pydantic drops unknown
 fields silently, so a key created through it would get a random UID and a new
@@ -60,11 +88,10 @@ Meilisearch. Settings are applied by that command rather than by the sync tasks,
 because Meilisearch reindexes a whole index whenever its searchable, filterable,
 or sortable attributes change.
 
-Creating an index goes through `create_index(..., wait=True)`, so the command
-returns only after Meilisearch has created the index and applied its settings,
-within `PROVISION_TASK_TIMEOUT_MS`. An index that already exists has its
-settings patched without waiting for the resulting task, as before. Documents
-are written with the master key, since the search-only key cannot write.
+Creating an index goes through `create_index(..., wait=False)` followed by the
+settings update, so both the create and the reuse branch apply and wait for the
+same settings task, within `TASK_TIMEOUT`. Documents are written with the master
+key, since the search-only key cannot write.
 
 Routes that change an event call `SearchIndexer.reindex_event()`. The indexer is
 a request-scoped dependency, so its teardown runs after the response is sent,
@@ -130,6 +157,13 @@ The remaining race is the one the sync tasks already tolerate: a task that read
 a since-deleted event can land after the prune and re-add its document until the
 next rebuild.
 
+Writes are awaited: Meilisearch accepts a document and indexes it later, so the
+seam waits for the task that wrote it. A document Meilisearch rejects during
+indexing (an out-of-range coordinate, say) therefore fails that task, which the
+queue retries. Dispatch failures are still only logged and dropped, since the
+database remains the source of truth and the next sync or rebuild repairs the
+index.
+
 Known gaps:
 
 - Event documents embed the venue and organization display names, so renaming
@@ -137,12 +171,6 @@ Known gaps:
   fans a venue or organization change out to its events yet.
 - Deleting an event still returns `501` and does not dispatch a sync.
 - Nothing re-syncs stale events periodically.
-- Writes are not awaited. Meilisearch accepts a document and indexes it later,
-  so a document that fails during indexing (an out-of-range coordinate, say) is
-  only visible in Meilisearch's task list. Queue failures are retried by the
-  task queue; dispatch failures are logged and dropped, since the database
-  remains the source of truth. `search reindex` is the exception: it waits for
-  every task and fails on a rejected document.
 
 A missing key, an unreachable instance, or a rejected master key all surface as
 `503 Search is unavailable` from `/api/search/config`, because search being
@@ -188,9 +216,10 @@ owns the document shape, and `tests/tasks/test_search.py` asserts the task
 writes what the shared loader builds. `test_create_event_commits_before_search_sync`
 pins the ordering between the session commit and the dispatch.
 
-`reindex_events` is covered at its own seam in `tests/search/test_client.py`:
+`reindex_events` is covered at its own seam in `tests/search/test_reindex.py`:
 the real test database provides the events and a `MockTransport` stands in for
 Meilisearch, so the test asserts the documents written and the stale document
 deleted. The CLI command is covered end to end in `tests/cli/test_search.py`
 with a file-backed database, which keeps the app, session, and client wiring in
-the test.
+the test. `tests/search/test_request.py` covers the seam itself, so the retry
+and task-wait rules are asserted once rather than through each policy.

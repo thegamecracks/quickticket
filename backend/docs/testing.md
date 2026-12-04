@@ -12,19 +12,20 @@ CLI command group rather than by module, so command group `search` lives in
 A seam is the public boundary a test observes through. Tests live at these
 seams, so a refactor that preserves behavior leaves the suite passing.
 
-| Seam                                                              | Catches                                                                                                                                                 | Misses                                                |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| HTTP routes under `/api`                                          | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                 | middleware order, app wiring                          |
-| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`       | image processing, dedupe, object key layout                                                                                                             | request validation                                    |
-| `get_request_limits`                                              | rule matching (method, route shape, root path) given a supplied rule table                                                                              | enforcement (covered by the 429 tests)                |
-| Paging params and `assert_keyset_walk`                            | filter bounds, keyset continuity, page invariants                                                                                                       | per-endpoint ordering                                 |
-| Auth routes, driven with the client's cookie jar                  | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session | JWT signatures and claims (faked at `TokenValidator`) |
-| `get_cookie_session` (stub `Request`)                             | which attributes are written back to the session, cleared login removal, malformed session reset                                                        | cookie transport, encryption, middleware order        |
-| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                 | real SMTP auth/TLS handshake, log wording             |
-| `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                     | dispatch/serialization, worker retry policy           |
-| `sync_event(event_id).run()`                                      | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write errors          | dispatch/serialization, worker retry policy           |
-| `SearchIndexer.flush()`                                           | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                             | dependency scope, commit ordering (covered by routes) |
-| `quickticket search` commands via `CliRunner`                     | settings from env, the unconfigured guard, the client's `timeout`, `SearchError` as exit code 1                                                         | a real Meilisearch, process exit codes, log output    |
+| Seam                                                              | Catches                                                                                                                                                        | Misses                                                |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| HTTP routes under `/api`                                          | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                        | middleware order, app wiring                          |
+| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`       | image processing, dedupe, object key layout                                                                                                                    | request validation                                    |
+| `get_request_limits`                                              | rule matching (method, route shape, root path) given a supplied rule table                                                                                     | enforcement (covered by the 429 tests)                |
+| Paging params and `assert_keyset_walk`                            | filter bounds, keyset continuity, page invariants                                                                                                              | per-endpoint ordering                                 |
+| Auth routes, driven with the client's cookie jar                  | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session        | JWT signatures and claims (faked at `TokenValidator`) |
+| `get_cookie_session` (stub `Request`)                             | which attributes are written back to the session, cleared login removal, malformed session reset                                                               | cookie transport, encryption, middleware order        |
+| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                        | real SMTP auth/TLS handshake, log wording             |
+| `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                            | dispatch/serialization, worker retry policy           |
+| `sync_event(event_id).run()`                                      | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write and failed-task errors | dispatch/serialization, worker retry policy           |
+| `SearchIndexer.flush()`                                           | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                                    | dependency scope, commit ordering (covered by routes) |
+| `SearchRequest.attempt`, `submit`                                 | retry classification (5xx, 429, transport), deadline exhaustion, expected 404/409, master-key and malformed translation, task waiting and its failures         | per-policy reconcile branches, document shape         |
+| `quickticket search` commands via `CliRunner`                     | settings from env, the unconfigured guard, the seam's `REQUEST_TIMEOUT`, `SearchError` as exit code 1                                                          | a real Meilisearch, process exit codes, log output    |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -162,10 +163,12 @@ headers. Pinning the envelope belongs in `tests/test_app.py`.
 
 `use_search` configures the app's search settings, and optionally installs a
 `mock_http_client` handler, returning the list of requests the app sent. Pass
-`None` to leave search unconfigured. `tests/search/test_client.py` tests
-`SearchClient` directly against `httpx2.MockTransport` instead, since it wraps a
-client rather than a dependency. `tests/search/test_documents.py` pins the event
-document and the index settings derived from it.
+`None` to leave search unconfigured. `tests/search/test_request.py` tests the
+request seam directly against `httpx2.MockTransport`, since it wraps a client
+rather than a dependency, and `tests/search/test_provision.py`,
+`test_events.py`, and `test_reindex.py` do the same for the policies over it.
+`tests/search/test_documents.py` pins the event document and the index settings
+derived from it.
 
 ### asynctasq
 
