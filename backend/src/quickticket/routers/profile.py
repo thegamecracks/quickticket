@@ -11,8 +11,8 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.models import (
-    Address,
-    AddressID,
+    Location,
+    LocationID,
     OrganizationID,
     OrganizationMember,
     OrganizationMemberPermissions,
@@ -26,8 +26,8 @@ router = APIRouter(tags=["Profiles"])
 log = logging.getLogger(__name__)
 
 
-class ProfileAddress(BaseModel):
-    id: AddressID
+class ProfileLocation(BaseModel):
+    id: LocationID
     created_at: AwareDatetime
     display_name: str
     location_coords: Point
@@ -55,27 +55,27 @@ async def profile_me(user: RequiredUserDep) -> User:
     return user
 
 
-@router.get("/@me/addresses", response_model=list[ProfileAddress])
-async def profile_addresses(session: AsyncSessionDep, user: RequiredUserDep) -> list[Address]:
-    """Retrieve the user's addresses."""
-    await session.refresh(user, ["addresses"])
-    return user.addresses
+@router.get("/@me/locations", response_model=list[ProfileLocation])
+async def profile_locations(session: AsyncSessionDep, user: RequiredUserDep) -> list[Location]:
+    """Retrieve the user's locations."""
+    await session.refresh(user, ["locations"])
+    return user.locations
 
 
-async def _get_address_from_user(
+async def _get_location_from_user(
     session: AsyncSession,
     user: User,
-    address_id: AddressID,
-) -> Address:
-    """Retrieve one of the user's addresses, hiding addresses they do not own."""
-    query = select(Address).where(Address.id == address_id, Address.user_id == user.id)
-    address = await session.scalar(query)
-    if address is None:
+    location_id: LocationID,
+) -> Location:
+    """Retrieve one of the user's locations, hiding locations they do not own."""
+    query = select(Location).where(Location.id == location_id, Location.user_id == user.id)
+    location = await session.scalar(query)
+    if location is None:
         raise HTTPException(404, "Not found")
-    return address
+    return location
 
 
-class ProfileAddressCreate(BaseModel):
+class ProfileLocationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayNameField
@@ -83,46 +83,46 @@ class ProfileAddressCreate(BaseModel):
 
 
 @router.post(
-    "/@me/addresses",
-    response_model=ProfileAddress,
+    "/@me/locations",
+    response_model=ProfileLocation,
     responses={
-        HTTP_201_CREATED: {"description": "The address was successfully created."},
+        HTTP_201_CREATED: {"description": "The location was successfully created."},
     },
     status_code=HTTP_201_CREATED,
 )
-async def create_profile_address(
+async def create_profile_location(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    address: ProfileAddressCreate,
+    location: ProfileLocationCreate,
     request: Request,
     response: Response,
-) -> Address:
-    """Create a new address for the current user."""
-    address_orm = Address(
+) -> Location:
+    """Create a new location for the current user."""
+    location_orm = Location(
         user_id=user.id,
-        display_name=address.display_name,
-        location_coords=address.location_coords,
+        display_name=location.display_name,
+        location_coords=location.location_coords,
     )
-    session.add(address_orm)
+    session.add(location_orm)
     await session.flush()
 
     response.headers["Location"] = str(
-        request.url_for("get_profile_address", address_id=address_orm.id),
+        request.url_for("get_profile_location", location_id=location_orm.id),
     )
-    return address_orm
+    return location_orm
 
 
-@router.get("/@me/addresses/{address_id}", response_model=ProfileAddress)
-async def get_profile_address(
+@router.get("/@me/locations/{location_id}", response_model=ProfileLocation)
+async def get_profile_location(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    address_id: AddressID,
-) -> Address:
-    """Get one of the current user's addresses."""
-    return await _get_address_from_user(session, user, address_id)
+    location_id: LocationID,
+) -> Location:
+    """Get one of the current user's locations."""
+    return await _get_location_from_user(session, user, location_id)
 
 
-class ProfileAddressUpdate(BaseModel):
+class ProfileLocationUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: DisplayNameField | MISSING = MISSING
@@ -130,39 +130,39 @@ class ProfileAddressUpdate(BaseModel):
 
 
 @router.patch(
-    "/@me/addresses/{address_id}",
-    response_model=ProfileAddress,
+    "/@me/locations/{location_id}",
+    response_model=ProfileLocation,
     responses={
         HTTP_400_BAD_REQUEST: {"description": "At least one field must be specified."},
     },
 )
-async def edit_profile_address(
+async def edit_profile_location(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    address_id: AddressID,
-    changes: ProfileAddressUpdate,
-) -> Address:
-    """Edit one of the current user's addresses."""
-    address = await _get_address_from_user(session, user, address_id)
+    location_id: LocationID,
+    changes: ProfileLocationUpdate,
+) -> Location:
+    """Edit one of the current user's locations."""
+    location = await _get_location_from_user(session, user, location_id)
 
     if not changes.model_fields_set:
         raise HTTPException(400, "No fields to update")
 
     for name in changes.model_fields_set:
-        setattr(address, name, getattr(changes, name))
+        setattr(location, name, getattr(changes, name))
 
-    return address
+    return location
 
 
-@router.delete("/@me/addresses/{address_id}", status_code=204)
-async def delete_profile_address(
+@router.delete("/@me/locations/{location_id}", status_code=204)
+async def delete_profile_location(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    address_id: AddressID,
+    location_id: LocationID,
 ) -> None:
-    """Delete one of the current user's addresses."""
-    address = await _get_address_from_user(session, user, address_id)
-    await session.delete(address)
+    """Delete one of the current user's locations."""
+    location = await _get_location_from_user(session, user, location_id)
+    await session.delete(location)
 
 
 @router.get("/@me/organizations/members", response_model=list[ProfileOrganizationMember])

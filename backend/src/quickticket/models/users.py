@@ -1,4 +1,4 @@
-"""SQLAlchemy models for users, identities, addresses, and notifications."""
+"""SQLAlchemy models for users, identities, locations, and notifications."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from quickticket.models.base import Base
 from quickticket.models.types import (
-    AddressID,
+    LocationID,
     NotificationID,
     Point,
     UserID,
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from quickticket.models.storage import StorageObject
 
 __all__ = (
-    "Address",
+    "Location",
     "Notification",
     "OpenIDIdentity",
     "User",
@@ -51,10 +51,10 @@ class User(Base, kw_only=True, repr=False):
     created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
 
     # Relationships
-    addresses: Mapped[list[Address]] = relationship(
+    locations: Mapped[list[Location]] = relationship(
         default_factory=list,
         back_populates="user",
-        order_by="Address.created_at, Address.id",
+        order_by="Location.created_at, Location.id",
         **can_cascade_delete,
     )
     notifications: Mapped[list[Notification]] = relationship(
@@ -138,10 +138,10 @@ class OpenIDIdentity(Base, kw_only=True, repr=False):
     )
 
 
-class Address(Base, kw_only=True, repr=False):
+class Location(Base, kw_only=True, repr=False):
     __tablename__ = "address"
 
-    id: Mapped[AddressID] = mapped_column("address_id", primary_key=True, default_factory=uuid7)
+    id: Mapped[LocationID] = mapped_column("address_id", primary_key=True, default_factory=uuid7)
 
     # Required
     user_id: Mapped[UserID] = mapped_column(
@@ -158,7 +158,7 @@ class Address(Base, kw_only=True, repr=False):
     # Relationships
     user: Mapped[User] = relationship(
         default=None,
-        back_populates="addresses",
+        back_populates="locations",
     )
 
 

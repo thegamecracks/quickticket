@@ -29,9 +29,9 @@ from sqlalchemy.sql.sqltypes import _JSON_VALUE
 from sqlalchemy.types import TypeEngine
 
 __all__ = (
-    "AddressID",
     "EventID",
     "JSONBSerializer",
+    "LocationID",
     "MimeType",
     "MimeTypeSerializer",
     "NotificationID",
@@ -60,7 +60,7 @@ str_1024 = Annotated[str, mapped_column(String(1024), server_default=text("''"))
 str_2000 = Annotated[str, mapped_column(String(2000), server_default=text("''"))]
 str_4096 = Annotated[str, mapped_column(String(4096), server_default=text("''"))]
 
-AddressID = NewType("AddressID", UUID)
+LocationID = NewType("LocationID", UUID)
 EventID = NewType("EventID", UUID)
 NotificationID = NewType("NotificationID", UUID)
 OrganizationID = NewType("OrganizationID", UUID)
