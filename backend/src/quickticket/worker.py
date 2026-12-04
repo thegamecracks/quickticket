@@ -10,8 +10,11 @@ from fastapi_injectable import async_get_injected_obj, injectable, injectable_sc
 from sqlalchemy import NullPool
 
 from quickticket.app import app as app_factory
-from quickticket.dependencies import db
-from quickticket.dependencies.db import AsyncEngineFactory, AsyncSessionMakerDep
+from quickticket.dependencies.db import (
+    AsyncEngineFactory,
+    AsyncSessionMakerDep,
+    engine_factory,
+)
 from quickticket.dependencies.state import get_async_exit_stack
 from quickticket.models import Base
 
@@ -44,13 +47,13 @@ async def run_worker() -> None:
 
 @asynccontextmanager
 async def create_app_for_dependency_injection() -> AsyncGenerator[FastAPI]:
-    db.engine_factory = AsyncEngineFactory(
+    app = app_factory()
+    app.dependency_overrides[engine_factory] = AsyncEngineFactory(
         engine_args={
             "poolclass": NullPool,
             "pool_pre_ping": True,
         },
     )
-    app = app_factory()
     async with LifespanManager(app):
         yield app
 
