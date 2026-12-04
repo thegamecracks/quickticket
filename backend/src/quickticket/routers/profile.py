@@ -61,7 +61,7 @@ async def profile_addresses(session: AsyncSessionDep, user: RequiredUserDep) -> 
     return user.addresses
 
 
-async def _get_profile_address(
+async def _get_address_from_user(
     session: AsyncSession,
     user: User,
     address_id: AddressID,
@@ -118,7 +118,7 @@ async def get_profile_address(
     address_id: AddressID,
 ) -> Address:
     """Get one of the current user's addresses."""
-    return await _get_profile_address(session, user, address_id)
+    return await _get_address_from_user(session, user, address_id)
 
 
 class ProfileAddressUpdate(BaseModel):
@@ -142,7 +142,7 @@ async def edit_profile_address(
     changes: ProfileAddressUpdate,
 ) -> Address:
     """Edit one of the current user's addresses."""
-    address = await _get_profile_address(session, user, address_id)
+    address = await _get_address_from_user(session, user, address_id)
 
     if not changes.model_fields_set:
         raise HTTPException(400, "No fields to update")
@@ -160,7 +160,7 @@ async def delete_profile_address(
     address_id: AddressID,
 ) -> None:
     """Delete one of the current user's addresses."""
-    address = await _get_profile_address(session, user, address_id)
+    address = await _get_address_from_user(session, user, address_id)
     await session.delete(address)
 
 
