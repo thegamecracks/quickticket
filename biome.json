@@ -51,7 +51,7 @@
       }
     },
     {
-      "includes": ["src/api/**"],
+      "includes": ["**/src/api/**"],
       "linter": {
         "enabled": false
       }

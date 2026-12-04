@@ -248,7 +248,7 @@ export const createProfileLocation = (profileLocationCreate: ProfileLocationCrea
 export const getCreateProfileLocationMutationKey = () => ['createProfileLocation'] as const;
 
 export const getCreateProfileLocationMutationOptions = <
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -284,14 +284,14 @@ export const getCreateProfileLocationMutationOptions = <
 
 export type CreateProfileLocationMutationResult = NonNullable<Awaited<ReturnType<typeof createProfileLocation>>>;
 export type CreateProfileLocationMutationBody = ProfileLocationCreate;
-export type CreateProfileLocationMutationError = undefined | HTTPValidationError;
+export type CreateProfileLocationMutationError = void | HTTPValidationError;
 export type CreateProfileLocationMutationVariables = { data: ProfileLocationCreate };
 
 /**
  * Create a new location for the current user.
  * @summary Create Profile Location
  */
-export const useCreateProfileLocation = <TError = undefined | HTTPValidationError, TContext = unknown>(
+export const useCreateProfileLocation = <TError = void | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createProfileLocation>>,
@@ -446,7 +446,7 @@ export const editProfileLocation = (
 export const getEditProfileLocationMutationKey = () => ['editProfileLocation'] as const;
 
 export const getEditProfileLocationMutationOptions = <
-  TError = undefined | HTTPValidationError,
+  TError = void | HTTPValidationError,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -482,7 +482,7 @@ export const getEditProfileLocationMutationOptions = <
 
 export type EditProfileLocationMutationResult = NonNullable<Awaited<ReturnType<typeof editProfileLocation>>>;
 export type EditProfileLocationMutationBody = ProfileLocationUpdate;
-export type EditProfileLocationMutationError = undefined | HTTPValidationError;
+export type EditProfileLocationMutationError = void | HTTPValidationError;
 export type EditProfileLocationMutationVariables = {
   pathParams: EditProfileLocationPathParameters;
   data: ProfileLocationUpdate;
@@ -492,7 +492,7 @@ export type EditProfileLocationMutationVariables = {
  * Edit one of the current user's locations.
  * @summary Edit Profile Location
  */
-export const useEditProfileLocation = <TError = undefined | HTTPValidationError, TContext = unknown>(
+export const useEditProfileLocation = <TError = void | HTTPValidationError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof editProfileLocation>>,
