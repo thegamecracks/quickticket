@@ -1,8 +1,9 @@
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { useGetOrganization } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
+import { useAuth } from '../../lib/auth';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
 export default function OrganizationPage() {
@@ -18,6 +19,8 @@ export default function OrganizationPage() {
 function OrganizationView({ organizationId }: { organizationId: string }) {
   const navigate = useNavigate();
   const { data: org, isPending, isError, refetch } = useGetOrganization({ organizationId });
+  const { isOrganizationAdministrator } = useAuth();
+  const canEdit = org ? isOrganizationAdministrator(org.id) : false;
 
   if (isPending) {
     return (
@@ -41,7 +44,17 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
   }
 
   return (
-    <PageLayout title={org.display_name} back>
+    <PageLayout
+      title={org.display_name}
+      back
+      actions={
+        canEdit ? (
+          <Link to={`/organization/${org.id}/edit`} className="btn btn-primary">
+            Edit Organization
+          </Link>
+        ) : undefined
+      }
+    >
       <ul className="list">
         {org.venues.map((venue) => (
           <li className="list-row max-sm:grid-cols-[auto_1fr]! max-sm:grid-flow-row!" key={venue.id}>

@@ -1,4 +1,4 @@
-import { Navigate, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { useGetVenue } from '../../api';
 import type { VenueReadEvent } from '../../api/model';
 import EventListItem from '../../components/EventListItem';
@@ -7,6 +7,7 @@ import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
+import { useAuth } from '../../lib/auth';
 import { bannerUrl, thumbnailUrl, VENUE_PLACEHOLDER } from '../../lib/images';
 
 export default function VenuePage() {
@@ -20,6 +21,8 @@ export default function VenuePage() {
 
 function VenuePageView({ id }: { id: string }) {
   const { data: venue, isPending, isError, refetch } = useGetVenue({ venueId: id });
+  const { isOrganizationAdministrator } = useAuth();
+  const canEdit = venue ? isOrganizationAdministrator(venue.organization.id) : false;
 
   if (isPending) {
     return (
@@ -41,7 +44,18 @@ function VenuePageView({ id }: { id: string }) {
   }
 
   return (
-    <PageLayout title={venue.display_name} fallbackTitle="Venue" back={{ to: '/events' }}>
+    <PageLayout
+      title={venue.display_name}
+      fallbackTitle="Venue"
+      back={{ to: '/events' }}
+      actions={
+        canEdit ? (
+          <Link to={`/venue/${venue.id}/edit`} className="btn btn-primary">
+            Edit Venue
+          </Link>
+        ) : undefined
+      }
+    >
       <div>
         <figure className="mb-4">
           <SkeletonImage
@@ -53,11 +67,10 @@ function VenuePageView({ id }: { id: string }) {
         </figure>
         <span className="text-2xl font-semibold block">
           Venue owned by{' '}
-          <a className="link link-primary" href={`/organization/${venue.organization.id}`}>
+          <Link className="link link-primary" to={`/organization/${venue.organization.id}`}>
             {venue.organization.display_name}
-          </a>
+          </Link>
         </span>
-        {/* Venue editing lives on the My Organization page now. */}
         <div className="mt-2">
           <div className="flex lg:flex-row flex-col gap-8">
             <div className="flex-1">
