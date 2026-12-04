@@ -129,7 +129,7 @@ request, and recovers on its own once the marker expires.
   key is the only gate, so keep it scoped to the `search` action.
 - Container memory readings after a restart are misleading: the index lives in
   mmap'd files charged to the host page cache, not to the container. See
-  [`docs/adr/0005-meilisearch-for-search.md`](../../../docs/adr/0005-meilisearch-for-search.md).
+  [`docs/adr/0005-meilisearch-for-search.md`](../../docs/adr/0005-meilisearch-for-search.md).
 
 ## Testing
 
