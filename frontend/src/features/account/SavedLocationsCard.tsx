@@ -35,7 +35,7 @@ function LocationDialog({
   /** True when the location already has coordinates (edit mode). */
   hasCoords: boolean;
   saving: boolean;
-  onSave: (changes: { displayName: string; coords: PickedPlace['coords']; address: string | null }) => void;
+  onSave: (changes: { displayName: string; picked: PickedPlace | null }) => void;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -52,7 +52,7 @@ function LocationDialog({
 
   const submit = () => {
     if (!canSave || saving) return;
-    onSave({ displayName: name.trim(), coords, address: picked?.addressText ?? null });
+    onSave({ displayName: name.trim(), picked });
   };
 
   return (
@@ -179,8 +179,8 @@ export default function SavedLocationsCard() {
 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{row.display_name}</p>
-                <p className="truncate text-xs text-muted" title={row.formatted_address ?? formatCoords(row)}>
-                  {row.formatted_address ?? formatCoords(row)}
+                <p className="truncate text-xs text-muted" title={row.formatted_address || formatCoords(row)}>
+                  {row.formatted_address || formatCoords(row)}
                 </p>
               </div>
 
@@ -227,14 +227,14 @@ export default function SavedLocationsCard() {
           hasCoords={false}
           saving={saving}
           onClose={() => setAdding(false)}
-          onSave={({ displayName, coords, address }) => {
-            if (!coords) return;
+          onSave={({ displayName, picked }) => {
+            if (!picked?.coords) return;
             createLocation.mutate(
               {
                 data: {
                   display_name: displayName,
-                  location_coords: coords,
-                  formatted_address: address,
+                  location_coords: picked.coords,
+                  formatted_address: picked.addressText,
                 },
               },
               {
@@ -255,13 +255,18 @@ export default function SavedLocationsCard() {
           hasCoords={editing.location_coords != null}
           saving={saving}
           onClose={() => setEditing(null)}
-          onSave={({ displayName, coords, address }) => {
+          onSave={({ displayName, picked }) => {
             editLocation.mutate(
               {
                 pathParams: { locationId: editing.id },
-                data: coords
-                  ? { display_name: displayName, location_coords: coords, formatted_address: address }
-                  : { display_name: displayName },
+                data:
+                  picked?.coords != null
+                    ? {
+                        display_name: displayName,
+                        location_coords: picked.coords,
+                        formatted_address: picked.addressText,
+                      }
+                    : { display_name: displayName },
               },
               {
                 onSuccess: () => {
