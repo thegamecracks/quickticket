@@ -129,6 +129,7 @@ combine-as-imports = true
 constraint-dependencies = [
     "cryptography<51", # breaks starlette-securecookies
 ]
+# exclude-newer = "3 days"
 
 [tool.uv.sources]
 asynctasq = { git = "https://github.com/thegamecracks/asynctasq", rev = "e5ed6b230d4f7e479900761a001d3bf7430e8281" }
