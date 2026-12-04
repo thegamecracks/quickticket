@@ -34,7 +34,7 @@ class ProfileLocation(BaseModel):
     created_at: AwareDatetime
     display_name: str
     location_coords: Point
-    formatted_address: str | None
+    formatted_address: str
 
 
 class ProfileOrganizationMember(BaseModel):
@@ -84,7 +84,7 @@ class ProfileLocationCreate(BaseModel):
 
     display_name: DisplayNameField
     location_coords: Point
-    formatted_address: FormattedAddressField | None = None
+    formatted_address: FormattedAddressField = ""
 
 
 @router.post(
@@ -144,7 +144,7 @@ class ProfileLocationUpdate(BaseModel):
 
     display_name: DisplayNameField | MISSING = MISSING
     location_coords: Point | MISSING = MISSING
-    formatted_address: FormattedAddressField | MISSING | None = MISSING
+    formatted_address: FormattedAddressField | MISSING = MISSING
 
 
 @router.patch(

@@ -124,7 +124,7 @@ async def seed_locations(
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
     )
     # One location keeps no formatted address, since locations saved before the
-    # column existed have none.
+    # column existed have a blank one.
     location_a1 = Location(
         id=LOCATION_A1_ID,
         user_id=user.id,
@@ -358,7 +358,19 @@ async def test_create_profile_location_without_formatted_address(
     response = await client.post("/api/profile/@me/locations", json=payload)
 
     assert response.status_code == 201
-    assert response.json()["formatted_address"] is None
+    assert response.json()["formatted_address"] == ""
+
+
+async def test_create_profile_location_with_blank_formatted_address(
+    client: AsyncClient,
+) -> None:
+    response = await client.post(
+        "/api/profile/@me/locations",
+        json=new_location_payload(formatted_address="   "),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["formatted_address"] == ""
 
 
 async def test_create_profile_location_rejects_user_id(
@@ -424,25 +436,19 @@ async def test_create_profile_location_rejects_long_field(client: AsyncClient) -
     )
 
 
-@pytest.mark.parametrize(
-    ("formatted_address", "error_type"),
-    [("   ", "too_short"), ("a" * 257, "too_long")],
-)
-async def test_create_profile_location_rejects_bad_formatted_address(
+async def test_create_profile_location_rejects_long_formatted_address(
     client: AsyncClient,
-    formatted_address: str,
-    error_type: str,
 ) -> None:
     response = await client.post(
         "/api/profile/@me/locations",
-        json=new_location_payload(formatted_address=formatted_address),
+        json=new_location_payload(formatted_address="a" * 257),
     )
 
     assert_validation_error(
         response,
         loc=["body", "formatted_address"],
-        error_type=error_type,
-        msg_contains="item",
+        error_type="too_long",
+        msg_contains="at most 256 items",
     )
 
 
@@ -603,7 +609,7 @@ async def test_edit_profile_location_sets_and_clears_formatted_address(
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     _, location_a1, _ = await seed_locations(make_session, user, other_user)
-    assert location_a1.formatted_address is None
+    assert location_a1.formatted_address == ""
 
     response = await client.patch(
         f"/api/profile/@me/locations/{location_a1.id}",
@@ -615,11 +621,11 @@ async def test_edit_profile_location_sets_and_clears_formatted_address(
 
     response = await client.patch(
         f"/api/profile/@me/locations/{location_a1.id}",
-        json={"formatted_address": None},
+        json={"formatted_address": ""},
     )
 
     assert response.status_code == 200
-    assert response.json()["formatted_address"] is None
+    assert response.json()["formatted_address"] == ""
 
 
 async def test_edit_profile_location_requires_change(

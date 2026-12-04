@@ -34,6 +34,6 @@ DisplayNameField = Annotated[
 FormattedAddressField = Annotated[
     str,
     AfterValidator(filter_oneline_field),
-    Field(min_length=1, max_length=256),
+    Field(max_length=256),
 ]
 FutureAwareDatetime = Annotated[datetime, AwareDatetime, FutureDatetime]

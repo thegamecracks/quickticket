@@ -23,7 +23,7 @@ def upgrade() -> None:
     # Locations saved before this migration only kept their coordinates, so the
     # column is nullable rather than given a placeholder address.
     with op.batch_alter_table("location", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("formatted_address", sa.String(length=256), nullable=True))
+        batch_op.add_column(sa.Column("formatted_address", sa.String(length=256), nullable=False))
 
 
 def downgrade() -> None:
