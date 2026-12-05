@@ -111,3 +111,6 @@ jobs:
           chmod 600 ~/.kube/config
           kubectl -n quickticket rollout restart deploy/quickticket-dev
           kubectl -n quickticket rollout status deploy/quickticket-dev --timeout=180s
+          # deploy/quickticket-worker-dev is applied from deploy/k8s/worker-dev.yaml
+          kubectl -n quickticket rollout restart deploy/quickticket-worker-dev
+          kubectl -n quickticket rollout status deploy/quickticket-worker-dev --timeout=180s
