@@ -141,6 +141,27 @@ The savepoint arrangement is also why "use a second session to isolate this
 write" is not a general answer in this codebase: in tests, sessions share one
 connection and commit through nested savepoints.
 
+## Caching external resources
+
+Three values are shared between workers instead of being fetched by each
+request: the search-only key, the OpenID provider's discovery document, and its
+signing keys. `quickticket.cache.cached_fetch` owns that cache-aside policy —
+reading the cache, the `ERROR: ` marker protocol, the success and failure TTLs,
+and the status and detail a client sees — so a resource only supplies how to
+fetch its text and how to parse it.
+
+Cache keys are scoped to the resource they came from: the search key to the
+Meilisearch URL, provider metadata to the discovery URL, so two deployments
+sharing a cache cannot hand out each other's values. Successes live for one
+minute (search key) or one hour (provider metadata). A failed fetch or parse is
+remembered for one minute as a marker, so a down or misconfigured resource is
+probed once per minute rather than on every request, and recovers when the
+marker expires. The marker is logged, never returned to the client.
+
+The single-use `oauth-state-{state}` entry used by the login flow is a
+different pattern: it is written and popped by one flow, not shared across
+requests.
+
 ## Authentication and session model
 
 QuickTicket uses a backend-for-frontend session:
@@ -178,11 +199,10 @@ The login flow is split across the cache, cookies, and provider:
    cookie and validated again, so an attacker cannot change it between the two
    requests. CORS origins are derived from the same redirect patterns.
 
-Provider discovery and JWKS responses are cached for one hour. Cache keys
-include the discovery URL, so changing providers does not reuse another
-provider's metadata. Failures are cached for one minute with an `ERROR:` prefix
-so an unreachable or misconfigured provider is probed once per minute rather
-than once per request, and recovers automatically when the marker expires.
+Provider discovery and JWKS responses are cached through
+[`cached_fetch`](#caching-external-resources), which scopes them to the
+discovery URL and remembers failures so an unreachable or misconfigured provider
+is probed once per minute.
 
 The provider contract is stricter than "any OpenID provider":
 
