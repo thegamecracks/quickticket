@@ -9,7 +9,8 @@ client, so they cross the seam's interface rather than the SDK's private names.
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 from meilisearch_python_sdk.models.client import Key, KeyUpdate
 from meilisearch_python_sdk.models.index import IndexInfo
@@ -60,7 +61,15 @@ class FakeSearchBackend:
         """Run ``hook`` just before the next call to ``op``."""
         self.hooks[op] = hook
 
-    async def aclose(self) -> None:
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
         pass
 
     async def get_key(self, uid: str) -> Key | None:

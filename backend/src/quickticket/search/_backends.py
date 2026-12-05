@@ -14,7 +14,8 @@ everything else. The seam decides which of those are worth retrying.
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from types import TracebackType
+from typing import Literal, Protocol, Self
 
 from meilisearch_python_sdk import AsyncClient
 from meilisearch_python_sdk.errors import (
@@ -85,11 +86,19 @@ class SearchBackend(Protocol):
     Each operation maps the outcome it expects to a value: a missing key or
     index is ``None``, and a concurrent creation is ``None`` or ``False``.
     Everything else raises :class:`SearchRejected`,
-    :class:`SearchUnavailable`, or :class:`SearchInvalidResponse`.
+    :class:`SearchUnavailable`, or :class:`SearchInvalidResponse`. Whoever
+    constructs a backend enters and exits it.
 
     """
 
-    async def aclose(self) -> None: ...
+    async def __aenter__(self) -> Self: ...
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None: ...
 
     async def get_key(self, uid: str) -> Key | None: ...
 
@@ -133,8 +142,17 @@ class MeilisearchBackend:
             timeout=REQUEST_TIMEOUT,
         )
 
-    async def aclose(self) -> None:
-        await self._client.aclose()
+    async def __aenter__(self) -> Self:
+        await self._client.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        await self._client.__aexit__(exc_type, exc_val, exc_tb)
 
     async def get_key(self, uid: str) -> Key | None:
         return await self._send_missing(lambda: self._client.get_key(uid))

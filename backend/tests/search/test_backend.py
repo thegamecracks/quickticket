@@ -40,11 +40,8 @@ async def make_backend(transport: httpx2.MockTransport) -> AsyncGenerator[Meilis
         "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
         search_transport_factory(transport),
     ):
-        backend = MeilisearchBackend(SEARCH_SETTINGS)
-        try:
+        async with MeilisearchBackend(SEARCH_SETTINGS) as backend:
             yield backend
-        finally:
-            await backend.aclose()
 
 
 async def test_get_key_reads_and_authenticates() -> None:

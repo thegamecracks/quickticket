@@ -125,16 +125,13 @@ class SearchClient:
             must fail fast, such as the search key a request depends on.
 
         """
-        backend = MeilisearchBackend(settings)
-        try:
+        async with MeilisearchBackend(settings) as backend:
             yield cls(
                 backend=backend,
                 retry=retry
                 if retry is not None
                 else RetryPolicy(deadline=RETRY_DEADLINE, interval=RETRY_INTERVAL),
             )
-        finally:
-            await backend.aclose()
 
     async def find_key(self, uid: str) -> Key | None:
         """Read a key, or return None when it does not exist.
