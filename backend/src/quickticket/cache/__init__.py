@@ -10,8 +10,6 @@ from .backends import (
     Cache as Cache,
     RedisCache as RedisCache,
     SQLiteCache as SQLiteCache,
-    cache_error_message as cache_error_message,
-    cache_mark_failed as cache_mark_failed,
 )
 from .fetch import (
     ERROR_TTL as ERROR_TTL,
@@ -26,8 +24,6 @@ __all__ = (
     "FetchFailed",
     "RedisCache",
     "SQLiteCache",
-    "cache_error_message",
     "cache_key",
-    "cache_mark_failed",
     "cached_fetch",
 )

@@ -14,11 +14,12 @@ callback, and a way to parse the cached text.
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from .backends import Cache, cache_error_message, cache_mark_failed
+from .backends import Cache
 
 __all__ = (
     "ERROR_TTL",
@@ -31,6 +32,40 @@ log = logging.getLogger(__name__)
 
 ERROR_TTL = timedelta(minutes=1)
 """How long a failed fetch is remembered before the resource is retried."""
+
+_ERROR_PREFIX = "ERROR"
+
+
+async def _mark_failed(
+    cache: Cache,
+    key: str,
+    message: str,
+    *,
+    expiry: timedelta,
+) -> str:
+    """Store an error marker so later lookups fail without retrying.
+
+    :param cache: The cache to store the marker in.
+    :param key: The key whose lookup failed.
+    :param message: Why the lookup failed, without any prefix.
+    :param expiry: How long the marker lives before the lookup may retry.
+    :returns: The formatted marker.
+    """
+    message = f"{_ERROR_PREFIX}: {message} (can retry in: {expiry})".rstrip()
+    log.warning("Storing error in cache [%s]: %s", key, message)
+    await cache.set(key, message, expiry=expiry)
+    return message
+
+
+def _error_message(value: Any) -> str | None:
+    """Return the error marker stored in a cached value, if it holds one.
+
+    :param value: The value returned by :meth:`Cache.get`.
+    :returns: The stored marker, or ``None`` if the value is not one.
+    """
+    if isinstance(value, str) and value.startswith(_ERROR_PREFIX):
+        return value
+    return None
 
 
 class FetchFailed(Exception):
@@ -89,7 +124,7 @@ async def cached_fetch[T](
     :raises HTTPException: If the resource is unavailable.
     """
     cached = await cache.get(key)
-    if (error := cache_error_message(cached)) is not None:
+    if (error := _error_message(cached)) is not None:
         log.warning("Cached fetch failed [%s]: %s", key, error)
         raise HTTPException(status, detail)
 
@@ -100,7 +135,7 @@ async def cached_fetch[T](
         text = await fetch()
         value = parse(text)
     except FetchFailed as exc:
-        await cache_mark_failed(cache, key, str(exc), expiry=error_ttl)
+        await _mark_failed(cache, key, str(exc), expiry=error_ttl)
         raise HTTPException(status, detail) from exc
 
     await cache.set(key, text, expiry=ttl)
