@@ -1,124 +1,62 @@
-import { useEffect } from 'react';
-import { useSearchParams } from 'react-router';
-import { useGetEventsInfinite } from '../../api';
-import EventCard from '../../components/EventCard';
-import EventCardSkeleton from '../../components/EventCardSkeleton';
-import { LoadMoreButton } from '../../components/LoadMoreButton';
+import { useCallback, useState } from 'react';
 import PageLayout from '../../components/PageLayout';
-import { PAGE_SIZE } from '../../lib/pagination';
+import { useSearchClient } from '../../lib/search';
+import EventFeed from './EventFeed';
+import { EventGridSkeleton } from './EventGrid';
+import EventSearch from './search/EventSearch';
+import SearchOfflineNotice from './search/SearchOfflineNotice';
 
+type SearchAttempt = {
+  /** Bumped on retry: the search UI is remounted, which is how it re-runs. */
+  attempt: number;
+  /** Set when a search failed although the config had loaded. */
+  failed: boolean;
+};
+
+/**
+ * Lists events, searching through Meilisearch when it is available and falling
+ * back to the plain REST feed when it is not. A failed config request means
+ * the search was never offered, so the fallback is silent; a search that fails
+ * after the config loaded explains itself and offers a retry.
+ */
 export default function EventsPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { searchClient, isPending, isError, refetch } = useSearchClient();
+  const [{ attempt, failed }, setSearchAttempt] = useState<SearchAttempt>({ attempt: 0, failed: false });
 
-  const search = searchParams.get('search') ?? '';
+  const handleSearchUnavailable = useCallback(() => setSearchAttempt((current) => ({ ...current, failed: true })), []);
 
-  // Keyset pagination: pages can only be fetched forward (src/lib/pagination.ts).
-  const { data, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage, isPending, isError, refetch } =
-    useGetEventsInfinite(
-      { limit: PAGE_SIZE },
-      {
-        query: {
-          initialPageParam: null,
-          getNextPageParam: (lastPage) => lastPage.next ?? undefined,
-        },
-      },
-    );
-
-  // TODO: move search server-side once GET /events accepts a `search` param.
-  useEffect(() => {
-    if (search.trim() && hasNextPage && !isFetching && !isError) {
-      void fetchNextPage();
-    }
-  }, [search, hasNextPage, isFetching, isError, fetchNextPage]);
-
-  const handleSearch = (value: string) => {
-    const nextParams = new URLSearchParams(searchParams);
-
-    if (value) {
-      nextParams.set('search', value);
-    } else {
-      nextParams.delete('search');
-    }
-
-    setSearchParams(nextParams, { replace: true });
+  const handleRetry = () => {
+    // The adapter caches responses per client, so remounting alone would
+    // replay the hits it already has instead of asking Meilisearch again.
+    searchClient?.clearCache();
+    setSearchAttempt((current) => ({ attempt: current.attempt + 1, failed: false }));
+    void refetch();
   };
-
-  const events = data?.pages.flatMap((page) => page.items);
-  const searchText = search.trim().toLowerCase();
-  const filteredEvents = events?.filter(
-    (event) =>
-      event.display_name.toLowerCase().includes(searchText) || event.description.toLowerCase().includes(searchText),
-  );
-  const isSearching = Boolean(searchText);
-
-  const searchInput = (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row">
-      <input
-        type="text"
-        placeholder="Search events..."
-        aria-label="Search events"
-        className="input input-bordered w-full"
-        value={search}
-        onChange={(e) => handleSearch(e.target.value)}
-      />
-    </div>
-  );
 
   if (isPending) {
     return (
       <PageLayout title="Events">
-        {searchInput}
-        <div aria-live="polite">
-          <span className="sr-only">Loading events...</span>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: PAGE_SIZE }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: identical static placeholders
-              <EventCardSkeleton key={i} />
-            ))}
-          </div>
-        </div>
+        <EventGridSkeleton />
       </PageLayout>
     );
   }
 
-  if (isError || !filteredEvents) {
+  if (searchClient && !isError && !failed) {
     return (
       <PageLayout title="Events">
-        {searchInput}
-        <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
-          <p className="text-base-content/70">Failed to load events.</p>
-          <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
-            Try again
-          </button>
-        </div>
+        <EventSearch key={attempt} searchClient={searchClient} onUnavailable={handleSearchUnavailable} />
       </PageLayout>
     );
   }
+
+  // The notice is due once the user has seen search working, or has retried
+  // and the config came back down.
+  const showNotice = failed || (attempt > 0 && isError);
 
   return (
     <PageLayout title="Events">
-      {searchInput}
-
-      {filteredEvents.length === 0 ? (
-        <p className="text-base-content/70">No events found.</p>
-      ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {filteredEvents.map((event) => (
-            <EventCard key={event.id} event={event} />
-          ))}
-        </div>
-      )}
-
-      {!isSearching && (
-        <div className="mt-8">
-          <LoadMoreButton
-            hasMore={hasNextPage}
-            loading={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-            endLabel={filteredEvents.length > 0 ? "That's all the events" : undefined}
-          />
-        </div>
-      )}
+      {showNotice && <SearchOfflineNotice onRetry={handleRetry} />}
+      <EventFeed />
     </PageLayout>
   );
 }

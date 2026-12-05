@@ -2,9 +2,11 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
+from asynctasq import FunctionTask
 from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
@@ -20,10 +22,12 @@ from quickticket.models import (
     User,
     Venue,
 )
+from quickticket.settings import SearchSettings
 from tests.dataset import Dataset
 from tests.fixtures.assertions import assert_validation_error
 from tests.fixtures.auth import AuthController
 from tests.fixtures.dataset import DatasetLoader
+from tests.fixtures.search import UseSearch
 from tests.fixtures.time import isoformat
 
 EVENT_KEYS = frozenset(
@@ -555,6 +559,92 @@ async def test_create_event(
         assert persisted.id == UUID(data["id"])
 
 
+def _dispatched_tasks(dispatcher: AsyncMock) -> list[FunctionTask]:
+    """Return the task instances the request dispatched to the queue."""
+    return [call.args[0] for call in dispatcher.dispatch.call_args_list]
+
+
+def _task_name(task: FunctionTask) -> str:
+    """Return the name of the function a task wraps."""
+    return getattr(task.func, "__name__", repr(task.func))
+
+
+async def test_create_event_dispatches_search_sync(
+    client: AsyncClient,
+    auth: AuthController,
+    make_session: async_sessionmaker[AsyncSession],
+    search_settings: SearchSettings,
+    use_search: UseSearch,
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    assert auth.user is not None
+    use_search(search_settings)
+    venue = await _create_owned_venue(make_session, auth.user)
+
+    response = await client.post(
+        "/api/events",
+        json=_create_event_payload(venue_id=venue.id),
+    )
+    assert response.status_code == 201
+
+    [task] = _dispatched_tasks(asynctasq_dispatcher)
+    assert _task_name(task) == "sync_event"
+    assert task.args == (UUID(response.json()["id"]),)
+
+
+async def test_create_event_commits_before_search_sync(
+    client: AsyncClient,
+    auth: AuthController,
+    make_session: async_sessionmaker[AsyncSession],
+    search_settings: SearchSettings,
+    use_search: UseSearch,
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    assert auth.user is not None
+    use_search(search_settings)
+    venue = await _create_owned_venue(make_session, auth.user)
+    committed: list[bool] = []
+
+    async def dispatch(task: FunctionTask) -> str:
+        async with make_session() as session:
+            committed.append(await session.get(Event, task.args[0]) is not None)
+        return "task-id-123"
+
+    asynctasq_dispatcher.dispatch.side_effect = dispatch
+
+    response = await client.post(
+        "/api/events",
+        json=_create_event_payload(venue_id=venue.id),
+    )
+
+    assert response.status_code == 201
+    assert committed == [True]
+
+
+async def test_create_event_rejection_skips_search_sync(
+    client: AsyncClient,
+    auth: AuthController,
+    make_session: async_sessionmaker[AsyncSession],
+    search_settings: SearchSettings,
+    use_search: UseSearch,
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    assert auth.user is not None
+    use_search(search_settings)
+    async with make_session.begin() as session:
+        organization = Organization(display_name="Test Organization")
+        member = OrganizationMember(
+            organization_id=organization.id,
+            user_id=auth.user.id,
+            permissions=OrganizationMemberPermissions.OWNER,
+        )
+        session.add_all([organization, member])
+
+    response = await client.post("/api/events", json=_create_event_payload())
+    assert response.status_code == 400
+    assert _dispatched_tasks(asynctasq_dispatcher) == []
+
+
 async def test_create_event_preserves_multiline_description(
     client: AsyncClient,
     auth: AuthController,
@@ -1012,6 +1102,31 @@ async def test_edit_event(
     fetched = await client.get(f"/api/events/{event.id}")
     assert fetched.status_code == 200
     assert fetched.json() == data
+
+
+async def test_edit_event_dispatches_search_sync(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    event = dataset.events[0]
+    auth.user = _owner_of_event(dataset, event)
+    use_search(search_settings)
+
+    response = await client.patch(
+        f"/api/events/{event.id}",
+        json={"display_name": "Edited Event"},
+    )
+    assert response.status_code == 200
+
+    [task] = _dispatched_tasks(asynctasq_dispatcher)
+    assert _task_name(task) == "sync_event"
+    assert task.args == (event.id,)
 
 
 async def test_edit_event_not_found(client: AsyncClient) -> None:

@@ -1,20 +1,31 @@
 # Backend tests
 
+## Layout
+
+`tests/` mirrors `src/quickticket/` module for module: `models/types.py` →
+`tests/models/test_types.py`. `tests/cli/` is the exception, grouping tests by
+CLI command group rather than by module, so command group `search` lives in
+`tests/cli/test_search.py`.
+
 ## Seams
 
 A seam is the public boundary a test observes through. Tests live at these
 seams, so a refactor that preserves behavior leaves the suite passing.
 
-| Seam                                                              | Catches                                                                                                                                                 | Misses                                                |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| HTTP routes under `/api`                                          | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                 | middleware order, app wiring                          |
-| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`       | image processing, dedupe, object key layout                                                                                                             | request validation                                    |
-| `get_request_limits`                                              | rule matching (method, route shape, root path) given a supplied rule table                                                                              | enforcement (covered by the 429 tests)                |
-| Paging params and `assert_keyset_walk`                            | filter bounds, keyset continuity, page invariants                                                                                                       | per-endpoint ordering                                 |
-| Auth routes, driven with the client's cookie jar                  | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session | JWT signatures and claims (faked at `TokenValidator`) |
-| `get_cookie_session` (stub `Request`)                             | which attributes are written back to the session, cleared login removal, malformed session reset                                                        | cookie transport, encryption, middleware order        |
-| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                 | real SMTP auth/TLS handshake, log wording             |
-| `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                     | dispatch/serialization, worker retry policy           |
+| Seam                                                              | Catches                                                                                                                                                        | Misses                                                |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| HTTP routes under `/api`                                          | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                        | middleware order, app wiring                          |
+| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`       | image processing, dedupe, object key layout                                                                                                                    | request validation                                    |
+| `get_request_limits`                                              | rule matching (method, route shape, root path) given a supplied rule table                                                                                     | enforcement (covered by the 429 tests)                |
+| Paging params and `assert_keyset_walk`                            | filter bounds, keyset continuity, page invariants                                                                                                              | per-endpoint ordering                                 |
+| Auth routes, driven with the client's cookie jar                  | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session        | JWT signatures and claims (faked at `TokenValidator`) |
+| `get_cookie_session` (stub `Request`)                             | which attributes are written back to the session, cleared login removal, malformed session reset                                                               | cookie transport, encryption, middleware order        |
+| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send` | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                        | real SMTP auth/TLS handshake, log wording             |
+| `send_ticket_receipt(ticket_id).run()`                            | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                            | dispatch/serialization, worker retry policy           |
+| `sync_event(event_id).run()`                                      | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write and failed-task errors | dispatch/serialization, worker retry policy           |
+| `SearchIndexer.flush()`                                           | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                                    | dependency scope, commit ordering (covered by routes) |
+| `SearchClient` operations                                         | retry classification (5xx, 429, transport), deadline exhaustion, expected 404/409, master-key and malformed translation, task waiting and its failures         | per-policy reconcile branches, document shape         |
+| `quickticket search` commands via `CliRunner`                     | settings from env, the unconfigured guard, the settings the backend is built with, `SearchError` as exit code 1                                                | a real Meilisearch, process exit codes, log output    |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -55,9 +66,12 @@ place where a paging assertion can agree with the code by construction.
 Deliberate gaps, each a candidate seam when its area changes:
 
 - Auth: JWT decoding and claim validation in `dependencies/auth/tokens.py` are faked.
-- `worker.py`, `cli.py`, and task dispatch/serialization: `send_ticket_receipt`
-  is covered when run directly, but no route dispatches it yet, so the autouse
-  asynctasq fixtures below are the only coverage of dispatch and the worker.
+- `worker.py`, `cli.py`'s `openapi` and `worker` commands, and task
+  serialization: `search init-key`, `search init-indexes`, `search reindex`,
+  `send_ticket_receipt`, and `sync_event` are covered when run directly, and the
+  events routes assert the tasks they dispatch, but no test runs a real worker.
+  The autouse asynctasq fixtures below are the only coverage of the queue
+  itself.
 - `models/tickets.py`: ticket counting is covered through
   `GET /events/{id}/tickets-sold`; the model has no direct tests.
 
@@ -145,6 +159,18 @@ Sessions are signed and encrypted on the wire, so the route tests assert what
 the session _means_ (a 401 after logout) and `tests/dependencies/test_session.py`
 asserts what the dependency writes back, rather than decrypting `Set-Cookie`
 headers. Pinning the envelope belongs in `tests/test_app.py`.
+
+### Search
+
+`use_search` configures the app's search settings, and optionally installs a
+`FakeSearchBackend`, returning the fake so a test can assert the operations the
+app sent. Pass `None` to leave search unconfigured. `tests/search/test_client.py`
+tests the seam over the fake, `tests/search/test_backend.py` tests the SDK
+adapter against `httpx2.MockTransport` — the only place that patches the SDK's
+private HTTP client — and `tests/search/test_provision.py` and
+`test_reindex.py` drive the policies over the fake.
+`tests/search/test_documents.py` pins the event document and the index settings
+derived from it.
 
 ### asynctasq
 

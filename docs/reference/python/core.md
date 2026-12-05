@@ -18,6 +18,8 @@ Application composition, configuration, and process entry points.
 
 ::: quickticket.paging
 
+::: quickticket.search
+
 ::: quickticket.settings
 
 ::: quickticket.templates

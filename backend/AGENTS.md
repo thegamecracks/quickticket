@@ -28,9 +28,6 @@ line numbers.
 - `frontend/` — throwaway page for testing auth; real frontend work belongs in
   `../frontend/`.
 
-`tests/` mirrors `src/`: `src/quickticket/models/types.py` →
-`tests/models/test_types.py`.
-
 ## Conventions
 
 Docstrings are Sphinx-style: a one-line summary, a blank line, prose saying why
@@ -57,6 +54,7 @@ def create_banner_routes[T: BannerEntity](
 - Cross-module architecture and known gaps → [`../docs/architecture/backend.md`](../docs/architecture/backend.md).
 - Changing a model or its request/response DTOs → [`docs/models.md`](docs/models.md).
 - Writing a migration → [`docs/migrations.md`](docs/migrations.md).
+- Touching search, its API keys, or Meilisearch → [`docs/search.md`](docs/search.md).
 - Planning, writing, or debugging tests → [`docs/testing.md`](docs/testing.md).
 - Writing a dependency → [`docs/dependencies.md`](docs/dependencies.md).
 - Running the app, SQLite/OpenID setup, Docker, worker → [`README.md`](README.md).

@@ -10,5 +10,6 @@ describes the context, the decision, and its consequences.
 | [0003](0003-asynctasq-and-fastapi-injectable.md)        | Run background tasks through AsyncTasQ and fastapi-injectable |
 | [0004](0004-content-addressed-image-storage.md)         | Content-addressed image storage                               |
 | [0005](0005-stripe-checkout-and-webhook-fulfillment.md) | Stripe-hosted checkout with webhook fulfillment               |
+| [0006](0006-meilisearch-for-search.md)                  | Meilisearch for search                                        |
 
 Add the next ADR as `NNNN-short-title.md` and link it here.

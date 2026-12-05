@@ -3,11 +3,12 @@
 import importlib.metadata
 import logging
 import re
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
+from asgi_lifespan import LifespanManager
 from asynctasq import AsyncTasQIntegration
 from fastapi import (
     APIRouter,
@@ -30,6 +31,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette_csrf.middleware import CSRFMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from quickticket.dependencies.db import AsyncEngineFactory, engine_factory
 from quickticket.dependencies.ratelimits import apply_request_limit
 from quickticket.errors import (
     EntityNotFound,
@@ -48,6 +50,7 @@ from quickticket.routers import (
     organizations,
     payments,
     profile,
+    search,
     tickets,
     venues,
     webhooks,
@@ -56,6 +59,7 @@ from quickticket.settings import Settings
 
 __all__ = (
     "app",
+    "create_app_for_dependency_injection",
     "create_app_from_settings",
 )
 
@@ -82,6 +86,7 @@ def _make_api_router() -> APIRouter:
     api.include_router(organizations.router, prefix="/organizations")
     api.include_router(payments.router, prefix="")
     api.include_router(profile.router, prefix="/profile")
+    api.include_router(search.router, prefix="/search")
     api.include_router(tickets.router, prefix="/tickets")
     api.include_router(venues.router, prefix="/venues")
     api.include_router(webhooks.router, prefix="/webhooks")
@@ -214,6 +219,33 @@ def app() -> FastAPI:
     setup_logging(verbosity=settings.log.verbosity)
 
     return create_app_from_settings(settings)
+
+
+@asynccontextmanager
+async def create_app_for_dependency_injection(
+    settings: Settings | None = None,
+    *,
+    engine_args: Mapping[str, Any] | None = None,
+) -> AsyncGenerator[FastAPI]:
+    """Build an application and resolve its dependencies outside a request.
+
+    CLI commands and the worker need the app's dependency graph without serving
+    requests. Passing settings skips :func:`app`, which configures logging for
+    Uvicorn and the worker; a command configures its own logging instead.
+
+    :param settings:
+        The settings to build the app from. Defaults to loading them through
+        :func:`app`, which also configures logging.
+    :param engine_args: Extra keyword arguments for the database engine factory.
+    """
+    application = app() if settings is None else create_app_from_settings(settings)
+
+    if engine_args is not None:
+        new_engine_factory = AsyncEngineFactory(engine_args=engine_args)
+        application.dependency_overrides[engine_factory] = new_engine_factory
+
+    async with LifespanManager(application):
+        yield application
 
 
 # https://github.com/fastapi/fastapi/discussions/8054#discussioncomment-11346542

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './bareHttpUrl';
 export * from './bodySetEventBannerApiEventsEntityIdBannerPut';
 export * from './bodySetEventThumbnailApiEventsEntityIdThumbnailPut';
 export * from './bodySetVenueBannerApiVenuesEntityIdBannerPut';
@@ -75,6 +76,7 @@ export * from './quickticketRoutersTicketsPartialEvent';
 export * from './quickticketRoutersTicketsPartialVenue';
 export * from './quickticketRoutersVenuesPartialEvent';
 export * from './quickticketRoutersVenuesPartialVenue';
+export * from './searchConfigResponse';
 export * from './setEventBannerPathParameters';
 export * from './setEventThumbnailPathParameters';
 export * from './setVenueBannerPathParameters';

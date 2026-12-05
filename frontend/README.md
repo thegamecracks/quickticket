@@ -62,3 +62,5 @@ There is no test runner yet so you should manually test in your browser.
 |                             [tailwindcss](https://tailwindcss.com/docs) | CSS framework           |
 |                [theme-change](https://github.com/saadeghi/theme-change) | daisyUI theme switching |
 |                      [typescript](https://www.typescriptlang.org/docs/) | Type checker            |
+
+Meilisearch quickstart: https://www.meilisearch.com/docs/getting_started/instant_meilisearch/react

@@ -12,6 +12,9 @@ x-backend-common: &backend-common
     BACKEND__S3__REGION: "garage"
     BACKEND__S3__ACCESS_KEY: "${BACKEND__S3__ACCESS_KEY:-GK1f12370a0306fcb1d13c3be2304f2d5b}"
     BACKEND__S3__SECRET_KEY: "${BACKEND__S3__SECRET_KEY:-c6c4ca3c65ccb75e024f6106d1781fc3d38c10875c77ff12820617e1a9fc1f1a}"
+    BACKEND__SEARCH__URL: "http://search:7700"
+    BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:7700"
+    BACKEND__SEARCH__MASTER_API_KEY: "${BACKEND__SEARCH__MASTER_API_KEY:-SearchMasterAPIKey}"
     FORCE_COLOR: "1"
     ASYNCTASQ_DRIVER: "redis"
     ASYNCTASQ_REDIS_URL: "redis://default:CachePassword@cache:6379"
@@ -20,6 +23,8 @@ x-backend-common: &backend-common
       condition: service_healthy
     db:
       condition: service_healthy
+    search-init:
+      condition: service_completed_successfully
   develop:
     watch:
       - action: sync+restart
@@ -105,8 +110,47 @@ services:
       - s3-data:/var/lib/garage
       - ./config/garage.toml:/etc/garage.toml:ro
 
+  search:
+    image: getmeili/meilisearch:v1.59.0
+    restart: always
+    ports:
+      - 127.0.0.1:7700:7700 # frontend needs direct connection for UI components
+    volumes:
+      - meili-data:/meili_data
+    environment:
+      # Keep in sync with search-init, which uses the same master key.
+      MEILI_MASTER_KEY: "${BACKEND__SEARCH__MASTER_API_KEY:-SearchMasterAPIKey}"
+      MEILI_ENV: "production"
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_DB_PATH: "/meili_data/data"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 1s
+      timeout: 5s
+      retries: 10
+
+  search-init:
+    # One-shot service that provisions the search-only API key and the indexes
+    # from BACKEND__SEARCH__MASTER_API_KEY, in one service so the two cannot
+    # drift apart. Re-runs on every `docker compose up`; both commands
+    # reconcile, so re-running is safe.
+    image: quickticket-backend:latest
+    build:
+      context: .
+    command: ["sh", "-c", "quickticket search init-key && quickticket search init-indexes"]
+    env_file: .env # copy from example.env
+    environment:
+      BACKEND__SEARCH__URL: "http://search:7700"
+      BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:7700"
+      BACKEND__SEARCH__MASTER_API_KEY: "${BACKEND__SEARCH__MASTER_API_KEY:-SearchMasterAPIKey}"
+    depends_on:
+      search:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   backend-data:
   cache-data:
   db-data:
+  meili-data:
   s3-data:

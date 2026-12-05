@@ -24,7 +24,10 @@ site_dir = "site"
 nav = [
   { "Home" = "README.md" },
   { "Documentation" = "docs/index.md" },
-  { "Architecture" = "docs/architecture/backend.md" },
+  { "Architecture" = [
+      { "Backend" = "docs/architecture/backend.md" },
+      { "Search" = "docs/architecture/search.md" },
+  ] },
   { "Decisions" = [
       { "All decisions" = "docs/adr/index.md" },
       { "0001 Backend-for-frontend authentication" = "docs/adr/0001-backend-for-frontend-auth.md" },
@@ -32,6 +35,7 @@ nav = [
       { "0003 AsyncTasQ and fastapi-injectable" = "docs/adr/0003-asynctasq-and-fastapi-injectable.md" },
       { "0004 Content-addressed image storage" = "docs/adr/0004-content-addressed-image-storage.md" },
       { "0005 Stripe-hosted checkout with webhook fulfillment" = "docs/adr/0005-stripe-checkout-and-webhook-fulfillment.md" },
+      { "0006 Meilisearch for search" = "docs/adr/0006-meilisearch-for-search.md" },
   ] },
   { "Backend" = [
       { "Overview" = "backend/README.md" },
@@ -46,11 +50,13 @@ nav = [
       ] },
       { "Models" = "backend/docs/models.md" },
       { "Migrations" = "backend/docs/migrations.md" },
+      { "Search" = "backend/docs/search.md" },
       { "Testing" = "backend/docs/testing.md" },
       { "Dependencies" = "backend/docs/dependencies.md" },
   ] },
   { "Frontend" = [
       { "Overview" = "frontend/README.md" },
+      { "Search" = "frontend/docs/search.md" },
   ] },
   { "Glossary" = "GLOSSARY.md" },
   { "Contributing" = [
@@ -156,7 +162,8 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
   { "CODE_OF_CONDUCT.md" = "Community standards and enforcement" },
 ]
 "Architecture and decisions" = [
-  { "docs/architecture/*.md" = "Cross-module backend contracts and known gaps" },
+  { "docs/architecture/backend.md" = "Cross-module backend contracts and known gaps" },
+  { "docs/architecture/search.md" = "End-to-end search architecture, data flows, and deployment" },
   { "docs/adr/index.md" = "Index of architecture decision records" },
   { "docs/adr/0*.md" = "Architecture decision record" },
 ]
@@ -167,6 +174,7 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
 ]
 "Frontend" = [
   { "frontend/README.md" = "Frontend setup, commands, and API configuration" },
+  { "frontend/docs/*.md" = "Frontend search architecture and manual testing guide" },
 ]
 "Agent instructions" = [
   { "AGENTS.md" = "Repository-wide agent instructions" },
