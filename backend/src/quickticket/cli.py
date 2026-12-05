@@ -87,8 +87,8 @@ def reindex() -> None:
     from quickticket.dependencies.db import get_async_sessionmaker  # noqa: PLC0415
     from quickticket.search import (  # noqa: PLC0415
         EventIndex,
+        SearchClient,
         SearchError,
-        SearchRequest,
         reindex_events,
     )
 
@@ -99,7 +99,7 @@ def reindex() -> None:
         async with create_app_for_dependency_injection(settings):
             make_session = await async_get_injected_obj(get_async_sessionmaker)
             async with (
-                SearchRequest.open(search) as request,
+                SearchClient.open(search) as request,
                 make_session.begin() as session,
             ):
                 await reindex_events(session, EventIndex(request=request))
@@ -119,15 +119,15 @@ def _provision(call: ProvisionCall) -> None:
 
     """
     from quickticket.search import (  # noqa: PLC0415
+        SearchClient,
         SearchError,
         SearchProvisioner,
-        SearchRequest,
     )
 
     search = _require_search(_load_settings())
 
     async def provision() -> None:
-        async with SearchRequest.open(search) as request:
+        async with SearchClient.open(search) as request:
             await call(SearchProvisioner(request=request))
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)

@@ -23,8 +23,8 @@ from quickticket.models import Event, EventID
 from quickticket.search import (
     NO_RETRY,
     SEARCH_KEY_UID,
+    SearchClient,
     SearchKeyError,
-    SearchRequest,
 )
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
@@ -55,7 +55,7 @@ async def get_search_settings(settings: SettingsDep) -> SearchSettings:
 
 async def _fetch_search_key(search: SearchSettings) -> str:
     try:
-        async with SearchRequest.open(search, retry=NO_RETRY) as request:
+        async with SearchClient.open(search, retry=NO_RETRY) as request:
             return (await request.read_key(SEARCH_KEY_UID)).key
     except SearchKeyError as exc:
         raise FetchFailed(f"Failed to fetch the search-only API key: {exc}") from exc

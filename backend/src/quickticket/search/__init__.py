@@ -1,6 +1,6 @@
 """Meilisearch access, provisioning specs, and event search documents.
 
-Every request to Meilisearch goes through :class:`SearchRequest`, the seam that
+Every request to Meilisearch goes through :class:`SearchClient`, the seam that
 owns the operations QuickTicket sends, retries transient failures, waits for
 enqueued tasks, and translates what is left into :class:`SearchError`. The
 Meilisearch calls themselves go through an internal
@@ -18,6 +18,18 @@ database.
 """
 
 from quickticket.search._backends import REQUEST_TIMEOUT
+from quickticket.search.client import (
+    NO_RETRY,
+    RETRY_DEADLINE,
+    RETRY_INTERVAL,
+    TASK_TIMEOUT,
+    RetryPolicy,
+    SearchClient,
+    SearchDocumentError,
+    SearchError,
+    SearchIndexError,
+    SearchKeyError,
+)
 from quickticket.search.documents import (
     EVENTS_INDEX_SPEC,
     SEARCH_INDEX_SPECS,
@@ -28,18 +40,6 @@ from quickticket.search.documents import (
 from quickticket.search.events import DOCUMENT_BATCH_SIZE, EventIndex
 from quickticket.search.provision import SearchProvisioner
 from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
-from quickticket.search.request import (
-    NO_RETRY,
-    RETRY_DEADLINE,
-    RETRY_INTERVAL,
-    TASK_TIMEOUT,
-    RetryPolicy,
-    SearchDocumentError,
-    SearchError,
-    SearchIndexError,
-    SearchKeyError,
-    SearchRequest,
-)
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
     EVENTS_INDEX_UID,
@@ -72,6 +72,7 @@ __all__ = (
     "EventDocument",
     "EventIndex",
     "RetryPolicy",
+    "SearchClient",
     "SearchDocumentError",
     "SearchError",
     "SearchIndexError",
@@ -79,7 +80,6 @@ __all__ = (
     "SearchKeyError",
     "SearchKeySpec",
     "SearchProvisioner",
-    "SearchRequest",
     "load_event_for_document",
     "reindex_events",
     "select_events_for_documents",

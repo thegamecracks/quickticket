@@ -1,6 +1,6 @@
-"""One seam for every request sent to Meilisearch.
+"""One seam for every operation QuickTicket sends to Meilisearch.
 
-:class:`SearchRequest` owns the operations QuickTicket sends: reading and
+:class:`SearchClient` owns the operations QuickTicket sends: reading and
 reconciling the search-only key, provisioning indexes, and writing and pruning
 documents. Each operation maps the outcomes it expects (a missing key or a
 concurrent creation) to a value, so callers never see status codes. The seam
@@ -45,11 +45,11 @@ __all__ = (
     "RETRY_INTERVAL",
     "TASK_TIMEOUT",
     "RetryPolicy",
+    "SearchClient",
     "SearchDocumentError",
     "SearchError",
     "SearchIndexError",
     "SearchKeyError",
-    "SearchRequest",
 )
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ NO_RETRY = RetryPolicy(deadline=0, interval=0)
 """A policy that translates the first failure instead of retrying it."""
 
 
-class SearchRequest:
+class SearchClient:
     """An authenticated connection to Meilisearch, and the policy over it.
 
     Sends its operations through a :class:`SearchBackend`, which attaches the

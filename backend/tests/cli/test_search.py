@@ -103,7 +103,7 @@ def test_search_init_provisions(
         return fake
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("quickticket.search.request.MeilisearchBackend", install)
+    monkeypatch.setattr("quickticket.search.client.MeilisearchBackend", install)
     monkeypatch.setattr(SearchProvisioner, provision, fake_provision)
 
     result = CliRunner().invoke(main, ["search", subcommand])
@@ -138,7 +138,7 @@ def test_search_init_reports_provisioning_failure(
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        "quickticket.search.request.MeilisearchBackend",
+        "quickticket.search.client.MeilisearchBackend",
         lambda settings: FakeSearchBackend(),
     )
     monkeypatch.setattr(SearchProvisioner, provision, fake_provision)

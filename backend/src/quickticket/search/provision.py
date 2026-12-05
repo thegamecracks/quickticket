@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from meilisearch_python_sdk.models.client import Key, KeyUpdate
 from meilisearch_python_sdk.models.index import IndexInfo
 
+from quickticket.search.client import SearchClient, SearchIndexError, SearchKeyError
 from quickticket.search.documents import SEARCH_INDEX_SPECS
-from quickticket.search.request import SearchIndexError, SearchKeyError, SearchRequest
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
     SearchIndexSpec,
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 class SearchProvisioner:
     """Reads and reconciles the search-only API key and the search indexes."""
 
-    request: SearchRequest
+    request: SearchClient
 
     async def key(self, *, spec: SearchKeySpec = DEFAULT_SEARCH_KEY_SPEC) -> None:
         """Create or reconcile the search-only API key.

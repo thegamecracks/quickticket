@@ -1,7 +1,7 @@
 """The SDK boundary under the search seam.
 
 :class:`SearchBackend` is the set of Meilisearch calls
-:class:`~quickticket.search.request.SearchRequest` sends.
+:class:`~quickticket.search.client.SearchClient` sends.
 :class:`MeilisearchBackend` implements it over the Meilisearch SDK, and the
 tests implement it with a fake, so the seam has two adapters and the SDK stays
 behind one module.

@@ -56,13 +56,13 @@ def mock_search_backend(
 ) -> Callable[[FakeSearchBackend], FakeSearchBackend]:
     """Replace the SDK adapter with a fake, returning the installed fake.
 
-    The app builds its backend inside ``SearchRequest.open``, so tests swap the
+    The app builds its backend inside ``SearchClient.open``, so tests swap the
     adapter it constructs instead of injecting one.
     """
 
     def install(fake: FakeSearchBackend) -> FakeSearchBackend:
         monkeypatch.setattr(
-            "quickticket.search.request.MeilisearchBackend",
+            "quickticket.search.client.MeilisearchBackend",
             lambda settings: fake,
         )
         return fake

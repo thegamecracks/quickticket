@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from quickticket.models import Event, EventID
+from quickticket.search.client import SearchClient, SearchError
 from quickticket.search.documents import EVENTS_INDEX_SPEC, EventDocument
-from quickticket.search.request import SearchError, SearchRequest
 from quickticket.search.specs import EVENTS_INDEX_UID
 
 __all__ = ("DOCUMENT_BATCH_SIZE", "EventIndex")
@@ -29,7 +29,7 @@ DOCUMENT_BATCH_SIZE = 1000
 class EventIndex:
     """The write side of the events search index."""
 
-    request: SearchRequest
+    request: SearchClient
 
     async def sync(self, event: Event) -> None:
         """Add or replace an event's search document.

@@ -17,8 +17,8 @@ from quickticket.search import (
     SEARCH_KEY_UID,
     EventIndex,
     RetryPolicy,
+    SearchClient,
     SearchProvisioner,
-    SearchRequest,
 )
 from quickticket.search._backends import SearchBackend
 from quickticket.settings import SearchSettings
@@ -39,9 +39,9 @@ async def make_request(
     backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
-) -> AsyncGenerator[SearchRequest]:
+) -> AsyncGenerator[SearchClient]:
     """Yield a seam over the given backend."""
-    yield SearchRequest(backend=backend, retry=retry)
+    yield SearchClient(backend=backend, retry=retry)
 
 
 @asynccontextmanager
