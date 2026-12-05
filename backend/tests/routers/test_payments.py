@@ -45,8 +45,8 @@ async def _post_checkout(
     quantity: int,
 ) -> Response:
     return await client.post(
-        "/api/payments/checkout",
-        json={"event_id": str(event_id), "quantity": quantity},
+        f"/api/events/{event_id}/checkout",
+        json={"quantity": quantity},
     )
 
 
@@ -106,7 +106,9 @@ async def test_create_checkout(
     expires_at = params["expires_at"]
     assert isinstance(expires_at, int)
     assert expires_at > datetime.now(UTC).timestamp()
-    assert params["success_url"] == f"https://test/checkout/success?order_id={data['order_id']}"
+    assert params["success_url"] == (
+        f"https://test/checkout/success?order_id={data['order_id']}&event_id={event.id}"
+    )
     assert params["cancel_url"] == f"https://test/events/{event.id}?checkout=canceled"
 
 
@@ -206,9 +208,9 @@ async def test_create_checkout_rejects_missing_event(
     client: AsyncClient,
     stripe_stub: StubStripeGateway,
 ) -> None:
-    """Event IDs come from the body, so a missing event is a 400, not a 404."""
+    """A checkout for a nonexistent event is a 404: the path addresses it."""
     response = await _post_checkout(client, NONEXISTENT_UUID, quantity=1)
-    assert response.status_code == 400
+    assert response.status_code == 404
 
 
 async def test_create_checkout_rejects_invalid_quantity(
@@ -237,7 +239,7 @@ async def test_get_purchase_order(
     response = await _post_checkout(client, event.id, quantity=1)
     order_id = UUID(response.json()["order_id"])
 
-    response = await client.get(f"/api/payments/purchase-orders/{order_id}")
+    response = await client.get(f"/api/events/{event.id}/purchase-orders/{order_id}")
     assert response.status_code == 200
     data = response.json()
     assert set(data) == PURCHASE_ORDER_KEYS
@@ -253,7 +255,27 @@ async def test_get_purchase_order_not_found(
     client: AsyncClient,
     stripe_stub: StubStripeGateway,
 ) -> None:
-    response = await client.get(f"/api/payments/purchase-orders/{NONEXISTENT_UUID}")
+    response = await client.get(
+        f"/api/events/{NONEXISTENT_UUID}/purchase-orders/{NONEXISTENT_UUID}",
+    )
+    assert response.status_code == 404
+
+
+async def test_get_purchase_order_wrong_event(
+    client: AsyncClient,
+    auth: AuthController,
+    stripe_stub: StubStripeGateway,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """An order queried under a different event 404s like a missing one."""
+    assert auth.user is not None
+    event = await create_paid_event(make_session)
+    other_event = await create_paid_event(make_session)
+
+    response = await _post_checkout(client, event.id, quantity=1)
+    order_id = UUID(response.json()["order_id"])
+
+    response = await client.get(f"/api/events/{other_event.id}/purchase-orders/{order_id}")
     assert response.status_code == 404
 
 
@@ -280,11 +302,11 @@ async def test_get_purchase_order_requires_ownership(
         session.add(other)
 
     auth.user = other
-    response = await client.get(f"/api/payments/purchase-orders/{order_id}")
+    response = await client.get(f"/api/events/{event.id}/purchase-orders/{order_id}")
     assert response.status_code == 404
 
     auth.user = buyer
-    response = await client.get(f"/api/payments/purchase-orders/{order_id}")
+    response = await client.get(f"/api/events/{event.id}/purchase-orders/{order_id}")
     assert response.status_code == 200
 
 

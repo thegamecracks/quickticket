@@ -113,7 +113,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         (events.router, "/events"),
         (notifications.router, "/notifications"),
         (organizations.router, "/organizations"),
-        (payments.router, "/payments"),
+        (payments.router, ""),
         (profile.router, "/profile"),
         (tickets.router, "/tickets"),
         (venues.router, "/venues"),

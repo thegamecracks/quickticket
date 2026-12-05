@@ -44,7 +44,6 @@ class CheckoutCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    event_id: EventID
     quantity: Annotated[int, Field(ge=1, le=MAX_TICKETS_PER_ORDER)]
 
 
@@ -73,7 +72,7 @@ class PurchaseOrderRead(BaseModel):
 
 
 @router.post(
-    "/checkout",
+    "/events/{event_id}/checkout",
     response_model=CheckoutCreated,
     status_code=HTTP_201_CREATED,
 )
@@ -81,15 +80,16 @@ async def create_checkout(
     user: RequiredUserDep,
     session: AsyncSessionDep,
     stripe: StripeServiceDep,
+    event_id: EventID,
     checkout: CheckoutCreate,
     request: Request,
     response: Response,
     redirect_uri: RedirectUriDep,
 ) -> CheckoutCreated:
     """Begin a checkout session for purchasing tickets to an event."""
-    event = await get_event_for_checkout(session, checkout.event_id)
+    event = await get_event_for_checkout(session, event_id)
     if event is None:
-        raise ORMEntityNotFound(Event, checkout.event_id)
+        raise ORMEntityNotFound(Event, event_id)
 
     now = datetime.now(UTC)
     if event.ends_at <= now:
@@ -123,7 +123,7 @@ async def create_checkout(
         event=event,
         order=order,
         user=user,
-        success_url=f"{frontend_base}/checkout/success?order_id={order.id}",
+        success_url=f"{frontend_base}/checkout/success?order_id={order.id}&event_id={event.id}",
         cancel_url=f"{frontend_base}/events/{event.id}?checkout=canceled",
     )
     stripe_session = await stripe.create_checkout_session(params)
@@ -131,7 +131,9 @@ async def create_checkout(
     await session.flush()
     log.info("Order %s is pending payment via session %s", order.id, stripe_session.id)
 
-    response.headers["Location"] = str(request.url_for("get_purchase_order", order_id=order.id))
+    response.headers["Location"] = str(
+        request.url_for("get_purchase_order", event_id=event.id, order_id=order.id),
+    )
     if stripe_session.url is None:
         # The SDK types checkout URLs as optional; payment-mode sessions always
         # have one, but a None guard keeps the response contract honest.
@@ -140,22 +142,24 @@ async def create_checkout(
     return CheckoutCreated(order_id=order.id, url=stripe_session.url)
 
 
-@router.get("/purchase-orders/{order_id}", response_model=PurchaseOrderRead)
+@router.get("/events/{event_id}/purchase-orders/{order_id}", response_model=PurchaseOrderRead)
 async def get_purchase_order(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    event_id: EventID,
     order_id: UUID,
 ) -> PurchaseOrder:
-    """Get a purchase order owned by the current user.
+    """Get a purchase order owned by the current user for the given event.
 
     The frontend's checkout success page polls this to confirm that the
     webhook fulfilled the order and issued its tickets. Orders outside the
     caller's reach 404 rather than 403, so the response does not reveal
-    whether a purchase order exists.
+    whether a purchase order exists; an order paired with the wrong event in
+    the path is likewise a plain 404.
     """
     order = await session.get(PurchaseOrder, order_id)
     if order is None:
         raise ORMEntityNotFound(PurchaseOrder, order_id)
-    if order.user_id != user.id:
+    if order.event_id != event_id or order.user_id != user.id:
         raise HTTPException(404, "Not found")
     return order

@@ -265,7 +265,7 @@ be combined with `_visible_tickets`, not replace it.
 ## Payments and purchase orders
 
 Ticket sales go through Stripe Checkout, hosted on Stripe's side. `POST
-/api/payments/checkout` validates availability, inserts a pending
+/api/events/{event_id}/checkout` validates availability, inserts a pending
 `purchase_order` that reserves capacity, creates a Stripe Checkout Session
 carrying the order's ID in `client_reference_id` and `metadata`, and returns
 the session URL; the SPA redirects the buyer to Stripe and collects nothing,
@@ -280,7 +280,7 @@ async-payment variants) flip the order to completed and issue its tickets
 under a row lock, making webhook replays idempotent; oversold or mispaid
 sessions mark the order failed and refund through Stripe with an idempotency
 key. The success page the buyer returns to only polls
-`GET /api/payments/purchase-orders/{id}`, because buyers are not guaranteed
+`GET /api/events/{event_id}/purchase-orders/{order_id}`, because buyers are not guaranteed
 to return and a poll-triggered fulfillment would race the webhook.
 
 Pending orders count against an event's capacity only for the session expiry
