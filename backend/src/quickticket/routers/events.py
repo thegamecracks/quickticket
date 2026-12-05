@@ -106,9 +106,7 @@ async def get_events(
     ] = None,
 ) -> Any:
     """Get a list of events."""
-    # TODO: sort by location?
     # TODO: sort by most tickets?
-    # TODO: maybe support FTS search?
     query = select(Event)
 
     # Insert filter conditions between here and paged_query

@@ -70,8 +70,6 @@ async def get_venues(
     dt_filter: Annotated[DateTimeFilterParams, Query()],
 ) -> Any:
     """Get a list of venues."""
-    # TODO: sort by location proximity in latitude/longitude
-    # TODO: maybe support FTS search?
     query = select(Venue)
 
     # Insert filter conditions between here and paged_query
