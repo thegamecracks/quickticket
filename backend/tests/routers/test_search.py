@@ -6,12 +6,13 @@ failures surface.
 
 """
 
-import httpx2
 from httpx2 import AsyncClient
 
 from quickticket.search import SEARCH_KEY_UID
+from quickticket.search._backends import SearchUnavailable
 from quickticket.settings import SearchSettings
-from tests.fixtures.search import UseSearch, respond_with_key
+from tests.fixtures.search import UseSearch
+from tests.search.fakes import FakeSearchBackend, a_key
 
 
 async def test_get_search_config(
@@ -19,7 +20,7 @@ async def test_get_search_config(
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
-    requests = use_search(search_settings, respond_with_key)
+    fake = use_search(search_settings, FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()}))
 
     response = await client.get("/api/search/config")
 
@@ -29,9 +30,7 @@ async def test_get_search_config(
         "api_key": "search-key",
     }
     assert response.headers["Cache-Control"] == "no-store"
-    assert len(requests) == 1
-    assert str(requests[0].url) == f"http://search:7700/keys/{SEARCH_KEY_UID}"
-    assert requests[0].headers["Authorization"] == "Bearer SearchMasterAPIKey"
+    assert fake.calls == [("get_key", SEARCH_KEY_UID)]
 
 
 async def test_get_search_config_unconfigured(
@@ -51,10 +50,8 @@ async def test_get_search_config_unavailable(
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("Connection refused", request=request)
-
-    use_search(search_settings, handler)
+    fake = use_search(search_settings)
+    fake.fail_next("get_key", SearchUnavailable("Connection refused"))
 
     response = await client.get("/api/search/config")
 
@@ -67,10 +64,7 @@ async def test_get_search_config_missing_key(
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(404, json={"code": "api_key_not_found"})
-
-    use_search(search_settings, handler)
+    use_search(search_settings)
 
     response = await client.get("/api/search/config")
 
@@ -82,17 +76,14 @@ async def test_get_search_config_caches_failure(
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(404, json={"code": "api_key_not_found"})
-
-    requests = use_search(search_settings, handler)
+    fake = use_search(search_settings)
 
     assert (await client.get("/api/search/config")).status_code == 503
     response = await client.get("/api/search/config")
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Search is unavailable"}
-    assert len(requests) == 1
+    assert len(fake.calls) == 1
 
 
 async def test_get_search_config_caches_key(
@@ -100,8 +91,8 @@ async def test_get_search_config_caches_key(
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
-    requests = use_search(search_settings, respond_with_key)
+    fake = use_search(search_settings, FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()}))
 
     assert (await client.get("/api/search/config")).status_code == 200
     assert (await client.get("/api/search/config")).status_code == 200
-    assert len(requests) == 1
+    assert len(fake.calls) == 1

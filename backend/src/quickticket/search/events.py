@@ -111,13 +111,9 @@ class EventIndex:
                 offset=offset,
                 limit=DOCUMENT_BATCH_SIZE,
             )
-            stale_ids.extend(
-                str(document[primary_key])
-                for document in page.results
-                if str(document[primary_key]) not in keep_ids
-            )
-            offset += len(page.results)
-            if not page.results or offset >= page.total:
+            stale_ids.extend(document_id for document_id in page.ids if document_id not in keep_ids)
+            offset += len(page.ids)
+            if not page.ids or offset >= page.total:
                 break
 
         for start in range(0, len(stale_ids), DOCUMENT_BATCH_SIZE):

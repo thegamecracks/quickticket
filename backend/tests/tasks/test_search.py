@@ -1,17 +1,15 @@
 """Tests for the event search sync task.
 
 The task builds documents from the database and writes or deletes them in
-Meilisearch, so these tests fake the HTTP transport and cover indexing, virtual
-venues, deletions, and unconfigured search.
+Meilisearch, so these tests replace the search backend with a fake to cover
+indexing, virtual venues, deletions, and unconfigured search.
 
 """
 
-import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-import httpx2
 import pytest
 from fastapi_injectable import injectable_scope
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -29,33 +27,18 @@ from quickticket.search import (
     SearchError,
     load_event_for_document,
 )
+from quickticket.search._backends import SearchRejected
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 from tests.fixtures.dataset import DatasetLoader
 from tests.fixtures.search import UseSearch
-from tests.search.helpers import task_response
+from tests.search.fakes import FakeSearchBackend
 
 
 async def run_sync(event_id: EventID) -> None:
     # Mirrors the worker's InjectableTaskExecutor cleanup.
     async with injectable_scope():
         await sync_event(event_id).run()
-
-
-def accept_task(request: httpx2.Request) -> httpx2.Response:
-    """Accept a write, and report the task it enqueued as succeeded."""
-    if request.method == "GET" and request.url.path == "/tasks/0":
-        return httpx2.Response(200, json=task_response(0, "documentAdditionOrUpdate"))
-    return httpx2.Response(
-        202,
-        json={
-            "taskUid": 0,
-            "indexUid": EVENTS_INDEX_UID,
-            "status": "enqueued",
-            "type": "documentAdditionOrUpdate",
-            "enqueuedAt": "2024-01-01T00:00:00Z",
-        },
-    )
 
 
 async def read_document(
@@ -77,17 +60,16 @@ async def test_sync_event_indexes_event(
 ) -> None:
     await dataset_loader.load()
     event = dataset_loader.dataset.events[0]
-    requests = use_search(search_settings, accept_task)
+    fake = use_search(search_settings)
 
     await run_sync(event.id)
 
-    assert len(requests) == 2
-    request = requests[0]
-    assert request.method == "POST"
-    assert str(request.url) == f"http://search:7700/indexes/{EVENTS_INDEX_UID}/documents"
-    assert request.headers["Authorization"] == "Bearer SearchMasterAPIKey"
-    assert json.loads(request.content) == [await read_document(make_session, event.id)]
-    assert requests[1].url.path == "/tasks/0"
+    document = await read_document(make_session, event.id)
+    assert fake.calls == [
+        ("add_documents", EVENTS_INDEX_UID, [document]),
+        ("wait_for_task", 1),
+    ]
+    assert fake.documents[EVENTS_INDEX_UID] == {document["id"]: document}
 
 
 async def test_sync_event_omits_geo_for_virtual_venue(
@@ -117,11 +99,11 @@ async def test_sync_event_omits_geo_for_virtual_venue(
         )
         session.add_all([organization, venue, event])
 
-    requests = use_search(search_settings, accept_task)
+    fake = use_search(search_settings)
 
     await run_sync(event.id)
 
-    [document] = json.loads(requests[0].content)
+    [document] = fake.documents[EVENTS_INDEX_UID].values()
     assert "_geo" not in document
     assert document["venue"]["location_coords"] is None
     assert document["organization"]["display_name"] == "Test Organization"
@@ -133,30 +115,32 @@ async def test_sync_event_deletes_missing_event(
     use_search: UseSearch,
 ) -> None:
     event_id = EventID(UUID("00000000-0000-0000-0000-000000000000"))
-    requests = use_search(search_settings, accept_task)
+    fake = use_search(search_settings)
 
     await run_sync(event_id)
 
-    assert len(requests) == 2
-    request = requests[0]
-    assert request.method == "DELETE"
-    assert str(request.url) == (
-        f"http://search:7700/indexes/{EVENTS_INDEX_UID}/documents/{event_id}"
-    )
-    assert request.headers["Authorization"] == "Bearer SearchMasterAPIKey"
-    assert requests[1].url.path == "/tasks/0"
+    assert fake.calls == [
+        ("delete_document", EVENTS_INDEX_UID, str(event_id)),
+        ("wait_for_task", 1),
+    ]
 
 
 async def test_sync_event_ignores_already_deleted_document(
     search_settings: SearchSettings,
     use_search: UseSearch,
 ) -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(404, json={"code": "document_not_found"})
+    class MissingDocumentBackend(FakeSearchBackend):
+        """A backend where deleting a document Meilisearch does not have is a no-op."""
 
-    use_search(search_settings, handler)
+        async def delete_document(self, uid: str, document_id: str) -> int | None:
+            self.calls.append(("delete_document", uid, document_id))
+            return None
+
+    fake = use_search(search_settings, MissingDocumentBackend())
 
     await run_sync(EventID(UUID("00000000-0000-0000-0000-000000000000")))
+
+    assert [call[0] for call in fake.calls] == ["delete_document"]
 
 
 async def test_sync_event_skips_unconfigured_search(
@@ -165,11 +149,11 @@ async def test_sync_event_skips_unconfigured_search(
 ) -> None:
     await dataset_loader.load()
     event = dataset_loader.dataset.events[0]
-    requests = use_search(None, accept_task)
+    fake = use_search(None)
 
     await run_sync(event.id)
 
-    assert requests == []
+    assert fake.calls == []
 
 
 async def test_sync_event_raises_for_rejected_document(
@@ -179,11 +163,8 @@ async def test_sync_event_raises_for_rejected_document(
 ) -> None:
     await dataset_loader.load()
     event = dataset_loader.dataset.events[0]
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(400, json={"code": "invalid_document"})
-
-    use_search(search_settings, handler)
+    fake = use_search(search_settings)
+    fake.fail_next("add_documents", SearchRejected(400, "invalid_document"))
 
     with pytest.raises(SearchError, match="Failed to index documents"):
         await run_sync(event.id)

@@ -1,8 +1,11 @@
 """Meilisearch access, provisioning specs, and event search documents.
 
 Every request to Meilisearch goes through :class:`SearchRequest`, the seam that
-owns the SDK client, retries transient failures, waits for enqueued tasks, and
-translates what is left into :class:`SearchError`. Two policies sit over it:
+owns the operations QuickTicket sends, retries transient failures, waits for
+enqueued tasks, and translates what is left into :class:`SearchError`. The
+Meilisearch calls themselves go through an internal
+:class:`~quickticket.search._backends.SearchBackend`, whose SDK adapter and test
+fake both implement it. Two policies sit over the seam:
 :class:`SearchProvisioner` reconciles the search-only key and the indexes the
 CLI provisions, and :class:`EventIndex` writes event documents.
 
@@ -14,6 +17,7 @@ database.
 
 """
 
+from quickticket.search._backends import REQUEST_TIMEOUT
 from quickticket.search.documents import (
     EVENTS_INDEX_SPEC,
     SEARCH_INDEX_SPECS,
@@ -26,7 +30,6 @@ from quickticket.search.provision import SearchProvisioner
 from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
 from quickticket.search.request import (
     NO_RETRY,
-    REQUEST_TIMEOUT,
     RETRY_DEADLINE,
     RETRY_INTERVAL,
     TASK_TIMEOUT,

@@ -1,14 +1,13 @@
 """Tests for the seam every Meilisearch request goes through.
 
-The seam classifies the SDK's failures, retries the transient ones until a
+The seam classifies its backend's failures, retries the transient ones until a
 deadline, waits for the tasks a call enqueues, and translates what is left, so
-these tests drive it with a fake transport and observe what it sends and what
-it raises.
+these tests drive it over a fake backend and observe the calls it sends.
 
 """
 
-import httpx2
 import pytest
+from meilisearch_python_sdk.models.client import KeyUpdate
 
 from quickticket.search import (
     DEFAULT_SEARCH_KEY_SPEC,
@@ -16,270 +15,177 @@ from quickticket.search import (
     NO_RETRY,
     SEARCH_KEY_UID,
     RetryPolicy,
+    SearchDocumentError,
     SearchError,
     SearchKeyError,
 )
-from tests.search.helpers import RETRY, existing_key, make_request, task_response
+from quickticket.search._backends import (
+    SearchInvalidResponse,
+    SearchRejected,
+    SearchUnavailable,
+    TaskStatus,
+)
+from tests.search.fakes import FakeSearchBackend, a_key
+from tests.search.helpers import RETRY, make_request
 
 EXHAUSTED = RetryPolicy(deadline=0.05, interval=0.1)
 """A policy that runs out after a second attempt without looping for a second."""
 
 
 async def test_attempt_retries_server_errors() -> None:
-    attempts = 0
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(503, "unavailable"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-        if attempts == 1:
-            return httpx2.Response(503, json={"code": "unavailable"})
-        return httpx2.Response(200, json=existing_key())
+    async with make_request(fake, retry=RETRY) as request:
+        key = await request.read_key(SEARCH_KEY_UID)
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        key = await request.attempt(
-            "get API key",
-            lambda: request.client.get_key(SEARCH_KEY_UID),
-            error=SearchKeyError,
-        )
-
-    assert key is not None
     assert key.key == "search-key"
-    assert attempts == 2
+    assert fake.calls == [("get_key", SEARCH_KEY_UID), ("get_key", SEARCH_KEY_UID)]
 
 
 async def test_attempt_retries_rate_limits() -> None:
-    attempts = 0
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(429, "too_many_requests"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-        if attempts == 1:
-            return httpx2.Response(429, json={"code": "too_many_requests"})
-        return httpx2.Response(200, json=existing_key())
+    async with make_request(fake, retry=RETRY) as request:
+        await request.read_key(SEARCH_KEY_UID)
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
-
-    assert attempts == 2
+    assert len(fake.calls) == 2
 
 
 async def test_attempt_retries_transport_errors() -> None:
-    attempts = 0
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchUnavailable("Connection refused"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-        if attempts == 1:
-            raise httpx2.ConnectError("Connection refused", request=request)
-        return httpx2.Response(200, json=existing_key())
+    async with make_request(fake, retry=RETRY) as request:
+        await request.read_key(SEARCH_KEY_UID)
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
-
-    assert attempts == 2
+    assert len(fake.calls) == 2
 
 
 async def test_attempt_rejects_a_permanent_failure() -> None:
-    attempts = 0
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(400, "invalid_api_key"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-        return httpx2.Response(400, json={"code": "invalid_api_key"})
+    async with make_request(fake, retry=RETRY) as request:
+        with pytest.raises(SearchKeyError, match="Failed to get API key"):
+            await request.read_key(SEARCH_KEY_UID)
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        with pytest.raises(SearchError, match="Failed to get API key"):
-            await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
-
-    assert attempts == 1
+    assert len(fake.calls) == 1
 
 
 async def test_attempt_reports_the_failure_that_outlasted_the_deadline() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(500, json={"code": "internal"})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(500, "internal"))
+    fake.fail_next("get_key", SearchRejected(500, "internal"))
 
-    async with make_request(httpx2.MockTransport(handler), retry=EXHAUSTED) as request:
+    async with make_request(fake, retry=EXHAUSTED) as request:
         with pytest.raises(SearchError, match=r"Failed to get API key.*after 2 attempts"):
-            await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
+            await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_attempt_without_retry_sends_one_request() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(500, "internal"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(500, json={"code": "internal"})
-
-    async with make_request(httpx2.MockTransport(handler), retry=NO_RETRY) as request:
+    async with make_request(fake, retry=NO_RETRY) as request:
         with pytest.raises(SearchError, match="Failed to get API key"):
-            await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
+            await request.read_key(SEARCH_KEY_UID)
 
-    assert len(requests) == 1
-
-
-async def test_attempt_returns_none_for_a_missing_entity() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(404, json={"code": "api_key_not_found"})
-
-    async with make_request(httpx2.MockTransport(handler)) as request:
-        key = await request.attempt(
-            "get API key",
-            lambda: request.client.get_key(SEARCH_KEY_UID),
-            missing_ok=True,
-        )
-
-    assert key is None
+    assert len(fake.calls) == 1
 
 
-async def test_attempt_raises_for_a_missing_entity() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(404, json={"code": "api_key_not_found"})
-
-    async with make_request(httpx2.MockTransport(handler)) as request:
-        with pytest.raises(SearchError, match="Failed to get API key"):
-            await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
+async def test_find_key_returns_none_for_a_missing_key() -> None:
+    async with make_request(FakeSearchBackend()) as request:
+        assert await request.find_key(SEARCH_KEY_UID) is None
 
 
-async def test_attempt_returns_none_for_a_conflicting_creation() -> None:
-    requests: list[httpx2.Request] = []
+async def test_read_key_raises_for_a_missing_key() -> None:
+    async with make_request(FakeSearchBackend()) as request:
+        with pytest.raises(SearchKeyError, match="does not exist"):
+            await request.read_key(SEARCH_KEY_UID)
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(409, json={"code": "api_key_already_exists"})
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        key = await request.attempt(
-            "create API key",
-            lambda: request.client.create_key(DEFAULT_SEARCH_KEY_SPEC.to_create()),
-            conflict_ok=True,
-        )
+async def test_create_key_returns_false_for_a_concurrent_creation() -> None:
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
 
-    assert key is None
-    assert len(requests) == 1
+    async with make_request(fake, retry=RETRY) as request:
+        created = await request.create_key(DEFAULT_SEARCH_KEY_SPEC)
+
+    assert created is False
+    assert fake.calls == [("create_key", DEFAULT_SEARCH_KEY_SPEC)]
 
 
 async def test_attempt_rejects_an_unexpected_conflict() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("update_key", SearchRejected(409, "conflict"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(409, json={"code": "api_key_already_exists"})
+    async with make_request(fake, retry=RETRY) as request:
+        with pytest.raises(SearchKeyError, match="Failed to update API key"):
+            await request.update_key(KeyUpdate(key=SEARCH_KEY_UID, name="New name"))
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        with pytest.raises(SearchError, match="Failed to create API key"):
-            await request.attempt(
-                "create API key",
-                lambda: request.client.create_key(DEFAULT_SEARCH_KEY_SPEC.to_create()),
-            )
-
-    assert len(requests) == 1
+    assert len(fake.calls) == 1
 
 
 async def test_attempt_rejects_a_master_key_problem() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(401, json={"message": "The provided API key is invalid."})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(401, "The provided API key is invalid."))
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        with pytest.raises(SearchError, match="master API key"):
-            await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
+    async with make_request(fake, retry=RETRY) as request:
+        with pytest.raises(SearchKeyError, match="master API key"):
+            await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_attempt_rejects_a_malformed_response() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchInvalidResponse("uid"))
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
-        with pytest.raises(SearchError, match="Invalid response"):
-            await request.attempt("get API key", lambda: request.client.get_key(SEARCH_KEY_UID))
+    async with make_request(fake) as request:
+        with pytest.raises(SearchKeyError, match="Invalid response"):
+            await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_submit_waits_for_the_enqueued_task() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend()
+    documents = [{"id": "event-1"}]
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "POST" and request.url.path.endswith("/documents"):
-            return httpx2.Response(202, json=task_response(7, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/7":
-            return httpx2.Response(200, json=task_response(7, "documentAdditionOrUpdate"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    async with make_request(fake) as request:
+        await request.write_documents(EVENTS_INDEX_UID, documents)
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
-        await request.submit(
-            "index event documents",
-            lambda: request.client.index(EVENTS_INDEX_UID).add_documents([{"id": "event-1"}]),
-        )
-
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("POST", f"/indexes/{EVENTS_INDEX_UID}/documents"),
-        ("GET", "/tasks/7"),
+    assert fake.calls == [
+        ("add_documents", EVENTS_INDEX_UID, documents),
+        ("wait_for_task", 1),
     ]
 
 
 async def test_submit_retries_a_failed_wait() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend()
+    fake.fail_next("wait_for_task", SearchUnavailable("Connection refused"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "POST" and request.url.path.endswith("/documents"):
-            return httpx2.Response(202, json=task_response(7, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/7":
-            if len(requests) == 2:
-                return httpx2.Response(503, json={"code": "unavailable"})
-            return httpx2.Response(200, json=task_response(7, "documentAdditionOrUpdate"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    async with make_request(fake, retry=RETRY) as request:
+        await request.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
 
-    async with make_request(httpx2.MockTransport(handler), retry=RETRY) as request:
-        await request.submit(
-            "index event documents",
-            lambda: request.client.index(EVENTS_INDEX_UID).add_documents([{"id": "event-1"}]),
-        )
-
-    assert len(requests) == 3
+    assert [call[0] for call in fake.calls] == [
+        "add_documents",
+        "wait_for_task",
+        "wait_for_task",
+    ]
 
 
 async def test_submit_reports_a_failed_task() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "POST" and request.url.path.endswith("/documents"):
-            return httpx2.Response(202, json=task_response(3, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/3":
-            return httpx2.Response(
-                200,
-                json={
-                    **task_response(3, "documentAdditionOrUpdate"),
-                    "status": "failed",
-                    "error": {
-                        "message": "Invalid document",
-                        "code": "invalid_document",
-                        "type": "invalid_request",
-                        "link": "https://www.meilisearch.com/docs",
-                    },
-                },
-            )
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(tasks={1: TaskStatus("failed", "Invalid document")})
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
-        with pytest.raises(SearchError, match="Failed to index event documents: Invalid document"):
-            await request.submit(
-                "index event documents",
-                lambda: request.client.index(EVENTS_INDEX_UID).add_documents([{"id": "event-1"}]),
-            )
+    async with make_request(fake) as request:
+        with pytest.raises(
+            SearchDocumentError,
+            match="Failed to index documents: Invalid document",
+        ):
+            await request.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
 
 
 async def test_submit_reports_a_canceled_task() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "POST" and request.url.path.endswith("/documents"):
-            return httpx2.Response(202, json=task_response(3, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/3":
-            return httpx2.Response(
-                200,
-                json={**task_response(3, "documentAdditionOrUpdate"), "status": "canceled"},
-            )
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(tasks={1: TaskStatus("canceled")})
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
-        with pytest.raises(SearchError, match="canceled"):
-            await request.submit(
-                "index event documents",
-                lambda: request.client.index(EVENTS_INDEX_UID).add_documents([{"id": "event-1"}]),
-            )
+    async with make_request(fake) as request:
+        with pytest.raises(SearchDocumentError, match="canceled"):
+            await request.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])

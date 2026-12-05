@@ -1,17 +1,15 @@
 """Tests for reconciling the search-only key and the search indexes.
 
 :class:`SearchProvisioner` runs over the Meilisearch request seam, so these
-tests fake the SDK's HTTP transport to cover each reconcile branch, the retries
+tests drive it over a fake backend to cover each reconcile branch, the retries
 the seam performs, and the errors the CLI reports.
 
 """
 
-import json
-
-import httpx2
 import pytest
 
 from quickticket.search import (
+    DEFAULT_SEARCH_KEY_SPEC,
     EVENTS_INDEX_SPEC,
     EVENTS_INDEX_UID,
     SEARCH_KEY_DESCRIPTION,
@@ -21,42 +19,30 @@ from quickticket.search import (
     SearchKeyError,
     SearchKeySpec,
 )
-from tests.search.helpers import (
-    RETRY,
-    existing_key,
-    index_response,
-    make_provisioner,
-    make_request,
-    task_response,
+from quickticket.search._backends import (
+    SearchInvalidResponse,
+    SearchRejected,
+    SearchUnavailable,
 )
+from tests.search.fakes import FakeSearchBackend, a_key, an_index
+from tests.search.helpers import RETRY, make_provisioner, make_request
 
 
 async def test_provision_search_key_creates_key() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend()
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(404, json={"code": "api_key_not_found"})
-        if request.method == "POST" and request.url.path == "/keys":
-            return httpx2.Response(201, json=existing_key())
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.key()
 
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", f"/keys/{SEARCH_KEY_UID}"),
-        ("POST", "/keys"),
+    assert fake.calls == [
+        ("get_key", SEARCH_KEY_UID),
+        ("create_key", DEFAULT_SEARCH_KEY_SPEC),
     ]
-    assert json.loads(requests[-1].content) == {
-        "uid": SEARCH_KEY_UID,
-        "name": SEARCH_KEY_NAME,
-        "description": SEARCH_KEY_DESCRIPTION,
-        "actions": ["search"],
-        "indexes": ["events", "venues", "organizations"],
-        "expiresAt": None,
-    }
+    key = fake.keys[SEARCH_KEY_UID]
+    assert key.name == SEARCH_KEY_NAME
+    assert key.description == SEARCH_KEY_DESCRIPTION
+    assert key.actions == ["search"]
+    assert key.indexes == ["events", "venues", "organizations"]
 
 
 async def test_provision_search_key_uses_spec() -> None:
@@ -67,406 +53,236 @@ async def test_provision_search_key_uses_spec() -> None:
         actions=("search",),
         indexes=("events",),
     )
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend()
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/keys/{spec.uid}":
-            return httpx2.Response(404, json={"code": "api_key_not_found"})
-        if request.method == "POST" and request.url.path == "/keys":
-            return httpx2.Response(
-                201,
-                json=existing_key(
-                    uid=spec.uid,
-                    name=spec.name,
-                    description=spec.description,
-                    actions=list(spec.actions),
-                    indexes=list(spec.indexes),
-                ),
-            )
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.key(spec=spec)
 
-    assert json.loads(requests[-1].content) == {
-        "uid": spec.uid,
-        "name": spec.name,
-        "description": spec.description,
-        "actions": list(spec.actions),
-        "indexes": list(spec.indexes),
-        "expiresAt": None,
-    }
+    assert fake.calls == [("get_key", spec.uid), ("create_key", spec)]
+    key = fake.keys[spec.uid]
+    assert (key.name, key.description) == (spec.name, spec.description)
+    assert (key.actions, key.indexes) == (list(spec.actions), list(spec.indexes))
 
 
 async def test_provision_search_key_leaves_matching_key_alone() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(200, json=existing_key())
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.key()
 
-    assert [request.method for request in requests] == ["GET"]
+    assert fake.calls == [("get_key", SEARCH_KEY_UID)]
 
 
 async def test_provision_search_key_updates_metadata_in_place() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(
+        keys={SEARCH_KEY_UID: a_key(name="Old name", description="Old description")},
+    )
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(
-                200,
-                json=existing_key(name="Old name", description="Old description"),
-            )
-        if request.method == "PATCH" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(200, json=existing_key())
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.key()
 
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", f"/keys/{SEARCH_KEY_UID}"),
-        ("PATCH", f"/keys/{SEARCH_KEY_UID}"),
-    ]
-    assert json.loads(requests[-1].content) == {
-        "name": SEARCH_KEY_NAME,
-        "description": SEARCH_KEY_DESCRIPTION,
-    }
+    assert [call[0] for call in fake.calls] == ["get_key", "update_key"]
+    key = fake.keys[SEARCH_KEY_UID]
+    assert key.name == SEARCH_KEY_NAME
+    assert key.description == SEARCH_KEY_DESCRIPTION
 
 
 async def test_provision_search_key_replaces_key_with_other_permissions() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key(actions=["search", "documents.add"])})
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(
-                200,
-                json=existing_key(actions=["search", "documents.add"]),
-            )
-        if request.method == "DELETE" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(204)
-        if request.method == "POST" and request.url.path == "/keys":
-            return httpx2.Response(201, json=existing_key())
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.key()
 
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", f"/keys/{SEARCH_KEY_UID}"),
-        ("DELETE", f"/keys/{SEARCH_KEY_UID}"),
-        ("POST", "/keys"),
-    ]
+    assert [call[0] for call in fake.calls] == ["get_key", "delete_key", "create_key"]
+    assert fake.keys[SEARCH_KEY_UID].actions == ["search"]
 
 
 async def test_provision_search_key_ignores_permission_order() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(
-                200,
-                json=existing_key(indexes=["venues", "organizations", "events"]),
-            )
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(
+        keys={SEARCH_KEY_UID: a_key(indexes=["venues", "organizations", "events"])},
+    )
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.key()
+
+    assert fake.calls == [("get_key", SEARCH_KEY_UID)]
 
 
 async def test_provision_search_key_rejects_invalid_master_key() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(401, "The provided API key is invalid."))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        return httpx2.Response(401, json={"message": "The provided API key is invalid."})
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchKeyError, match="master API key"):
             await provisioner.key()
 
-    assert len(requests) == 1
+    assert len(fake.calls) == 1
 
 
 async def test_provision_search_key_retries_connection_errors() -> None:
-    attempts = 0
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchUnavailable("Connection refused"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-
-        if attempts == 1:
-            raise httpx2.ConnectError("Connection refused", request=request)
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(200, json=existing_key())
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler), retry=RETRY) as provisioner:
+    async with make_provisioner(fake, retry=RETRY) as provisioner:
         await provisioner.key()
 
-    assert attempts == 2
+    assert len(fake.calls) == 2
 
 
 async def test_provision_search_key_adopts_a_concurrent_creation() -> None:
-    attempts = 0
+    fake = FakeSearchBackend()
+    fake.before("create_key", lambda: fake.keys.__setitem__(SEARCH_KEY_UID, a_key()))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            if attempts == 1:
-                return httpx2.Response(404, json={"code": "api_key_not_found"})
-            return httpx2.Response(200, json=existing_key())
-        if request.method == "POST" and request.url.path == "/keys":
-            return httpx2.Response(409, json={"code": "api_key_already_exists"})
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler), retry=RETRY) as provisioner:
+    async with make_provisioner(fake, retry=RETRY) as provisioner:
         await provisioner.key()
 
-    assert attempts == 3
+    assert [call[0] for call in fake.calls] == ["get_key", "create_key", "get_key"]
+    assert fake.keys[SEARCH_KEY_UID].name == SEARCH_KEY_NAME
 
 
 async def test_provision_search_key_retries_server_errors() -> None:
-    attempts = 0
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(503, "unavailable"))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        attempts += 1
-
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            if attempts == 1:
-                return httpx2.Response(503, json={"code": "unavailable"})
-            return httpx2.Response(200, json=existing_key())
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler), retry=RETRY) as provisioner:
+    async with make_provisioner(fake, retry=RETRY) as provisioner:
         await provisioner.key()
 
-    assert attempts == 2
+    assert len(fake.calls) == 2
 
 
 async def test_provision_search_key_reports_update_failure() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(200, json=existing_key(name="Old name"))
-        if request.method == "PATCH" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(400, json={"code": "invalid_api_key_name"})
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key(name="Old name")})
+    fake.fail_next("update_key", SearchRejected(400, "invalid_api_key_name"))
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchKeyError, match="Failed to update API key"):
             await provisioner.key()
 
 
 async def test_provision_search_key_times_out() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("Connection refused", request=request)
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchUnavailable("Connection refused"))
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchKeyError, match="Failed to get API key"):
             await provisioner.key()
 
 
 async def test_read_search_key_rejects_invalid_master_key() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(401, json={"code": "invalid_api_key"})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(401, "invalid_api_key"))
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
+    async with make_request(fake) as request:
         with pytest.raises(SearchKeyError, match="master API key"):
             await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_read_search_key_reports_server_error() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(500, json={"code": "internal"})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(500, "internal"))
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
+    async with make_request(fake) as request:
         with pytest.raises(SearchKeyError, match="Failed to get API key"):
             await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_read_search_key_rejects_malformed_response() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchInvalidResponse("uid"))
 
-    async with make_request(httpx2.MockTransport(handler)) as request:
+    async with make_request(fake) as request:
         with pytest.raises(SearchKeyError, match="Invalid response"):
             await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_provision_search_key_rejects_malformed_response() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/keys/{SEARCH_KEY_UID}":
-            return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchInvalidResponse("uid"))
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchKeyError, match="Invalid response"):
             await provisioner.key()
 
 
 async def test_provision_search_indexes_creates_index_and_applies_settings() -> None:
-    requests: list[httpx2.Request] = []
-    created = False
+    fake = FakeSearchBackend()
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal created
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            if not created:
-                return httpx2.Response(404, json={"code": "index_not_found"})
-            return httpx2.Response(200, json=index_response())
-        if request.method == "POST" and request.url.path == "/indexes":
-            created = True
-            return httpx2.Response(202, json={"taskUid": 0})
-        if request.method == "GET" and request.url.path == "/tasks/0":
-            return httpx2.Response(200, json=task_response(0, "indexCreation"))
-        if (
-            request.method == "PATCH"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
-        ):
-            return httpx2.Response(202, json=task_response(1, "settingsUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/1":
-            return httpx2.Response(200, json=task_response(1, "settingsUpdate"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.indexes()
 
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
-        ("POST", "/indexes"),
-        ("GET", "/tasks/0"),
-        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
-        ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
-        ("GET", "/tasks/1"),
+    assert [call[0] for call in fake.calls] == [
+        "get_index",
+        "create_index",
+        "update_settings",
+        "wait_for_task",
     ]
-    assert json.loads(requests[1].content) == {
-        "uid": EVENTS_INDEX_UID,
-        "primaryKey": "id",
-    }
-    assert json.loads(requests[4].content) == EVENTS_INDEX_SPEC.settings.model_dump(
-        by_alias=True,
-        exclude_none=True,
+    assert fake.calls[1] == (
+        "create_index",
+        EVENTS_INDEX_UID,
+        EVENTS_INDEX_SPEC.primary_key,
     )
+    assert fake.calls[2] == ("update_settings", EVENTS_INDEX_UID, EVENTS_INDEX_SPEC.settings)
+    assert EVENTS_INDEX_UID in fake.indexes
 
 
 async def test_provision_search_indexes_applies_settings_to_existing_index() -> None:
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index()})
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json=index_response())
-        if (
-            request.method == "PATCH"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
-        ):
-            return httpx2.Response(202, json=task_response(0, "settingsUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/0":
-            return httpx2.Response(200, json=task_response(0, "settingsUpdate"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         await provisioner.indexes()
 
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
-        ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
-        ("GET", "/tasks/0"),
+    assert [call[0] for call in fake.calls] == [
+        "get_index",
+        "update_settings",
+        "wait_for_task",
     ]
 
 
 async def test_provision_search_indexes_rejects_mismatched_primary_key() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json=index_response(primaryKey="uuid"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index(primaryKey="uuid")})
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchIndexError, match="primary key"):
             await provisioner.indexes()
 
 
 async def test_provision_search_indexes_adopts_a_concurrent_creation() -> None:
-    requests: list[httpx2.Request] = []
-    attempts = 0
+    fake = FakeSearchBackend()
+    fake.before("create_index", lambda: fake.indexes.__setitem__(EVENTS_INDEX_UID, an_index()))
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        nonlocal attempts
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            attempts += 1
-            if attempts == 1:
-                return httpx2.Response(404, json={"code": "index_not_found"})
-            return httpx2.Response(200, json=index_response())
-        if request.method == "POST" and request.url.path == "/indexes":
-            return httpx2.Response(409, json={"code": "index_already_exists"})
-        if (
-            request.method == "PATCH"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
-        ):
-            return httpx2.Response(202, json=task_response(0, "settingsUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/0":
-            return httpx2.Response(200, json=task_response(0, "settingsUpdate"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with make_provisioner(httpx2.MockTransport(handler), retry=RETRY) as provisioner:
+    async with make_provisioner(fake, retry=RETRY) as provisioner:
         await provisioner.indexes()
 
-    assert [(request.method, request.url.path) for request in requests] == [
-        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
-        ("POST", "/indexes"),
-        ("GET", f"/indexes/{EVENTS_INDEX_UID}"),
-        ("PATCH", f"/indexes/{EVENTS_INDEX_UID}/settings"),
-        ("GET", "/tasks/0"),
+    assert [call[0] for call in fake.calls] == [
+        "get_index",
+        "create_index",
+        "get_index",
+        "update_settings",
+        "wait_for_task",
     ]
 
 
 async def test_provision_search_indexes_rejects_malformed_response() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json={"uid": EVENTS_INDEX_UID})
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend()
+    fake.fail_next("get_index", SearchInvalidResponse("uid"))
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchIndexError, match="Invalid response"):
             await provisioner.indexes()
 
 
 async def test_provision_search_indexes_rejects_mismatched_uid() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(
-                200,
-                json=index_response(uid="11111111-1111-4111-8111-111111111111"),
-            )
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index(uid="other")})
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchIndexError, match="expected"):
             await provisioner.indexes()
 
 
 async def test_provision_search_indexes_reports_settings_failure() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json=index_response())
-        if (
-            request.method == "PATCH"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/settings"
-        ):
-            return httpx2.Response(400, json={"code": "invalid_index_settings"})
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index()})
+    fake.fail_next("update_settings", SearchRejected(400, "invalid_index_settings"))
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_provisioner(fake) as provisioner:
         with pytest.raises(SearchIndexError, match="Failed to update index settings"):
             await provisioner.indexes()

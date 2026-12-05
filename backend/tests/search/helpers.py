@@ -1,16 +1,13 @@
 """Builders shared by the search tests.
 
-The Meilisearch SDK builds its own HTTP client, so tests replace the class it
-constructs and answer the requests themselves. These helpers build the request
-seam over a mock transport, and the responses the SDK parses.
+The seam is built over :class:`~tests.search.fakes.FakeSearchBackend`, which
+stands in for the Meilisearch SDK, and the responses the SDK's HTTP adapter
+parses are built as dicts for the adapter's own tests.
 
 """
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from unittest import mock
-
-import httpx2
 
 from quickticket.search import (
     EVENTS_INDEX_UID,
@@ -23,15 +20,15 @@ from quickticket.search import (
     SearchProvisioner,
     SearchRequest,
 )
+from quickticket.search._backends import SearchBackend
 from quickticket.settings import SearchSettings
-from tests.fixtures.search import search_transport_factory
 
 SEARCH_SETTINGS = SearchSettings(
     url="http://search:7700/",
     public_url="http://127.0.0.1:7700",
     master_api_key="SearchMasterAPIKey",
 )
-"""The settings every search seam in the search tests connects with."""
+"""The settings every search backend in the search tests connects with."""
 
 RETRY = RetryPolicy(deadline=1, interval=0)
 """A retrying policy that does not sleep, for tests that count attempts."""
@@ -39,38 +36,33 @@ RETRY = RetryPolicy(deadline=1, interval=0)
 
 @asynccontextmanager
 async def make_request(
-    transport: httpx2.MockTransport,
+    backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
 ) -> AsyncGenerator[SearchRequest]:
-    """Yield a request seam whose SDK talks to the mocked transport."""
-    with mock.patch(
-        "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
-        search_transport_factory(transport),
-    ):
-        async with SearchRequest.open(SEARCH_SETTINGS, retry=retry) as request:
-            yield request
+    """Yield a seam over the given backend."""
+    yield SearchRequest(backend=backend, retry=retry)
 
 
 @asynccontextmanager
 async def make_provisioner(
-    transport: httpx2.MockTransport,
+    backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
 ) -> AsyncGenerator[SearchProvisioner]:
-    """Yield a provisioner whose SDK talks to the mocked transport."""
-    async with make_request(transport, retry=retry) as request:
+    """Yield a provisioner over the given backend."""
+    async with make_request(backend, retry=retry) as request:
         yield SearchProvisioner(request=request)
 
 
 @asynccontextmanager
 async def make_index(
-    transport: httpx2.MockTransport,
+    backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
 ) -> AsyncGenerator[EventIndex]:
-    """Yield an events index whose SDK talks to the mocked transport."""
-    async with make_request(transport, retry=retry) as request:
+    """Yield an events index over the given backend."""
+    async with make_request(backend, retry=retry) as request:
         yield EventIndex(request=request)
 
 

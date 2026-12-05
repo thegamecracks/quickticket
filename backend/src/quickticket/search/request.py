@@ -2,12 +2,16 @@
 
 :class:`SearchRequest` owns the operations QuickTicket sends: reading and
 reconciling the search-only key, provisioning indexes, and writing and pruning
-documents. Each operation classifies the SDK's expected outcomes (a missing key
-or a concurrent creation) itself, so callers see values rather than status
-codes. The seam also retries transient failures until a deadline, waits for the
-tasks a call enqueues, and translates what is left into :class:`SearchError`.
-Retrying is therefore a property of the seam rather than of whether a caller
-remembered to wrap itself.
+documents. Each operation maps the outcomes it expects (a missing key or a
+concurrent creation) to a value, so callers never see status codes. The seam
+also retries transient failures until a deadline, waits for the tasks a call
+enqueues, and translates what is left into :class:`SearchError`. Retrying is
+therefore a property of the seam rather than of whether a caller remembered to
+wrap itself.
+
+The Meilisearch calls themselves go through
+:class:`~quickticket.search._backends.SearchBackend`, whose SDK adapter and test
+fake both implement the same interface.
 
 """
 
@@ -19,25 +23,24 @@ from dataclasses import dataclass
 from typing import Self
 
 import anyio
-from meilisearch_python_sdk import AsyncClient
-from meilisearch_python_sdk.errors import (
-    MeilisearchApiError,
-    MeilisearchCommunicationError,
-    MeilisearchTimeoutError,
-)
-from meilisearch_python_sdk.models.client import Key, KeyCreate, KeyUpdate
-from meilisearch_python_sdk.models.documents import DocumentsInfo
+from meilisearch_python_sdk.models.client import Key, KeyUpdate
 from meilisearch_python_sdk.models.index import IndexInfo
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
-from meilisearch_python_sdk.models.task import TaskInfo, TaskResult
 from meilisearch_python_sdk.types import JsonMapping
-from pydantic import ValidationError
 
+from quickticket.search._backends import (
+    DocumentPage,
+    MeilisearchBackend,
+    SearchBackend,
+    SearchInvalidResponse,
+    SearchRejected,
+    SearchUnavailable,
+)
+from quickticket.search.specs import SearchKeySpec
 from quickticket.settings import SearchSettings
 
 __all__ = (
     "NO_RETRY",
-    "REQUEST_TIMEOUT",
     "RETRY_DEADLINE",
     "RETRY_INTERVAL",
     "TASK_TIMEOUT",
@@ -50,9 +53,6 @@ __all__ = (
 )
 
 log = logging.getLogger(__name__)
-
-REQUEST_TIMEOUT = 5
-"""The timeout, in seconds, for each request the seam sends."""
 
 TASK_TIMEOUT = 60.0
 """How long to wait for an enqueued Meilisearch task, in seconds."""
@@ -94,18 +94,19 @@ NO_RETRY = RetryPolicy(deadline=0, interval=0)
 """A policy that translates the first failure instead of retrying it."""
 
 
-@dataclass(kw_only=True, repr=False)
 class SearchRequest:
     """An authenticated connection to Meilisearch, and the policy over it.
 
-    Wraps the SDK's client, which attaches the master key itself, so callers
-    never handle the secret. Every instance owns an HTTP client, so it must be
-    closed: use :meth:`open` wherever one is built and discarded.
+    Sends its operations through a :class:`SearchBackend`, which attaches the
+    master key itself, so callers never handle the secret. Every backend owns an
+    HTTP client, so it must be closed: use :meth:`open` wherever one is built
+    and discarded.
 
     """
 
-    client: AsyncClient
-    retry: RetryPolicy
+    def __init__(self, backend: SearchBackend, retry: RetryPolicy) -> None:
+        self._backend = backend
+        self._retry = retry
 
     @classmethod
     @asynccontextmanager
@@ -124,20 +125,16 @@ class SearchRequest:
             must fail fast, such as the search key a request depends on.
 
         """
-        client = AsyncClient(
-            str(settings.url),
-            settings.master_api_key.get_secret_value(),
-            timeout=REQUEST_TIMEOUT,
-        )
+        backend = MeilisearchBackend(settings)
         try:
             yield cls(
-                client=client,
+                backend=backend,
                 retry=retry
                 if retry is not None
                 else RetryPolicy(deadline=RETRY_DEADLINE, interval=RETRY_INTERVAL),
             )
         finally:
-            await client.aclose()
+            await backend.aclose()
 
     async def find_key(self, uid: str) -> Key | None:
         """Read a key, or return None when it does not exist.
@@ -147,11 +144,10 @@ class SearchRequest:
         :raises SearchKeyError: If the key cannot be read.
 
         """
-        return await self.attempt(
+        return await self._attempt(
             "get API key",
-            lambda: self.client.get_key(uid),
+            lambda: self._backend.get_key(uid),
             error=SearchKeyError,
-            missing_ok=True,
         )
 
     async def read_key(self, uid: str) -> Key:
@@ -170,19 +166,18 @@ class SearchRequest:
 
         return key
 
-    async def create_key(self, key: KeyCreate) -> bool:
+    async def create_key(self, spec: SearchKeySpec) -> bool:
         """Create a key, adopting one a concurrent caller already created.
 
-        :param key: The key to create.
+        :param spec: The key to create.
         :returns: True if this call created the key, False if it already existed.
         :raises SearchKeyError: If the key cannot be created.
 
         """
-        created = await self.attempt(
+        created = await self._attempt(
             "create API key",
-            lambda: self.client.create_key(key),
+            lambda: self._backend.create_key(spec),
             error=SearchKeyError,
-            conflict_ok=True,
         )
         return created is not None
 
@@ -193,9 +188,9 @@ class SearchRequest:
         :raises SearchKeyError: If the key cannot be updated.
 
         """
-        await self.attempt(
+        await self._attempt(
             "update API key",
-            lambda: self.client.update_key(key),
+            lambda: self._backend.update_key(key),
             error=SearchKeyError,
         )
 
@@ -206,11 +201,10 @@ class SearchRequest:
         :raises SearchKeyError: If the key cannot be deleted.
 
         """
-        await self.attempt(
+        await self._attempt(
             "delete API key",
-            lambda: self.client.delete_key(uid),
+            lambda: self._backend.delete_key(uid),
             error=SearchKeyError,
-            missing_ok=True,
         )
 
     async def find_index(self, uid: str) -> IndexInfo | None:
@@ -221,11 +215,10 @@ class SearchRequest:
         :raises SearchIndexError: If the index cannot be read.
 
         """
-        return await self.attempt(
+        return await self._attempt(
             "get index",
-            lambda: self.client.get_raw_index(uid),
+            lambda: self._backend.get_index(uid),
             error=SearchIndexError,
-            missing_ok=True,
         )
 
     async def create_index(self, uid: str, primary_key: str) -> bool:
@@ -240,13 +233,11 @@ class SearchRequest:
         :raises SearchIndexError: If the index cannot be created.
 
         """
-        created = await self.attempt(
+        return await self._attempt(
             "create index",
-            lambda: self.client.create_index(uid, primary_key, wait=False),
+            lambda: self._backend.create_index(uid, primary_key),
             error=SearchIndexError,
-            conflict_ok=True,
         )
-        return created is not None
 
     async def apply_settings(self, uid: str, settings: MeilisearchSettings) -> None:
         """Apply an index's settings and wait for the reindex it triggers.
@@ -256,9 +247,9 @@ class SearchRequest:
         :raises SearchIndexError: If the settings cannot be applied.
 
         """
-        await self.submit(
+        await self._submit(
             "update index settings",
-            lambda: self.client.index(uid).update_settings(settings),
+            lambda: self._backend.update_settings(uid, settings),
             error=SearchIndexError,
         )
 
@@ -270,9 +261,9 @@ class SearchRequest:
         :raises SearchDocumentError: If Meilisearch rejects the documents or their task fails.
 
         """
-        await self.submit(
+        await self._submit(
             "index documents",
-            lambda: self.client.index(uid).add_documents(list(documents)),
+            lambda: self._backend.add_documents(uid, documents),
             error=SearchDocumentError,
         )
 
@@ -284,11 +275,10 @@ class SearchRequest:
         :raises SearchDocumentError: If Meilisearch rejects the deletion.
 
         """
-        await self.submit(
+        await self._submit(
             "delete document",
-            lambda: self.client.index(uid).delete_document(document_id),
+            lambda: self._backend.delete_document(uid, document_id),
             error=SearchDocumentError,
-            missing_ok=True,
         )
 
     async def delete_documents(self, uid: str, document_ids: Sequence[str]) -> None:
@@ -299,9 +289,9 @@ class SearchRequest:
         :raises SearchDocumentError: If Meilisearch rejects the deletion or its task fails.
 
         """
-        await self.submit(
+        await self._submit(
             "delete documents",
-            lambda: self.client.index(uid).delete_documents(list(document_ids)),
+            lambda: self._backend.delete_documents(uid, document_ids),
             error=SearchDocumentError,
         )
 
@@ -312,38 +302,35 @@ class SearchRequest:
         primary_key: str,
         offset: int,
         limit: int,
-    ) -> DocumentsInfo:
+    ) -> DocumentPage:
         """Read a page of an index's documents, carrying only their primary key.
 
         :param uid: The UID of the index to read.
         :param primary_key: The document attribute holding the primary key.
         :param offset: The number of documents to skip.
         :param limit: The maximum number of documents to return.
-        :returns: The page, with each result reduced to its primary key.
+        :returns: The page of document IDs, and how many the index holds.
         :raises SearchDocumentError: If Meilisearch rejects the request.
 
         """
-        page = await self.attempt(
+        return await self._attempt(
             "list documents",
-            lambda: self.client.index(uid).get_documents(
-                fields=[primary_key],
+            lambda: self._backend.get_document_ids(
+                uid,
+                primary_key=primary_key,
                 offset=offset,
                 limit=limit,
             ),
             error=SearchDocumentError,
         )
-        assert isinstance(page, DocumentsInfo)
-        return page
 
-    async def attempt[T](
+    async def _attempt[T](
         self,
         action: str,
         call: Callable[[], Awaitable[T]],
         *,
         error: type[SearchError] = SearchError,
-        missing_ok: bool = False,
-        conflict_ok: bool = False,
-    ) -> T | None:
+    ) -> T:
         """Call Meilisearch until it succeeds or the retry deadline passes.
 
         The call is a thunk rather than a coroutine because a failed attempt is
@@ -352,39 +339,26 @@ class SearchRequest:
         :param action: What the call does, for error messages and logs.
         :param call: The request to send, re-invoked for each attempt.
         :param error: The error class to raise when the call fails.
-        :param missing_ok:
-            If True, a 404 returns ``None`` instead of raising, for calls that
-            probe for something that may not exist yet.
-        :param conflict_ok:
-            If True, a 409 returns ``None`` instead of raising, for creations
-            that a concurrent caller may have already done.
-        :returns:
-            The call's result, or ``None`` when ``missing_ok`` or
-            ``conflict_ok`` is set and Meilisearch reports that outcome.
+        :returns: The call's result.
         :raises error: If the call fails permanently or runs out of retries.
 
         """
-        deadline = time.monotonic() + self.retry.deadline
+        deadline = time.monotonic() + self._retry.deadline
         attempts = 0
 
         while True:
             attempts += 1
             try:
                 return await call()
-            except MeilisearchApiError as exc:
-                if exc.status_code == 404 and missing_ok:
-                    return None
-                if exc.status_code == 409 and conflict_ok:
-                    return None
-
+            except SearchRejected as exc:
                 failure = _translate(exc, action, error=error)
                 if not _is_transient(exc):
                     raise failure from exc
                 cause: BaseException | None = exc
-            except (MeilisearchCommunicationError, MeilisearchTimeoutError) as exc:
+            except SearchUnavailable as exc:
                 failure = error(f"Failed to {action}: {exc}")
                 cause = exc
-            except ValidationError as exc:
+            except SearchInvalidResponse as exc:
                 raise error(f"Invalid response from Meilisearch: {exc}") from exc
 
             if time.monotonic() >= deadline:
@@ -393,15 +367,14 @@ class SearchRequest:
                 raise error(f"{failure} (after {attempts} attempts)") from failure
 
             log.warning("Retrying %s: %s", action, failure)
-            await anyio.sleep(self.retry.interval)
+            await anyio.sleep(self._retry.interval)
 
-    async def submit(
+    async def _submit(
         self,
         action: str,
-        call: Callable[[], Awaitable[TaskInfo]],
+        call: Callable[[], Awaitable[int | None]],
         *,
         error: type[SearchError] = SearchError,
-        missing_ok: bool = False,
     ) -> None:
         """Send a call that enqueues a task, and wait for the task to finish.
 
@@ -414,61 +387,50 @@ class SearchRequest:
         task already enqueued is the one being waited on.
 
         :param action: What the call does, for error messages and logs.
-        :param call: The request to send, re-invoked for each attempt.
+        :param call: The request to send, re-invoked for each attempt. It
+            returns the task's UID, or None when there is nothing to wait for.
         :param error: The error class to raise when the call or its task fails.
-        :param missing_ok:
-            If True, a 404 returns without enqueueing a task, for deletions
-            that may already have happened.
         :raises error: If the call fails or its task fails, is canceled, or
             runs out of retries.
 
         """
-        task = await self.attempt(action, call, error=error, missing_ok=missing_ok)
-        if task is None:
+        task_uid = await self._attempt(action, call, error=error)
+        if task_uid is None:
             return
 
-        result = await self.attempt(
+        status = await self._attempt(
             f"wait for {action}",
-            lambda: self.client.wait_for_task(
-                task.task_uid,
-                timeout_in_ms=_milliseconds(TASK_TIMEOUT),
-            ),
+            lambda: self._backend.wait_for_task(task_uid, timeout=TASK_TIMEOUT),
             error=error,
         )
-        assert isinstance(result, TaskResult)
 
-        if result.status == "failed":
-            detail = (result.error or {}).get("message", "unknown error")
-            raise error(f"Failed to {action}: {detail}")
-        if result.status == "canceled":
+        if status.status == "failed":
+            raise error(f"Failed to {action}: {status.detail or 'unknown error'}")
+        if status.status == "canceled":
             raise error(f"Failed to {action}: the task was canceled")
 
 
-def _milliseconds(seconds: float) -> int:
-    return int(seconds * 1000)
-
-
-def _is_transient(exc: MeilisearchApiError) -> bool:
+def _is_transient(exc: SearchRejected) -> bool:
     """Return whether a rejected request is worth sending again.
 
-    A 409 is not: it means a concurrent caller already did the work, which a
-    policy resolves by reading the entity again (``conflict_ok``), and resending
+    A 409 is not: it means a concurrent caller already did the work, which the
+    backend maps to a value for the creations that expect it, and resending
     cannot. A 429 is: the task queue is full, and the request will fit later.
 
     """
-    return exc.status_code >= 500 or exc.status_code == 429
+    return exc.status >= 500 or exc.status == 429
 
 
 def _translate(
-    exc: MeilisearchApiError,
+    exc: SearchRejected,
     action: str,
     *,
     error: type[SearchError],
 ) -> SearchError:
     """Map a rejected request to the error the caller expects."""
-    if exc.status_code in (401, 403):
+    if exc.status in (401, 403):
         return error(
             "Meilisearch rejected the master API key. Check BACKEND__SEARCH__MASTER_API_KEY.",
         )
 
-    return error(f"Failed to {action}: {exc.status_code} {exc.message}")
+    return error(f"Failed to {action}: {exc.status} {exc.message}")

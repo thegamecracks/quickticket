@@ -1,16 +1,14 @@
 """Tests for rebuilding the events index from the database.
 
 Reindexing reads events in batches, writes their documents, and prunes the
-documents whose events are gone, so these tests fake the SDK's HTTP transport
-and seed a database to cover the whole run.
+documents whose events are gone, so these tests replace the search backend with
+a fake and seed a database to cover the whole run.
 
 """
 
-import json
 import logging
 from typing import Any
 
-import httpx2
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,7 +19,8 @@ from quickticket.search import (
     reindex_events,
 )
 from tests.fixtures.dataset import DatasetLoader
-from tests.search.helpers import index_response, make_index, task_response
+from tests.search.fakes import FakeSearchBackend, an_index
+from tests.search.helpers import make_index
 
 
 async def test_reindex_events_rebuilds_index_from_database(
@@ -43,63 +42,20 @@ async def test_reindex_events_rebuilds_index_from_database(
 
     stale_id = "00000000-0000-0000-0000-000000000000"
     index_ids = [*[document["id"] for document in expected_documents], stale_id]
-    uploaded: list[dict[str, Any]] = []
-    requests: list[httpx2.Request] = []
+    fake = FakeSearchBackend(
+        indexes={EVENTS_INDEX_UID: an_index()},
+        documents={EVENTS_INDEX_UID: {index_id: {"id": index_id} for index_id in index_ids}},
+    )
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json=index_response())
-        if (
-            request.method == "POST"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents"
-        ):
-            uploaded.extend(json.loads(request.content))
-            return httpx2.Response(202, json=task_response(1, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/1":
-            return httpx2.Response(200, json=task_response(1, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents":
-            offset = int(request.url.params["offset"])
-            limit = int(request.url.params["limit"])
-            return httpx2.Response(
-                200,
-                json={
-                    "results": [
-                        {"id": index_id} for index_id in index_ids[offset : offset + limit]
-                    ],
-                    "offset": offset,
-                    "limit": limit,
-                    "total": len(index_ids),
-                },
-            )
-        if (
-            request.method == "POST"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents/delete-batch"
-        ):
-            return httpx2.Response(202, json=task_response(2, "documentDeletion"))
-        if request.method == "GET" and request.url.path == "/tasks/2":
-            return httpx2.Response(200, json=task_response(2, "documentDeletion"))
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    async with (
-        make_index(httpx2.MockTransport(handler)) as index,
-        make_session.begin() as session,
-    ):
+    async with make_index(fake) as index, make_session.begin() as session:
         await reindex_events(session, index)
 
-    assert uploaded == expected_documents
-    batches = [
-        json.loads(request.content)
-        for request in requests
-        if request.method == "POST" and request.url.path.endswith(f"/{EVENTS_INDEX_UID}/documents")
-    ]
+    assert fake.documents[EVENTS_INDEX_UID] == {
+        document["id"]: document for document in expected_documents
+    }
+    batches = [call[2] for call in fake.calls if call[0] == "add_documents"]
     assert all(len(batch) <= 2 for batch in batches)
     assert len(batches) > 1
-    [deletion] = [
-        request
-        for request in requests
-        if request.method == "POST" and request.url.path.endswith("/delete-batch")
-    ]
-    assert json.loads(deletion.content) == [stale_id]
+    assert ("delete_documents", EVENTS_INDEX_UID, [stale_id]) in fake.calls
     assert "Indexed 2 events (2 total)" in caplog.text
     assert f"Reindexed {len(events)} events, removed 1 stale documents" in caplog.text

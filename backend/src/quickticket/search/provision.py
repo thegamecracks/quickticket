@@ -51,7 +51,7 @@ class SearchProvisioner:
             key = None
 
         if key is None:
-            if await self.request.create_key(spec.to_create()):
+            if await self.request.create_key(spec):
                 log.info("Provisioned search-only API key (uid=%s)", spec.uid)
                 return
 

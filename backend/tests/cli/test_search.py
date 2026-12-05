@@ -1,18 +1,16 @@
 """Tests for the search provisioning commands.
 
 The commands create the search-only key and indexes in a running Meilisearch
-instance. These tests invoke them through the CLI and patch the SDK's HTTP
-client, covering argument handling, settings validation, and error reporting
-without a server.
+instance. These tests invoke them through the CLI and replace the search
+backend with a fake, covering argument handling, settings validation, and
+error reporting without a server.
 
 """
 
 import asyncio
-import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, ClassVar
 
-import httpx2
 import pytest
 from click.testing import CliRunner
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -21,18 +19,15 @@ from quickticket.cli import main
 from quickticket.models import Base
 from quickticket.search import (
     EVENTS_INDEX_UID,
-    REQUEST_TIMEOUT,
     SearchError,
     SearchIndexError,
     SearchKeyError,
     SearchProvisioner,
 )
+from quickticket.search._backends import SearchRejected
+from quickticket.settings import SearchSettings
 from tests.dataset import Dataset, create_test_models
-from tests.fixtures.http import MockTransport
-from tests.search.helpers import index_response, task_response
-
-CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": REQUEST_TIMEOUT}
-"""The keyword arguments every provisioning command builds its HTTP client with."""
+from tests.search.fakes import FakeSearchBackend, an_index
 
 SUBCOMMANDS = pytest.mark.parametrize("subcommand", ["init-key", "init-indexes", "reindex"])
 
@@ -45,26 +40,11 @@ PROVISIONERS = pytest.mark.parametrize(
 )
 
 
-class FakeClient:
-    """Stand in for httpx2.AsyncClient so the CLI test can inspect its kwargs."""
-
-    instances: ClassVar[list[FakeClient]] = []
-
-    def __init__(self, **kwargs: object) -> None:
-        self.kwargs = kwargs
-        self.base_url = kwargs["base_url"]
-        FakeClient.instances.append(self)
-
-    async def aclose(self) -> None:
-        pass
-
-
 @pytest.fixture
 def search_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BACKEND__SEARCH__URL", "http://search:7700")
     monkeypatch.setenv("BACKEND__SEARCH__PUBLIC_URL", "http://127.0.0.1:7700")
     monkeypatch.setenv("BACKEND__SEARCH__MASTER_API_KEY", "SearchMasterAPIKey")
-    FakeClient.instances.clear()
 
 
 @SUBCOMMANDS
@@ -112,23 +92,25 @@ def test_search_init_provisions(
     provision: str,
 ) -> None:
     calls: list[str] = []
+    built: list[SearchSettings] = []
+    fake = FakeSearchBackend()
 
     async def fake_provision(self: SearchProvisioner) -> None:
-        calls.append(str(self.request.client.http_client.base_url))
+        calls.append(provision)
+
+    def install(settings: SearchSettings) -> FakeSearchBackend:
+        built.append(settings)
+        return fake
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(
-        "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
-        FakeClient,
-    )
+    monkeypatch.setattr("quickticket.search.request.MeilisearchBackend", install)
     monkeypatch.setattr(SearchProvisioner, provision, fake_provision)
 
     result = CliRunner().invoke(main, ["search", subcommand])
 
     assert result.exit_code == 0
-    (client,) = FakeClient.instances
-    assert {key: client.kwargs[key] for key in CLIENT_KWARGS} == CLIENT_KWARGS
-    assert calls == ["http://search:7700/"]
+    assert [str(settings.url) for settings in built] == ["http://search:7700/"]
+    assert calls == [provision]
 
 
 @pytest.mark.parametrize(
@@ -156,8 +138,8 @@ def test_search_init_reports_provisioning_failure(
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        "meilisearch_python_sdk._client._async_client.HttpxAsyncClient",
-        FakeClient,
+        "quickticket.search.request.MeilisearchBackend",
+        lambda settings: FakeSearchBackend(),
     )
     monkeypatch.setattr(SearchProvisioner, provision, fake_provision)
 
@@ -195,46 +177,25 @@ def test_search_reindex_indexes_every_event(
     search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    mock_search_transport: MockTransport,
+    mock_search_backend: Callable[[FakeSearchBackend], FakeSearchBackend],
 ) -> None:
     dataset = create_test_models()
     seed_database(reindex_env(monkeypatch, tmp_path), dataset)
     events = sorted(dataset.events, key=lambda event: event.id)
     index_ids = [str(event.id) for event in events]
-    uploaded: list[dict[str, Any]] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json=index_response())
-        if (
-            request.method == "POST"
-            and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents"
-        ):
-            uploaded.extend(json.loads(request.content))
-            return httpx2.Response(202, json=task_response(1, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == "/tasks/1":
-            return httpx2.Response(200, json=task_response(1, "documentAdditionOrUpdate"))
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}/documents":
-            offset = int(request.url.params["offset"])
-            limit = int(request.url.params["limit"])
-            return httpx2.Response(
-                200,
-                json={
-                    "results": [
-                        {"id": index_id} for index_id in index_ids[offset : offset + limit]
-                    ],
-                    "offset": offset,
-                    "limit": limit,
-                    "total": len(index_ids),
-                },
-            )
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    mock_search_transport(handler)
+    fake = mock_search_backend(
+        FakeSearchBackend(
+            indexes={EVENTS_INDEX_UID: an_index()},
+            documents={EVENTS_INDEX_UID: {index_id: {"id": index_id} for index_id in index_ids}},
+        ),
+    )
 
     result = CliRunner().invoke(main, ["search", "reindex"])
 
     assert result.exit_code == 0, result.output
+    uploaded = [
+        document for call in fake.calls if call[0] == "add_documents" for document in call[2]
+    ]
     assert [document["id"] for document in uploaded] == index_ids
 
 
@@ -242,16 +203,11 @@ def test_search_reindex_reports_search_failure(
     search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    mock_search_transport: MockTransport,
+    mock_search_backend: Callable[[FakeSearchBackend], FakeSearchBackend],
 ) -> None:
     seed_database(reindex_env(monkeypatch, tmp_path), create_test_models())
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(200, json=index_response())
-        return httpx2.Response(400, json={"code": "invalid_document"})
-
-    mock_search_transport(handler)
+    fake = mock_search_backend(FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index()}))
+    fake.fail_next("add_documents", SearchRejected(400, "invalid_document"))
 
     result = CliRunner().invoke(main, ["search", "reindex"])
 
@@ -263,16 +219,10 @@ def test_search_reindex_requires_provisioned_index(
     search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    mock_search_transport: MockTransport,
+    mock_search_backend: Callable[[FakeSearchBackend], FakeSearchBackend],
 ) -> None:
     seed_database(reindex_env(monkeypatch, tmp_path), create_test_models())
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.path == f"/indexes/{EVENTS_INDEX_UID}":
-            return httpx2.Response(404, json={"code": "index_not_found"})
-        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
-
-    mock_search_transport(handler)
+    mock_search_backend(FakeSearchBackend())
 
     result = CliRunner().invoke(main, ["search", "reindex"])
 

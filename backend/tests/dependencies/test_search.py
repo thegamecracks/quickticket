@@ -8,11 +8,11 @@ covered by ``tests/cache/test_fetch.py``.
 """
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import UUID
 
-import httpx2
 import pytest
 from fastapi import HTTPException
 
@@ -22,8 +22,7 @@ from quickticket.models import Event, EventID
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
 from tests.fixtures.cache import MakeCache
-from tests.fixtures.http import MockTransport
-from tests.fixtures.search import respond_with_key
+from tests.search.fakes import FakeSearchBackend, a_key
 
 FIRST_EVENT_ID = EventID(UUID("11111111-1111-4111-8111-111111111111"))
 SECOND_EVENT_ID = EventID(UUID("22222222-2222-4222-8222-222222222222"))
@@ -47,10 +46,10 @@ def dispatched_event_ids(dispatcher: AsyncMock) -> list[EventID]:
 
 async def test_get_search_key_is_scoped_to_the_instance(
     search_settings: SearchSettings,
-    mock_search_transport: MockTransport,
+    mock_search_backend: Callable[[FakeSearchBackend], FakeSearchBackend],
     make_cache: MakeCache,
 ) -> None:
-    requests = mock_search_transport(respond_with_key)
+    fake = mock_search_backend(FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()}))
     cache = await make_cache()
 
     await get_search_key(cache=cache, search=search_settings)
@@ -59,35 +58,30 @@ async def test_get_search_key_is_scoped_to_the_instance(
     other_instance = search_settings.model_copy(update={"url": "http://other:7700"})
     await get_search_key(cache=cache, search=other_instance)
 
-    assert len(requests) == 2
+    assert len(fake.calls) == 2
 
 
 async def test_get_search_key_fetches_from_meilisearch(
     search_settings: SearchSettings,
-    mock_search_transport: MockTransport,
+    mock_search_backend: Callable[[FakeSearchBackend], FakeSearchBackend],
     make_cache: MakeCache,
 ) -> None:
-    requests = mock_search_transport(respond_with_key)
+    fake = mock_search_backend(FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()}))
     cache = await make_cache()
 
     key = await get_search_key(cache=cache, search=search_settings)
 
     assert key == "search-key"
     assert await cache.get(cache_key("search", str(search_settings.url), "key")) == "search-key"
-    assert len(requests) == 1
-    assert str(requests[0].url) == f"http://search:7700/keys/{SEARCH_KEY_UID}"
-    assert requests[0].headers["Authorization"] == "Bearer SearchMasterAPIKey"
+    assert fake.calls == [("get_key", SEARCH_KEY_UID)]
 
 
 async def test_get_search_key_reports_unavailable(
     search_settings: SearchSettings,
-    mock_search_transport: MockTransport,
+    mock_search_backend: Callable[[FakeSearchBackend], FakeSearchBackend],
     make_cache: MakeCache,
 ) -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(404, json={"code": "api_key_not_found"})
-
-    mock_search_transport(handler)
+    mock_search_backend(FakeSearchBackend())
     cache = await make_cache()
 
     with pytest.raises(HTTPException) as failed:
