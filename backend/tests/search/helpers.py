@@ -12,7 +12,6 @@ from quickticket.search import (
     SEARCH_KEY_DESCRIPTION,
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
-    EventIndex,
     RetryPolicy,
     SearchClient,
     SearchProvisioner,
@@ -47,15 +46,6 @@ def make_provisioner(
 ) -> SearchProvisioner:
     """Build a provisioner over the given backend."""
     return SearchProvisioner(client=make_client(backend, retry=retry))
-
-
-def make_index(
-    backend: SearchBackend,
-    *,
-    retry: RetryPolicy = NO_RETRY,
-) -> EventIndex:
-    """Build an events index over the given backend."""
-    return EventIndex(client=make_client(backend, retry=retry))
 
 
 def existing_key(**overrides: object) -> dict[str, object]:

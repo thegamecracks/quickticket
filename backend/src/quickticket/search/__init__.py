@@ -5,9 +5,9 @@ owns the operations QuickTicket sends, retries transient failures, waits for
 enqueued tasks, and translates what is left into :class:`SearchError`. The
 Meilisearch calls themselves go through an internal
 :class:`~quickticket.search._backends.SearchBackend`, whose SDK adapter and test
-fake both implement it. Two policies sit over the seam:
-:class:`SearchProvisioner` reconciles the search-only key and the indexes the
-CLI provisions, and :class:`EventIndex` writes event documents.
+fake both implement it. :class:`SearchProvisioner` reconciles the search-only
+key and the indexes the CLI provisions, :class:`EventIndex` syncs the task
+queue's event documents, and :func:`reindex_events` rebuilds the whole index.
 
 :class:`EventDocument` is the one declaration of what the ``events`` index
 stores: the index settings and the eager-load chain are derived from it.
@@ -36,9 +36,9 @@ from quickticket.search.documents import (
     load_event_for_document,
     select_events_for_documents,
 )
-from quickticket.search.events import DOCUMENT_BATCH_SIZE, EventIndex
+from quickticket.search.events import EventIndex
 from quickticket.search.provision import SearchProvisioner
-from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
+from quickticket.search.reindex import PRUNE_BATCH_SIZE, REINDEX_BATCH_SIZE, reindex_events
 from quickticket.search.results import DocumentPage, SearchIndex, SearchKey, TaskStatus
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
@@ -54,10 +54,10 @@ from quickticket.search.specs import (
 
 __all__ = (
     "DEFAULT_SEARCH_KEY_SPEC",
-    "DOCUMENT_BATCH_SIZE",
     "EVENTS_INDEX_SPEC",
     "EVENTS_INDEX_UID",
     "NO_RETRY",
+    "PRUNE_BATCH_SIZE",
     "REINDEX_BATCH_SIZE",
     "REQUEST_TIMEOUT",
     "RETRY_DEADLINE",

@@ -86,7 +86,6 @@ def reindex() -> None:
     from quickticket.app import create_app_for_dependency_injection  # noqa: PLC0415
     from quickticket.dependencies.db import get_async_sessionmaker  # noqa: PLC0415
     from quickticket.search import (  # noqa: PLC0415
-        EventIndex,
         SearchClient,
         SearchError,
         reindex_events,
@@ -102,7 +101,7 @@ def reindex() -> None:
                 SearchClient.open(search) as client,
                 make_session.begin() as session,
             ):
-                await reindex_events(session, EventIndex(client=client))
+                await reindex_events(session, client)
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:
