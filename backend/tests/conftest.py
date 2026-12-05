@@ -1,6 +1,6 @@
 """Shared fixtures and helpers for the test suite."""
 
-from collections.abc import AsyncGenerator, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass
 from datetime import datetime
@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
+import httpx2
 import pytest
 import time_machine
 from asgi_lifespan import LifespanManager
@@ -28,7 +29,9 @@ from sqlalchemy.ext.asyncio import (
 from time_machine import Traveller
 
 from quickticket.app import create_app_from_settings
+from quickticket.cache import Cache
 from quickticket.dependencies.auth import get_user
+from quickticket.dependencies.cache import get_cache
 from quickticket.dependencies.db import (
     AsyncEngineFactory,
     AsyncSessionDep,
@@ -36,6 +39,7 @@ from quickticket.dependencies.db import (
     get_async_sessionmaker,
 )
 from quickticket.dependencies.images import MIN_FILESIZE
+from quickticket.dependencies.state import get_http_client
 from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import Base, Location, Point, User
 from quickticket.settings import (
@@ -52,6 +56,9 @@ from tests.dataset import Dataset, create_test_models
 
 MakeTraveller = Callable[[datetime], Traveller]
 """Freeze the clock at the given instant and return the new traveller."""
+
+MakeCache = Callable[[], Awaitable[Cache]]
+"""Build the in-memory cache the app uses between fetches."""
 
 
 def isoformat(dt: datetime) -> str:
@@ -369,6 +376,73 @@ async def app(
 async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(app), base_url="https://test") as client:
         yield client
+
+
+HttpHandler = Callable[[httpx2.Request], httpx2.Response]
+"""A handler for a MockTransport-backed HTTP client."""
+
+MockTransport = Callable[[HttpHandler], list[httpx2.Request]]
+"""Replace the app's HTTP client with a MockTransport handler."""
+
+
+def search_transport_factory(
+    transport: httpx2.MockTransport,
+) -> Callable[..., httpx2.AsyncClient]:
+    """Build the SDK's HTTP client around a mock transport.
+
+    The SDK constructs its own ``httpx2.AsyncClient``, so tests replace the
+    class it constructs instead of injecting a client.
+    """
+
+    def factory(**kwargs: Any) -> httpx2.AsyncClient:
+        # These configure the transport the SDK would build, which the mock replaces.
+        kwargs.pop("verify", None)
+        kwargs.pop("http2", None)
+        return httpx2.AsyncClient(transport=transport, **kwargs)
+
+    return factory
+
+
+@pytest.fixture
+def mock_http_client(
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> MockTransport:
+    """Replace the app's HTTP client with a MockTransport handler.
+
+    Returns an installer that swaps in the handler and yields the list
+    recording every request the app sends through it.
+    """
+
+    def install(handler: HttpHandler) -> list[httpx2.Request]:
+        requests: list[httpx2.Request] = []
+
+        def record(request: httpx2.Request) -> httpx2.Response:
+            requests.append(request)
+            return handler(request)
+
+        async def get_client() -> AsyncGenerator[httpx2.AsyncClient]:
+            async with httpx2.AsyncClient(transport=httpx2.MockTransport(record)) as client:
+                yield client
+
+        monkeypatch.setitem(app.dependency_overrides, get_http_client, get_client)
+        return requests
+
+    return install
+
+
+@pytest.fixture
+async def make_cache(stack: AsyncExitStack) -> MakeCache:
+    """Return a factory building the in-memory cache the app uses between fetches."""
+
+    async def make() -> Cache:
+        return await get_cache(
+            state=State(),
+            stack=stack,
+            settings=Settings(_env_file=None, cache=CacheSettings(url="sqlite:///:memory:")),
+        )
+
+    return make
 
 
 @pytest.fixture(scope="session")
