@@ -10,7 +10,13 @@ from joserfc.errors import MissingKeyError
 from joserfc.jwk import KeySet
 from pydantic_core import from_json
 
-from quickticket.cache import cache_error_message, cache_mark_failed
+from quickticket.cache import (
+    FetchFailed,
+    cache_error_message,
+    cache_key,
+    cache_mark_failed,
+    cached_fetch,
+)
 from quickticket.dependencies.cache import CacheDep, SettingsDep
 from quickticket.dependencies.state import HTTPClientDep
 from quickticket.oauth import OAuth2Client, OpenIDProvider
@@ -25,6 +31,8 @@ __all__ = (
 )
 
 _CACHE_ERROR_TTL = timedelta(minutes=1)
+_PROVIDER_TTL = timedelta(hours=1)
+"""How long a provider's discovery document and signing keys are reused."""
 log = logging.getLogger(__name__)
 
 
@@ -47,50 +55,55 @@ def _raise_missing_openid_settings() -> NoReturn:
 async def get_openid_provider(
     http: HTTPClientDep,
     cache: CacheDep,
-    cache_key: _OpenIDCacheKeyDep,
     settings: SettingsDep,
 ) -> OpenIDProvider:
     """Return the provider discovery document, caching successes and failures.
 
-    Discovery is cached for an hour and failures for a minute with an error
-    marker, so a misconfigured or unreachable provider is probed at most once
-    per minute instead of on every request.
+    Discovery is fetched once per provider and shared through the cache, so a
+    provider that is unreachable or misconfigured is probed at most once per
+    :data:`quickticket.cache.ERROR_TTL` instead of on every request.
+
+    :param http: The client used to fetch the document.
+    :param cache: The cache holding the document between fetches.
+    :param settings: The settings identifying the provider.
+    :returns: The provider, including its discovery document.
+    :raises HTTPException: If OpenID is not configured or the provider is
+        unavailable.
     """
-
-    async def fail(message: str = "") -> NoReturn:
-        message = f"OpenID discovery is misconfigured ({message})"
-        error = await cache_mark_failed(cache, discovery_key, message, expiry=_CACHE_ERROR_TTL)
-        raise HTTPException(500, error)
-
-    async def parse_provider(data: str) -> OpenIDProvider:
-        assert settings.openid is not None
-
-        client_id, secret = settings.openid.client_id, settings.openid.client_secret
-        try:
-            data = from_json(data)
-            return OpenIDProvider(client_id=client_id, client_secret=secret, discovery=data)
-        except ValueError:
-            log.exception("Cannot parse provider")
-            return await fail("malformed response")
-
-    if settings.openid is None:
+    openid = settings.openid
+    if openid is None:
         _raise_missing_openid_settings()
 
-    discovery_key = f"{cache_key}/discovery"
-    cached = await cache.get(discovery_key)
-    if (error := cache_error_message(cached)) is not None:
-        raise HTTPException(500, error)
-    if cached is not None:
-        return await parse_provider(cached)
+    async def fetch_discovery() -> str:
+        log.info("Fetching discovery URL from OpenID provider")
+        response = await http.get(str(openid.discovery_url))
+        if not response.is_success:
+            raise FetchFailed(
+                f"OpenID discovery is misconfigured (HTTP {response.status_code})",
+            )
+        return response.text
 
-    log.info("Fetching discovery URL from OpenID provider")
-    response = await http.get(str(settings.openid.discovery_url))
-    if not response.is_success:
-        await fail(f"HTTP {response.status_code}")
+    def parse_provider(data: str) -> OpenIDProvider:
+        try:
+            discovery = from_json(data)
+            return OpenIDProvider(
+                client_id=openid.client_id,
+                client_secret=openid.client_secret,
+                discovery=discovery,
+            )
+        except ValueError as exc:
+            log.exception("Cannot parse provider")
+            raise FetchFailed("OpenID discovery is misconfigured (malformed response)") from exc
 
-    provider = await parse_provider(response.text)
-    await cache.set(discovery_key, response.text, expiry=timedelta(hours=1))
-    return provider
+    return await cached_fetch(
+        cache,
+        key=cache_key("openid", str(openid.discovery_url), "discovery"),
+        ttl=_PROVIDER_TTL,
+        fetch=fetch_discovery,
+        parse=parse_provider,
+        status=500,
+        detail="OpenID provider is unavailable",
+    )
 
 
 async def get_openid_provider_jwks(
