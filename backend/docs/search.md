@@ -85,6 +85,12 @@ caches a failure for a minute, so retrying inside a request would only delay
 the 503. That attempt still gets the full budget, so a write that is not
 retried still waits for its task.
 
+Creating an index is the one call whose wait happens inside the SDK, so the
+adapter passes the budget down as `timeout_in_ms`; without it the SDK would
+poll a stalled task queue forever. A provisioning step is therefore bounded by
+one budget, and `init-indexes` runs a few of them, so a dead instance takes a
+few `RETRY_DEADLINE`s to report rather than one.
+
 Three things sit over the seam. `SearchProvisioner` (`provision.py`)
 reconciles the search-only key and the indexes the CLI provisions; each step is
 idempotent and a concurrent provisioner's work is adopted rather than
