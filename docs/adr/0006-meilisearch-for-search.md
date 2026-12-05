@@ -41,5 +41,11 @@ tolerance, and faceting would all be ours to build and tune.
 - Meilisearch applies writes as tasks, so a document it rejects is only
   reported by that task. The backend's request seam waits for every task it
   enqueues rather than treating an accepted write as a successful one.
+- The SDK sits behind a `SearchBackend` protocol
+  (`backend/src/quickticket/search/_backends.py`). `MeilisearchBackend` is the
+  only module that imports its errors or builds a request through it, and the
+  tests implement the same protocol with a fake, so the seam's interface is
+  QuickTicket's rather than the SDK's. The SDK still supplies the transport and
+  the response models.
 - Rotating the master key invalidates every derived key, including the
   search-only key, which is re-derived automatically on the next read.

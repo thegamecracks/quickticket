@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 @dataclass(kw_only=True, repr=False)
 class SearchProvisioner:
-    """Reads and reconciles the search-only API key and the search indexes."""
+    """Reconciles the search-only API key and the search indexes."""
 
     request: SearchClient
 

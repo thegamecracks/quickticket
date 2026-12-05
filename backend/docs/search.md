@@ -27,47 +27,54 @@ or organization on create/update/delete is still TODO.
 
 ## Client
 
-Every request to Meilisearch goes through `SearchRequest`
-(`src/quickticket/search/request.py`), a thin wrapper over the
-`meilisearch-python-sdk` client. That client attaches the master key itself, so
-callers never handle the secret or pass a URL around.
+Every operation QuickTicket sends to Meilisearch goes through `SearchClient`
+(`src/quickticket/search/client.py`): reading and reconciling the search-only
+key, provisioning indexes, and writing and pruning documents. Callers ask for
+the outcome they want, not for an SDK call: a missing key or document and a
+concurrent creation are return values, so no policy interprets a 404 or 409.
+
+The Meilisearch calls themselves go through `SearchBackend`
+(`src/quickticket/search/_backends.py`), which has two adapters.
+`MeilisearchBackend` is the only module that imports the SDK's errors or builds
+a request through it; the tests implement the same protocol with
+`FakeSearchBackend` (`tests/search/fakes.py`), so they cross the seam's
+interface instead of patching the SDK's private HTTP client. The SDK's response
+models are still the types of the values the seam returns, as ADR-0006
+records. The adapter maps
+the outcomes an operation expects to values and raises `SearchRejected`,
+`SearchUnavailable`, or `SearchInvalidResponse` for everything else; the seam
+decides which of those are worth retrying.
+
+`SearchClient` keeps what is QuickTicket's policy rather than Meilisearch's API:
+
+- it retries a transient failure until the policy's deadline passes;
+- it waits for every task an operation enqueues, so no caller reports success
+  without knowing whether Meilisearch accepted the write;
+- it translates what is left into `SearchError`, `SearchKeyError`,
+  `SearchIndexError`, or `SearchDocumentError`. 5xx, 429, and transport
+  failures are retried; 401/403 reports a master-key problem; everything else is
+  permanent, including a 409 the operation did not expect, which resending
+  cannot resolve.
+
+Retrying is therefore a property of the seam, not of whether a caller
+remembered to wrap itself. A call passed to the seam is a thunk, because a
+failed attempt re-runs it, and it must be idempotent for the same reason: a
+transient failure of the enqueue re-runs it, and Meilisearch may have applied
+the request before the connection dropped. A failure while waiting retries the
+wait alone, because the task already enqueued is the one being waited on.
 
 The SDK builds its own `httpx2.AsyncClient` — it has no constructor for a client
-the caller owns — so every seam owns a connection pool and must be closed. Open
-one with `SearchRequest.open(settings)` and let the context manager close it;
-that is why the request dependency and the task queue no longer take
+the caller owns — so every adapter owns a connection pool and must be closed.
+Open a seam with `SearchClient.open(settings)` and let the context manager close
+it; that is why the request dependency and the task queue no longer take
 `HTTPClientDep`.
 
-The SDK supplies the transport, the response models, and the key and index
-routes. The seam keeps what is QuickTicket's policy rather than Meilisearch's
-API, behind two operations:
-
-- `attempt(action, call)` sends one call, retrying it until the policy's
-  deadline passes, and returns the result;
-- `submit(action, call)` sends a call that enqueues a task and waits for the
-  task to finish.
-
-Both translate the SDK's `MeilisearchApiError`, `MeilisearchCommunicationError`,
-`MeilisearchTimeoutError`, and pydantic `ValidationError` into
-`SearchError`/`SearchKeyError`/`SearchIndexError`. 5xx, 429, and transport
-failures are retried; a 404 or 409 the caller expects (`missing_ok`,
-`conflict_ok`) is a return value rather than an exception; 401/403 reports a
-master-key problem; everything else is permanent, including a 409 the caller did
-not expect, which resending cannot resolve. Retrying is therefore a property of
-the seam, not of whether a caller remembered to wrap itself.
-
-A call passed to the seam is a thunk, because a failed attempt re-runs it. A
-call passed to `submit` must also be idempotent, because a transient failure of
-the enqueue re-runs it and Meilisearch may have applied the request before the
-connection dropped; a failure while waiting retries the wait alone. Waiting is
-part of the seam so that no caller can enqueue work and report success without
-knowing whether Meilisearch accepted it.
-
-Timeouts and retry budgets are module constants: `REQUEST_TIMEOUT` per request,
-`TASK_TIMEOUT` per enqueued task, and `RETRY_DEADLINE`/`RETRY_INTERVAL` for the
-retry loop. A seam opened with `NO_RETRY` translates the first failure instead,
-which is what the search key dependency does: it caches a failure for a minute,
-so retrying inside a request would only delay the 503.
+Timeouts and retry budgets are module constants: `REQUEST_TIMEOUT` per request
+in `_backends.py`, `TASK_TIMEOUT` per enqueued task, and
+`RETRY_DEADLINE`/`RETRY_INTERVAL` for the retry loop in `client.py`. A seam
+opened with `NO_RETRY` translates the first failure instead, which is what the
+search key dependency does: it caches a failure for a minute, so retrying inside
+a request would only delay the 503.
 
 Two policies sit over the seam. `SearchProvisioner` (`provision.py`) reconciles
 the search-only key and the indexes the CLI provisions; each step is idempotent
@@ -78,7 +85,8 @@ documents. Neither knows how a request is retried or translated.
 One SDK gap: its `KeyCreate` has no `uid` field, and pydantic drops unknown
 fields silently, so a key created through it would get a random UID and a new
 value. `specs.py` subclasses it as `_KeyCreate` to pin `SEARCH_KEY_UID`; drop
-the subclass if the SDK starts accepting `uid`.
+the subclass if the SDK starts accepting `uid`. `SearchClient.create_key` takes
+the `SearchKeySpec` for that reason, and the adapter builds the SDK request.
 
 ## Indexing
 
@@ -90,8 +98,8 @@ Meilisearch. Settings are applied by that command rather than by the sync tasks,
 because Meilisearch reindexes a whole index whenever its searchable, filterable,
 or sortable attributes change.
 
-Creating an index goes through `create_index(..., wait=False)` followed by the
-settings update, so both the create and the reuse branch apply and wait for the
+The adapter creates an index through `create_index(..., wait=False)` followed
+by the settings update, so both the create and the reuse branch apply and wait for the
 same settings task, within `TASK_TIMEOUT`. Documents are written with the master
 key, since the search-only key cannot write.
 
@@ -103,8 +111,8 @@ runs for a request that rolls back, so a rolled-back entity may be re-synced;
 the task re-reads the database, which makes that harmless.
 
 `sync_event` carries only the event ID, reads the event (with its venue and
-organization) when it runs, and replaces the whole document with
-`POST /indexes/events/documents`. Because the document is rebuilt from current
+organization) when it runs, and replaces the whole document through
+`SearchClient.write_documents`. Because the document is rebuilt from current
 state:
 
 - duplicate tasks are redundant writes rather than corruption, so the queue does
@@ -203,12 +211,12 @@ request, and recovers on its own once the marker expires.
 
 ## Testing
 
-Provisioning, key reads, and document writes are tested against
-`httpx2.MockTransport`; nothing in the suite needs a running Meilisearch. The
-SDK constructs its own HTTP client, so tests replace the class it constructs:
-`tests/conftest.py` exposes `mock_search_transport` (a handler installer behind
-`use_search`) and `search_transport_factory` (for tests that build a client
-directly). Cover the reconcile branches (create, reuse, patch, recreate)
+Nothing in the suite needs a running Meilisearch. Provisioning, key reads, and
+document writes run over `FakeSearchBackend` (`tests/search/fakes.py`), which
+records the operations the seam sends and returns scripted results or failures.
+`tests/search/test_backend.py` is the only suite that reaches the SDK: it fakes
+the SDK's HTTP client with `search_transport_factory` to cover each adapter
+operation. Cover the reconcile branches (create, reuse, patch, recreate)
 whenever provisioning changes, and both the create and reuse branches of
 `init-indexes`.
 
@@ -219,8 +227,8 @@ writes what the shared loader builds. `test_create_event_commits_before_search_s
 pins the ordering between the session commit and the dispatch.
 
 `reindex_events` is covered at its own seam in `tests/search/test_reindex.py`:
-the real test database provides the events and a `MockTransport` stands in for
-Meilisearch, so the test asserts the documents written and the stale document
+the real test database provides the events and a `FakeSearchBackend` stands in
+for Meilisearch, so the test asserts the documents written and the stale document
 deleted. The CLI command is covered end to end in `tests/cli/test_search.py`
 with a file-backed database, which keeps the app, session, and client wiring in
 the test. `tests/search/test_request.py` covers the seam itself, so the retry
