@@ -4,6 +4,28 @@ Clients search Meilisearch directly, so the backend never answers a search
 query: it hands clients the instance's URL and a key that can search, and keeps
 the `events` index in step with the database.
 
+This page covers the backend's modules and the policies they own. The
+end-to-end picture — the browser's query, the write path through the task
+queue, the deployment topology, and the failure modes — is in
+[`docs/architecture/search.md`](../../docs/architecture/search.md).
+
+## Modules
+
+| Module                    | Responsibility                                                       |
+| ------------------------- | -------------------------------------------------------------------- |
+| `search/client.py`        | `SearchClient`, the seam: retries, task waits, error translation     |
+| `search/_backends.py`     | `SearchBackend` protocol and the SDK adapter                         |
+| `search/results.py`       | the seam's own return types                                          |
+| `search/specs.py`         | the key and index specs the CLI reconciles                           |
+| `search/documents.py`     | `EventDocument`, the index settings derived from it, and its loaders |
+| `search/provision.py`     | `SearchProvisioner`, which reconciles the key and the indexes        |
+| `search/events.py`        | `EventIndex` (sync and delete) and the `require_index` gate          |
+| `search/reindex.py`       | `reindex_events`, the rebuild                                        |
+| `dependencies/search.py`  | the settings, key, and indexer dependencies, and the key cache       |
+| `tasks/search.py`         | `sync_event`, the task queue's write side                            |
+| `routers/search.py`       | `GET /api/search/config`                                             |
+| `cli.py` (`search` group) | `init-key`, `init-indexes`, and `reindex`                            |
+
 ## API keys
 
 Meilisearch generates a key's value from the key's UID and the master key, so
@@ -32,6 +54,26 @@ Every operation QuickTicket sends to Meilisearch goes through `SearchClient`
 key, provisioning indexes, and writing and pruning documents. Callers ask for
 the outcome they want, not for an SDK call: a missing key or document and a
 concurrent creation are return values, so no policy interprets a 404 or 409.
+
+```mermaid
+flowchart LR
+    callers["callers<br/>routes, tasks, CLI"]
+    policies["policies<br/>SearchProvisioner, EventIndex, reindex_events"]
+    client["SearchClient<br/>retries, task waits, translation"]
+    protocol["SearchBackend protocol"]
+    sdk["MeilisearchBackend<br/>(meilisearch-python-sdk)"]
+    fake["FakeSearchBackend<br/>(tests)"]
+    meili[("Meilisearch")]
+
+    callers --> policies --> client --> protocol
+    protocol --> sdk --> meili
+    protocol --> fake
+```
+
+The layers only talk downwards: a policy reads the seam's own result types
+rather than SDK models, and the adapter never decides whether a failure is worth
+retrying. The spec modules are the one place that builds an SDK request model,
+because the adapter turns a spec into a request.
 
 The Meilisearch calls themselves go through `SearchBackend`
 (`src/quickticket/search/_backends.py`), which has two adapters.
