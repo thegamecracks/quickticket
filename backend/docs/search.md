@@ -85,11 +85,13 @@ caches a failure for a minute, so retrying inside a request would only delay
 the 503. That attempt still gets the full budget, so a write that is not
 retried still waits for its task.
 
-Two policies sit over the seam. `SearchProvisioner` (`provision.py`) reconciles
-the search-only key and the indexes the CLI provisions; each step is idempotent
-and a concurrent provisioner's work is adopted rather than overwritten, so a
-409 means "read it again", not "fail". `EventIndex` (`events.py`) writes event
-documents. Neither knows how a request is retried or translated.
+Three things sit over the seam. `SearchProvisioner` (`provision.py`)
+reconciles the search-only key and the indexes the CLI provisions; each step is
+idempotent and a concurrent provisioner's work is adopted rather than
+overwritten, so a 409 means "read it again", not "fail". `EventIndex`
+(`events.py`) is the task queue's write side, and `reindex_events`
+(`reindex.py`) rebuilds the index. None of them knows how a request is retried
+or translated.
 
 One SDK gap: its `KeyCreate` has no `uid` field, and pydantic drops unknown
 fields silently, so a key created through it would get a random UID and a new
@@ -133,8 +135,9 @@ state:
 - an event whose row is gone has its document deleted, so the task is already
   safe to dispatch for deletions.
 
-Every write through `EventIndex` first checks that the `events` index exists,
-and refuses with "run `quickticket search init-indexes` first" when it does not.
+Every write path first checks that the `events` index exists, through
+`require_index` (`events.py`), and refuses with "run `quickticket search
+init-indexes` first" when it does not.
 Meilisearch would otherwise create the index from the first document it
 receives, leaving it with default settings until someone provisions it.
 Existence is all the check can see: Meilisearch does not record how an index was
@@ -167,14 +170,15 @@ document, and callers cannot forget the relationships.
 ### Rebuilding the events index
 
 `quickticket search reindex` rebuilds the `events` index from the database. It
-needs no guard of its own: every document it writes and the prune at the end go
-through `EventIndex`, which refuses when the index does not exist.
+calls `require_index` before anything else, so the rebuild refuses an
+unprovisioned index just like a sync task does.
 
 The command reads every event in keyset-paginated batches of `REINDEX_BATCH_SIZE`
 and waits for each batch's task before sending the next, so a failure names the
 batch that caused it and the log line reports indexed, not merely enqueued,
 documents. Once every document is written it pages through the index's document
-IDs and deletes the ones whose events no longer exist. Writing before pruning
+IDs, `PRUNE_BATCH_SIZE` at a time, and deletes the ones whose events no longer
+exist. Writing before pruning
 keeps the index searchable throughout, and a run that fails partway leaves a
 superset of the correct documents rather than an empty index.
 

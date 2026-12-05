@@ -167,8 +167,8 @@ headers. Pinning the envelope belongs in `tests/test_app.py`.
 app sent. Pass `None` to leave search unconfigured. `tests/search/test_client.py`
 tests the seam over the fake, `tests/search/test_backend.py` tests the SDK
 adapter against `httpx2.MockTransport` — the only place that patches the SDK's
-private HTTP client — and `tests/search/test_provision.py`, `test_events.py`,
-and `test_reindex.py` drive the policies over the fake.
+private HTTP client — and `tests/search/test_provision.py` and
+`test_reindex.py` drive the policies over the fake.
 `tests/search/test_documents.py` pins the event document and the index settings
 derived from it.
 
