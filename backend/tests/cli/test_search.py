@@ -256,7 +256,7 @@ def test_search_reindex_reports_search_failure(
     result = CliRunner().invoke(main, ["search", "reindex"])
 
     assert result.exit_code == 1
-    assert "Failed to index event documents" in result.output
+    assert "Failed to index documents" in result.output
 
 
 def test_search_reindex_requires_provisioned_index(

@@ -12,8 +12,6 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from meilisearch_python_sdk.models.documents import DocumentsInfo
-
 from quickticket.models import Event, EventID
 from quickticket.search.documents import EVENTS_INDEX_SPEC, EventDocument
 from quickticket.search.request import SearchError, SearchRequest
@@ -43,11 +41,9 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the document.
 
         """
-        await self.request.submit(
-            "index event",
-            lambda: self.request.client.index(EVENTS_INDEX_UID).add_documents(
-                [EventDocument.from_event(event).to_index_document()],
-            ),
+        await self.request.write_documents(
+            EVENTS_INDEX_UID,
+            [EventDocument.from_event(event).to_index_document()],
         )
 
     async def require(self) -> None:
@@ -60,10 +56,7 @@ class EventIndex:
         :raises SearchError: If the index is missing.
 
         """
-        index = await self.request.attempt(
-            "get index",
-            lambda: self.request.client.get_raw_index(EVENTS_INDEX_UID),
-        )
+        index = await self.request.find_index(EVENTS_INDEX_UID)
         if index is None:
             raise SearchError(
                 f"The {EVENTS_INDEX_UID!r} index does not exist. "
@@ -77,12 +70,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the documents or their task fails.
 
         """
-        await self.request.submit(
-            "index event documents",
-            lambda: self.request.client.index(EVENTS_INDEX_UID).add_documents(
-                list(documents),
-            ),
-        )
+        await self.request.write_documents(EVENTS_INDEX_UID, documents)
 
     async def delete(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
@@ -91,13 +79,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the deletion.
 
         """
-        await self.request.submit(
-            "delete event document",
-            lambda: self.request.client.index(EVENTS_INDEX_UID).delete_document(
-                str(event_id),
-            ),
-            missing_ok=True,
-        )
+        await self.request.delete_document(EVENTS_INDEX_UID, str(event_id))
 
     async def delete_many(self, event_ids: Sequence[str]) -> None:
         """Remove a batch of event search documents.
@@ -106,12 +88,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the deletion or its task fails.
 
         """
-        await self.request.submit(
-            "delete event documents",
-            lambda: self.request.client.index(EVENTS_INDEX_UID).delete_documents(
-                list(event_ids),
-            ),
-        )
+        await self.request.delete_documents(EVENTS_INDEX_UID, event_ids)
 
     async def prune(self, keep_ids: Collection[str]) -> int:
         """Delete the documents whose events are no longer in the database.
@@ -128,17 +105,12 @@ class EventIndex:
         stale_ids: list[str] = []
         offset = 0
         while True:
-            page = await self.request.attempt(
-                "list event documents",
-                lambda offset=offset: self.request.client.index(
-                    EVENTS_INDEX_UID,
-                ).get_documents(
-                    fields=[primary_key],
-                    offset=offset,
-                    limit=DOCUMENT_BATCH_SIZE,
-                ),
+            page = await self.request.read_document_ids(
+                EVENTS_INDEX_UID,
+                primary_key=primary_key,
+                offset=offset,
+                limit=DOCUMENT_BATCH_SIZE,
             )
-            assert isinstance(page, DocumentsInfo)
             stale_ids.extend(
                 str(document[primary_key])
                 for document in page.results

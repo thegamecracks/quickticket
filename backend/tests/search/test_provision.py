@@ -26,6 +26,7 @@ from tests.search.helpers import (
     existing_key,
     index_response,
     make_provisioner,
+    make_request,
     task_response,
 )
 
@@ -278,27 +279,27 @@ async def test_read_search_key_rejects_invalid_master_key() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(401, json={"code": "invalid_api_key"})
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_request(httpx2.MockTransport(handler)) as request:
         with pytest.raises(SearchKeyError, match="master API key"):
-            await provisioner.read_key()
+            await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_read_search_key_reports_server_error() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(500, json={"code": "internal"})
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_request(httpx2.MockTransport(handler)) as request:
         with pytest.raises(SearchKeyError, match="Failed to get API key"):
-            await provisioner.read_key()
+            await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_read_search_key_rejects_malformed_response() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, json={"uid": SEARCH_KEY_UID})
 
-    async with make_provisioner(httpx2.MockTransport(handler)) as provisioner:
+    async with make_request(httpx2.MockTransport(handler)) as request:
         with pytest.raises(SearchKeyError, match="Invalid response"):
-            await provisioner.read_key()
+            await request.read_key(SEARCH_KEY_UID)
 
 
 async def test_provision_search_key_rejects_malformed_response() -> None:

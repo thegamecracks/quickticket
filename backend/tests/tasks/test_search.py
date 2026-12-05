@@ -185,5 +185,5 @@ async def test_sync_event_raises_for_rejected_document(
 
     use_search(search_settings, handler)
 
-    with pytest.raises(SearchError, match="Failed to index event"):
+    with pytest.raises(SearchError, match="Failed to index documents"):
         await run_sync(event.id)
