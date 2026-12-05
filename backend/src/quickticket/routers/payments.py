@@ -132,6 +132,11 @@ async def create_checkout(
     log.info("Order %s is pending payment via session %s", order.id, stripe_session.id)
 
     response.headers["Location"] = str(request.url_for("get_purchase_order", order_id=order.id))
+    if stripe_session.url is None:
+        # The SDK types checkout URLs as optional; payment-mode sessions always
+        # have one, but a None guard keeps the response contract honest.
+        log.error("Stripe session %s returned no checkout URL", stripe_session.id)
+        raise HTTPException(502, "Stripe did not return a checkout URL")
     return CheckoutCreated(order_id=order.id, url=stripe_session.url)
 
 

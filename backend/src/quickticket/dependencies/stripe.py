@@ -13,6 +13,8 @@ from quickticket.dependencies.state import SettingsDep, StateDep
 from quickticket.settings import StripeSettings
 
 if TYPE_CHECKING:
+    from stripe import Event
+    from stripe.checkout import Session
     from stripe.params.checkout import SessionCreateParams
 
 __all__ = (
@@ -36,7 +38,7 @@ class StripeService:
         self._client = client
         self._webhook_secret = webhook_secret
 
-    async def create_checkout_session(self, params: Mapping[str, Any]) -> Any:
+    async def create_checkout_session(self, params: Mapping[str, Any]) -> Session:
         """Create a Stripe checkout session from the given parameters.
 
         See https://docs.stripe.com/api/checkout/sessions/create
@@ -45,7 +47,7 @@ class StripeService:
             cast("SessionCreateParams", dict(params)),
         )
 
-    def construct_event(self, payload: bytes, signature: str | None) -> Any:
+    def construct_event(self, payload: bytes, signature: str | None) -> Event:
         """Verify a webhook payload's signature and parse its event.
 
         Raises :class:`ValueError` if the signature is missing or invalid.
