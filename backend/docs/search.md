@@ -74,12 +74,16 @@ enters it, so `async with SearchClient.open(settings) as client` is the only
 lifetime to manage. A client built directly over a backend does not close it:
 whoever built the backend exits it.
 
-Timeouts and retry budgets are module constants: `REQUEST_TIMEOUT` per request
-in `_backends.py`, `TASK_TIMEOUT` per enqueued task, and
-`RETRY_DEADLINE`/`RETRY_INTERVAL` for the retry loop in `client.py`. A seam
-opened with `NO_RETRY` translates the first failure instead, which is what the
-search key dependency does: it caches a failure for a minute, so retrying inside
-a request would only delay the 503.
+Timeouts and retry budgets are module constants. `REQUEST_TIMEOUT` bounds each
+request in `_backends.py`. `RETRY_DEADLINE` in `client.py` is one operation's
+whole budget: the retries, the enqueue, and the wait for the task it started
+share it, so a call never blocks longer than that, and a wait that runs out of
+budget is reported rather than retried. `RETRY_INTERVAL` is the sleep between
+attempts, capped by what the deadline has left. A seam opened with `NO_RETRY`
+makes one attempt instead, which is what the search key dependency does: it
+caches a failure for a minute, so retrying inside a request would only delay
+the 503. That attempt still gets the full budget, so a write that is not
+retried still waits for its task.
 
 Two policies sit over the seam. `SearchProvisioner` (`provision.py`) reconciles
 the search-only key and the indexes the CLI provisions; each step is idempotent
@@ -104,9 +108,9 @@ because Meilisearch reindexes a whole index whenever its searchable, filterable,
 or sortable attributes change.
 
 The adapter creates an index through `create_index(..., wait=False)` followed
-by the settings update, so both the create and the reuse branch apply and wait for the
-same settings task, within `TASK_TIMEOUT`. Documents are written with the master
-key, since the search-only key cannot write.
+by the settings update, so both the create and the reuse branch apply and wait
+for the same settings task, within `RETRY_DEADLINE`. Documents are written with
+the master key, since the search-only key cannot write.
 
 Routes that change an event call `SearchIndexer.reindex_event()`. The indexer is
 a request-scoped dependency, so its teardown runs after the response is sent,
