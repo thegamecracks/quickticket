@@ -24,7 +24,10 @@ site_dir = "site"
 nav = [
   { "Home" = "README.md" },
   { "Documentation" = "docs/index.md" },
-  { "Architecture" = "docs/architecture/backend.md" },
+  { "Architecture" = [
+      { "Backend" = "docs/architecture/backend.md" },
+      { "Search" = "docs/architecture/search.md" },
+  ] },
   { "Decisions" = [
       { "All decisions" = "docs/adr/index.md" },
       { "0001 Backend-for-frontend authentication" = "docs/adr/0001-backend-for-frontend-auth.md" },
@@ -159,7 +162,8 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
   { "CODE_OF_CONDUCT.md" = "Community standards and enforcement" },
 ]
 "Architecture and decisions" = [
-  { "docs/architecture/*.md" = "Cross-module backend contracts and known gaps" },
+  { "docs/architecture/backend.md" = "Cross-module backend contracts and known gaps" },
+  { "docs/architecture/search.md" = "End-to-end search architecture, data flows, and deployment" },
   { "docs/adr/index.md" = "Index of architecture decision records" },
   { "docs/adr/0*.md" = "Architecture decision record" },
 ]

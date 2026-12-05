@@ -9,6 +9,7 @@ source of truth.
 - [Project overview](../README.md) — what QuickTicket is and where it is going.
 - [Glossary](../GLOSSARY.md) — canonical names for domain concepts.
 - [Backend architecture](architecture/backend.md) — request lifecycle, transactions, authentication, workers, and known gaps.
+- [Search architecture](architecture/search.md) — how the browser, backend, worker, and Meilisearch fit together.
 - [Architecture decisions](adr/index.md) — ADRs with their trade-offs.
 
 ## Package guides

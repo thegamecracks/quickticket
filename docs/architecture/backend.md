@@ -6,6 +6,11 @@ database, and which invariants the worker and image pipeline depend on.
 Rationale for a single module stays in that module's docstrings, and test seams
 stay in [`backend/docs/testing.md`](../../backend/docs/testing.md).
 
+Search spans the browser, the API, the worker, the CLI, and a separate service,
+so its end-to-end architecture lives in [`search.md`](search.md) rather than
+here; the section below records only the contracts the rest of the backend
+depends on.
+
 Architectural decisions with meaningful trade-offs are recorded in
 [`docs/adr/`](../adr/).
 
@@ -146,10 +151,12 @@ connection and commit through nested savepoints.
 
 Three values are shared between workers instead of being fetched by each
 request: the search-only key, the OpenID provider's discovery document, and its
-signing keys. `quickticket.cache.cached_fetch` owns that cache-aside policy —
-reading the cache, the `ERROR: ` marker protocol, the success and failure TTLs,
-and the status and detail a client sees — so a resource only supplies how to
-fetch its text and how to parse it.
+signing keys. The search key's cache entry is what keeps
+`GET /api/search/config` from calling Meilisearch on every request.
+`quickticket.cache.cached_fetch` owns that cache-aside policy — reading the
+cache, the `ERROR: ` marker protocol, the success and failure TTLs, and the
+status and detail a client sees — so a resource only supplies how to fetch its
+text and how to parse it.
 
 Cache keys are scoped to the resource they came from: the search key to the
 Meilisearch URL, provider metadata to the discovery URL, so two deployments
@@ -368,6 +375,36 @@ The app lifespan creates an `AsyncTasQIntegration` so routes can dispatch tasks.
 Tests replace the dispatcher and driver autouse fixtures, so the suite never
 connects to a real queue. A route that starts dispatching tasks should assert
 the dispatch at the route seam and keep those guards in place.
+
+## Search
+
+The backend's read-side search surface is one route: `GET /api/search/config`
+returns the public Meilisearch URL and the search-only key, and clients query
+Meilisearch themselves. The key is shared through
+[`cached_fetch`](#caching-external-resources), so the route normally costs a
+cache read rather than a request to Meilisearch.
+
+The write side is a rule every event write follows:
+
+1. A route that changes an event calls `SearchIndexerDep.reindex_event()`.
+2. The request-scoped indexer dispatches one `sync_event(event_id)` per changed
+   event when the request's dependency scope tears down.
+3. That teardown runs after the response is sent and after the function-scoped
+   session has committed, so the task never races the transaction.
+
+Only IDs cross the queue; `sync_event` re-reads the event with the eager-load
+chain the document needs and replaces the document whole, so duplicate or
+reordered tasks converge. A write to an unprovisioned index is refused rather
+than allowed to create an index with default settings.
+
+Deployment ordering is part of the contract: `search init-key` and
+`search init-indexes` must run before the backend and worker, because neither
+provisions anything and the worker cannot write to an index that does not
+exist. Compose enforces this with a `search-init` service that the backend and
+worker wait on.
+
+See [`search.md`](search.md) for the data flows, the consistency model, the
+failure modes, and the deployment topology.
 
 ## Known gaps
 
