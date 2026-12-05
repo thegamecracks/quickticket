@@ -42,7 +42,7 @@ async def test_get_search_config_unconfigured(
 
     response = await client.get("/api/search/config")
 
-    assert response.status_code == 500
+    assert response.status_code == 501
     assert response.json() == {"detail": "Search is not configured (.env)"}
 
 

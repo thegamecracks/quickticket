@@ -48,7 +48,7 @@ SEARCH_KEY_TTL = timedelta(minutes=1)
 
 async def get_search_settings(settings: SettingsDep) -> SearchSettings:
     if settings.search is None:
-        raise HTTPException(500, "Search is not configured (.env)")
+        raise HTTPException(501, "Search is not configured (.env)")
 
     return settings.search
 
