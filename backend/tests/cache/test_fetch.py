@@ -235,3 +235,17 @@ def test_cache_key_quotes_each_part() -> None:
     key = cache_key("search", "http://search:7700", "key")
 
     assert key == "search/http%3A%2F%2Fsearch%3A7700/key"
+
+
+@pytest.mark.parametrize("value", ["ERROR", "ERRORS: not a marker", "ERROR:not a marker"])
+async def test_cached_fetch_returns_values_that_merely_look_like_markers(
+    make_cache: MakeCache,
+    value: str,
+) -> None:
+    cache = await make_cache()
+    fetch, calls = make_fetch("unused")
+    await cache.set("resource", value)
+    call = make_caller(cache, fetch)
+
+    assert await call() == value
+    assert len(calls) == 0

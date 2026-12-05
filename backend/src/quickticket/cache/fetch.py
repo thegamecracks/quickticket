@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 ERROR_TTL = timedelta(minutes=1)
 """How long a failed fetch is remembered before the resource is retried."""
 
-_ERROR_PREFIX = "ERROR"
+_ERROR_PREFIX = "ERROR: "
 
 
 async def _mark_failed(
@@ -51,7 +51,7 @@ async def _mark_failed(
     :param expiry: How long the marker lives before the lookup may retry.
     :returns: The formatted marker.
     """
-    message = f"{_ERROR_PREFIX}: {message} (can retry in: {expiry})".rstrip()
+    message = f"{_ERROR_PREFIX}{message} (can retry in: {expiry})".rstrip()
     log.warning("Storing error in cache [%s]: %s", key, message)
     await cache.set(key, message, expiry=expiry)
     return message
