@@ -14,10 +14,10 @@ import { specApi } from '../../lib/api';
  * Receive Stripe webhook events and fulfill purchase orders.
  *
  * Fulfillment runs here rather than on the checkout success page because
- * buyers are not guaranteed to return after paying. Both
- * ``checkout.session.completed`` and ``checkout.session.async_payment_succeeded``
- * are handled, gated on the session's payment status, so delayed-notification
- * payment methods are fulfilled only once their payment actually succeeds.
+ * buyers are not guaranteed to return after paying. The route's job is
+ * transport only: verify the signature, normalize the SDK event, and hand
+ * ``checkout.session.*`` events to the payments layer, which owns the
+ * event-type dispatch.
  * @summary Stripe Webhook
  */
 export const stripeWebhook = (signal?: AbortSignal) => {
@@ -51,10 +51,10 @@ export type StripeWebhookMutationError = unknown;
  * Receive Stripe webhook events and fulfill purchase orders.
  *
  * Fulfillment runs here rather than on the checkout success page because
- * buyers are not guaranteed to return after paying. Both
- * ``checkout.session.completed`` and ``checkout.session.async_payment_succeeded``
- * are handled, gated on the session's payment status, so delayed-notification
- * payment methods are fulfilled only once their payment actually succeeds.
+ * buyers are not guaranteed to return after paying. The route's job is
+ * transport only: verify the signature, normalize the SDK event, and hand
+ * ``checkout.session.*`` events to the payments layer, which owns the
+ * event-type dispatch.
  * @summary Stripe Webhook
  */
 export const useStripeWebhook = <TError = unknown, TContext = unknown>(
