@@ -185,7 +185,11 @@ async def test_create_index_creates_and_returns_true() -> None:
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
     async with make_backend(httpx2.MockTransport(handler)) as backend:
-        created = await backend.create_index(EVENTS_INDEX_UID, EVENTS_INDEX_SPEC.primary_key)
+        created = await backend.create_index(
+            EVENTS_INDEX_UID,
+            EVENTS_INDEX_SPEC.primary_key,
+            timeout=1,
+        )
 
     assert created is True
     assert json.loads(requests[0].content) == {
@@ -199,9 +203,30 @@ async def test_create_index_returns_false_for_a_concurrent_creation() -> None:
         return httpx2.Response(409, json={"code": "index_already_exists"})
 
     async with make_backend(httpx2.MockTransport(handler)) as backend:
-        created = await backend.create_index(EVENTS_INDEX_UID, EVENTS_INDEX_SPEC.primary_key)
+        created = await backend.create_index(
+            EVENTS_INDEX_UID,
+            EVENTS_INDEX_SPEC.primary_key,
+            timeout=1,
+        )
 
     assert created is False
+
+
+async def test_create_index_times_out_while_waiting_for_its_task() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "POST" and request.url.path == "/indexes":
+            return httpx2.Response(202, json={"taskUid": 0})
+        if request.method == "GET" and request.url.path == "/tasks/0":
+            return httpx2.Response(200, json=task_response(0, "indexCreation", status="enqueued"))
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    async with make_backend(httpx2.MockTransport(handler)) as backend:
+        with pytest.raises(SearchUnavailable):
+            await backend.create_index(
+                EVENTS_INDEX_UID,
+                EVENTS_INDEX_SPEC.primary_key,
+                timeout=0.01,
+            )
 
 
 async def test_update_settings_returns_the_task_uid() -> None:

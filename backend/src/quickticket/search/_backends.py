@@ -98,7 +98,13 @@ class SearchBackend(Protocol):
 
     async def get_index(self, uid: str) -> SearchIndex | None: ...
 
-    async def create_index(self, uid: str, primary_key: str) -> bool: ...
+    async def create_index(
+        self,
+        uid: str,
+        primary_key: str,
+        *,
+        timeout: float,  # noqa: ASYNC109
+    ) -> bool: ...
 
     async def update_settings(self, uid: str, settings: MeilisearchSettings) -> int: ...
 
@@ -172,9 +178,23 @@ class MeilisearchBackend:
         info = await self._send_missing(lambda: self._client.get_raw_index(uid))
         return None if info is None else _search_index(info)
 
-    async def create_index(self, uid: str, primary_key: str) -> bool:
+    async def create_index(
+        self,
+        uid: str,
+        primary_key: str,
+        *,
+        timeout: float,  # noqa: ASYNC109
+    ) -> bool:
+        # The SDK always waits for the creation task, whatever ``wait`` says, so
+        # ``timeout_in_ms`` is the only bound on that wait. It reads the index
+        # back afterwards, which is why the value is an AsyncIndex; the seam
+        # only needs to know whether it exists.
         index = await self._send_conflict(
-            lambda: self._client.create_index(uid, primary_key, wait=False),
+            lambda: self._client.create_index(
+                uid,
+                primary_key,
+                timeout_in_ms=int(timeout * 1000),
+            ),
         )
         return index is not None
 

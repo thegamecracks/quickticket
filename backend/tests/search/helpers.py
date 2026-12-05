@@ -77,13 +77,18 @@ def index_response(**overrides: object) -> dict[str, object]:
     return index
 
 
-def task_response(uid: int, task_type: str) -> dict[str, object]:
+def task_response(
+    uid: int,
+    task_type: str,
+    *,
+    status: str = "succeeded",
+) -> dict[str, object]:
     """Build a response the SDK parses as both a TaskInfo and a TaskResult."""
     return {
         "taskUid": uid,
         "uid": uid,
         "indexUid": EVENTS_INDEX_UID,
-        "status": "succeeded",
+        "status": status,
         "type": task_type,
         "enqueuedAt": "2024-01-01T00:00:00Z",
     }

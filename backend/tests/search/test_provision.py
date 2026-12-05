@@ -126,7 +126,7 @@ async def test_provision_search_indexes_creates_index_and_applies_settings() -> 
         "update_settings",
         "wait_for_task",
     ]
-    assert fake.calls[1] == (
+    assert fake.calls[1][:3] == (
         "create_index",
         EVENTS_INDEX_UID,
         EVENTS_INDEX_SPEC.primary_key,
@@ -186,4 +186,19 @@ async def test_provision_search_indexes_rejects_mismatched_uid() -> None:
 
     provisioner = make_provisioner(fake)
     with pytest.raises(SearchIndexError, match="expected"):
+        await provisioner.indexes()
+
+
+async def test_provision_search_indexes_reports_an_index_that_is_not_ready() -> None:
+    fake = FakeSearchBackend()
+
+    def adopt_then_remove() -> None:
+        # The creation task is still running, so the index is not readable yet.
+        fake.indexes[EVENTS_INDEX_UID] = an_index()
+        fake.before("get_index", fake.indexes.clear)
+
+    fake.before("create_index", adopt_then_remove)
+
+    provisioner = make_provisioner(fake)
+    with pytest.raises(SearchIndexError, match="init-indexes"):
         await provisioner.indexes()

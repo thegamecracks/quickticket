@@ -229,19 +229,28 @@ class SearchClient:
     async def create_index(self, uid: str, primary_key: str) -> bool:
         """Create an index, adopting one a concurrent caller already created.
 
-        The index is created without waiting, because the settings update that
-        follows enqueues its task behind the creation.
+        Creating an index is a task like any other, and the SDK waits for it
+        before returning. That wait shares the operation's budget, so a stalled
+        task queue fails within the retry deadline instead of hanging the
+        command that provisions it.
 
         :param uid: The UID of the index to create.
         :param primary_key: The document attribute used as the primary key.
-        :returns: True if this call created the index, False if it already existed.
+        :returns: True if the attempt that succeeded created the index, False if
+            it already existed.
         :raises SearchIndexError: If the index cannot be created.
 
         """
+        deadline = time.monotonic() + self._retry.deadline
         return await self._attempt(
             "create index",
-            lambda: self._backend.create_index(uid, primary_key),
+            lambda: self._backend.create_index(
+                uid,
+                primary_key,
+                timeout=deadline - time.monotonic(),
+            ),
             error=SearchIndexError,
+            deadline=deadline,
         )
 
     async def apply_settings(self, uid: str, settings: MeilisearchSettings) -> None:

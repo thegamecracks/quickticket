@@ -92,12 +92,14 @@ class SearchProvisioner:
             if await self.client.create_index(spec.uid, spec.primary_key):
                 log.info("Created search index %s", spec.uid)
             else:
-                # A concurrent provisioner created the index first, so check
-                # what it wrote before applying the settings.
+                # A concurrent provisioner created the index first, or a
+                # retried creation is still running, so check what Meilisearch
+                # has before applying the settings.
                 info = await self.client.find_index(spec.uid)
                 if info is None:
                     raise SearchIndexError(
-                        f"Index {spec.uid!r} disappeared while it was provisioned",
+                        f"Index {spec.uid!r} is not available yet; it may still be "
+                        "provisioning. Re-run `quickticket search init-indexes`.",
                     )
 
         if info is not None:

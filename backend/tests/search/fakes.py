@@ -139,8 +139,14 @@ class FakeSearchBackend:
         self._record("get_index", uid)
         return self.indexes.get(uid)
 
-    async def create_index(self, uid: str, primary_key: str) -> bool:
-        self._record("create_index", uid, primary_key)
+    async def create_index(
+        self,
+        uid: str,
+        primary_key: str,
+        *,
+        timeout: float,  # noqa: ASYNC109
+    ) -> bool:
+        self._record("create_index", uid, primary_key, timeout)
         if uid in self.indexes:
             return False
 

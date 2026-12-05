@@ -242,3 +242,15 @@ async def test_no_retry_still_waits_for_the_task() -> None:
     timeouts = [call[2] for call in fake.calls if call[0] == "wait_for_task"]
     assert len(timeouts) == 1
     assert timeouts[0] > 0
+
+
+async def test_create_index_retries_with_what_is_left_of_the_budget() -> None:
+    fake = FakeSearchBackend()
+    fake.fail_next("create_index", SearchUnavailable("timeout"))
+
+    client = make_client(fake, retry=RetryPolicy(deadline=0.2, interval=0))
+    assert await client.create_index(EVENTS_INDEX_UID, "id") is True
+
+    timeouts = [call[3] for call in fake.calls if call[0] == "create_index"]
+    assert len(timeouts) == 2
+    assert 0 < timeouts[1] < timeouts[0] <= 0.2
