@@ -38,6 +38,7 @@ __all__ = (
     "OrganizationID",
     "Point",
     "PointSerializer",
+    "PurchaseOrderID",
     "StorageObjectID",
     "StorageProviderID",
     "TZDateTime",
@@ -64,6 +65,7 @@ LocationID = NewType("LocationID", UUID)
 EventID = NewType("EventID", UUID)
 NotificationID = NewType("NotificationID", UUID)
 OrganizationID = NewType("OrganizationID", UUID)
+PurchaseOrderID = NewType("PurchaseOrderID", UUID)
 StorageObjectID = NewType("StorageObjectID", UUID)
 StorageProviderID = NewType("StorageProviderID", UUID)
 TicketID = NewType("TicketID", UUID)

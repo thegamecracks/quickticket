@@ -246,6 +246,22 @@ class SecuritySettings(BaseSettings):
     """
 
 
+class StripeSettings(BaseSettings):
+    api_key: Secret[str]
+    """The secret key used for server-side Stripe API requests.
+
+    Prefer a restricted key (``rk_`` prefix) with the minimum permissions needed.
+    """
+
+    webhook_secret: Secret[str] | None = None
+    """The signing secret for the Stripe webhook endpoint, if one is configured.
+
+    When using the Stripe CLI to forward events, this is the ``whsec_`` value
+    printed by ``stripe listen``.
+
+    """
+
+
 class SMTPSettings(BaseSettings):
     host: str  # TODO: validate host / host:port / [ipv6]:port
     """The mail server's hostname to connect to."""
@@ -309,6 +325,7 @@ class Settings(BaseSettings):
     s3: S3Settings | None = None
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     smtp: SMTPSettings | None = None
+    stripe: StripeSettings | None = None
 
 
 if __name__ == "__main__":

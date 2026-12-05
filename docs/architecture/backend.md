@@ -28,6 +28,7 @@ integration. Long-lived resources are created lazily by dependencies, cached on
 | `store`           | `get_object_store`       | App process                       |
 | `limits_storage`  | `get_limits_storage`     | App process                       |
 | `limits_strategy` | `get_limits_strategy`    | App process                       |
+| `stripe_service`  | `get_stripe_service`     | App process, lazily on first use  |
 | `stack`           | `lifespan`               | App process                       |
 
 This is why dependencies first check `app.state` before constructing anything:
@@ -261,6 +262,17 @@ has a scope to authorize. The detail endpoint applies the same visibility
 predicate and returns 404 for tickets outside the caller's reach, rather than
 403, so it does not reveal whether a ticket exists. Any new ticket filter must
 be combined with `_visible_tickets`, not replace it.
+
+## Payments and purchase orders
+
+Purchasing runs through Stripe-hosted Checkout with webhook-only fulfillment;
+[backend/docs/stripe.md](../../backend/docs/stripe.md) covers configuration,
+the request flow, capacity reservations, and ticket cost allocation in full.
+At the architecture level: `POST /api/events/{event_id}/checkout` inserts a
+pending `purchase_order` that reserves capacity, the webhook route is the only
+fulfillment path and is idempotent under replays, unfulfillable paid orders
+refund through Stripe with an idempotency key, and per-ticket costs are
+allocated by the largest remainder method so tickets always sum to the charge.
 
 ## Pagination
 

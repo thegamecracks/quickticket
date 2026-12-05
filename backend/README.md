@@ -6,6 +6,7 @@
   - [Prerequisites](#prerequisites)
   - [Quickstart (API documentation only)](#quickstart-api-documentation-only)
   - [Configuring an OpenID provider](#configuring-an-openid-provider)
+  - [Configuring Stripe payments](#configuring-stripe-payments)
   - [Docker](#docker)
   - [Creating migrations](#creating-migrations)
   - [Running lints and formatting](#running-lints-and-formatting)
@@ -65,6 +66,21 @@ You can now start the webserver and use it from the frontend:
 
 ```sh
 /backend $ uv run fastapi dev
+```
+
+## Configuring Stripe payments
+
+Purchasing tickets runs through Stripe Checkout with webhook-driven
+fulfillment; [docs/stripe.md](docs/stripe.md) covers configuration, local
+development with the Stripe CLI, the request flow, capacity reservations, and
+ticket cost allocation.
+
+To enable payments locally, make a [.env](example.env) file with a test mode
+API key and the webhook signing secret printed by `stripe listen`:
+
+```ini
+BACKEND__STRIPE__API_KEY=sk_test_...
+BACKEND__STRIPE__WEBHOOK_SECRET=whsec_...
 ```
 
 ## Docker
@@ -184,6 +200,7 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 |                                                          [sqlalchemy](https://docs.sqlalchemy.org/en/21/) | Database engine and ORM           |
 |                                            [starlette-csrf](https://github.com/frankie567/starlette-csrf) | CSRF double submit cookies        |
 |                      [starlette-securecookies](https://github.com/thearchitector/starlette-securecookies) | Cookie encryption                 |
+|                                                         [stripe](https://github.com/stripe/stripe-python) | Stripe API client                 |
 |                                            [time-machine](https://time-machine.readthedocs.io/en/latest/) | Datetime mocks                    |
 |                                                                          [ty](https://docs.astral.sh/ty/) | Type checker                      |
 |                                                                      [tzdata](https://tzdata.python.org/) | IANA timezones                    |
