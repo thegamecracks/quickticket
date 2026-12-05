@@ -8,8 +8,8 @@ import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
-import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { venuePath } from '../../lib/entityPaths';
+import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
 // Mirrors MAX_TICKETS_PER_ORDER in backend/src/quickticket/routers/payments.py;
@@ -110,20 +110,20 @@ function EventDetailView({ id }: { id: string }) {
       )}
       {uploadFailed?.length
         ? noticeVisible && (
-          <div role="status" className="mt-2 alert alert-info alert-vertical sm:alert-horizontal">
-            <span>
-              The event was saved, but the {uploadFailed.join(' and ')} failed to upload. Re-upload
-              {uploadFailed.length > 1 ? ' them' : ' it'} from{' '}
-              <Link to="/myEvents" className="link">
-                My Events
-              </Link>
-              .
-            </span>
-            <button type="button" className="btn btn-sm" onClick={() => setNoticeVisible(false)}>
-              Dismiss
-            </button>
-          </div>
-        )
+            <div role="status" className="mt-2 alert alert-info alert-vertical sm:alert-horizontal">
+              <span>
+                The event was saved, but the {uploadFailed.join(' and ')} failed to upload. Re-upload
+                {uploadFailed.length > 1 ? ' them' : ' it'} from{' '}
+                <Link to="/myEvents" className="link">
+                  My Events
+                </Link>
+                .
+              </span>
+              <button type="button" className="btn btn-sm" onClick={() => setNoticeVisible(false)}>
+                Dismiss
+              </button>
+            </div>
+          )
         : null}
       {event && (
         <div className="mt-2">

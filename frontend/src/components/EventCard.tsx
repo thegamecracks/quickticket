@@ -11,7 +11,7 @@ import SkeletonImage from './SkeletonImage';
  */
 export type EventCardEvent = Pick<
   EventRead,
-  'id' | 'display_name' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
+  'id' | 'public_id' | 'display_name' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
 > & {
   venue: Pick<EventRead['venue'], 'display_name'>;
 };
