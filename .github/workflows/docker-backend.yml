@@ -85,6 +85,9 @@ jobs:
       QT_DEV_KUBECONFIG: ${{ secrets.QT_DEV_KUBECONFIG }}
       TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: v1.31.0
@@ -103,14 +106,28 @@ jobs:
             --authkey="$TS_AUTHKEY" \
             --hostname="gh-qt-${{ github.run_id }}" \
            --accept-routes
-      - name: rollout restart quickticket dev
+      - name: apply dev manifests, reconcile search, restart workloads
         if: env.QT_DEV_KUBECONFIG != ''
         run: |
           mkdir -p ~/.kube
           printf '%s' "$QT_DEV_KUBECONFIG" > ~/.kube/config
           chmod 600 ~/.kube/config
+          # App-tier manifests only: cluster infra (namespace, postgres, redis,
+          # routes) is terraform-owned in the kube repo — never blanket-apply
+          # deploy/k8s, the redis image pin there once drifted from live.
+          kubectl apply -f deploy/k8s/api-dev.yaml
+          kubectl apply -f deploy/k8s/web-dev.yaml
+          kubectl apply -f deploy/k8s/worker-dev.yaml
+          kubectl apply -f deploy/k8s/meilisearch-dev.yaml
+          # Compose parity: search-init re-runs on every `docker compose up`;
+          # both commands reconcile, so re-create the job after each image
+          # rollout to keep the key and indexes from drifting behind the code.
+          kubectl -n quickticket delete job quickticket-search-init-dev --ignore-not-found=true
+          kubectl apply -f deploy/k8s/search-init-dev.yaml
+          kubectl -n quickticket wait --for=condition=complete --timeout=180s job/quickticket-search-init-dev
+          # Restarts cover the mutable :dev tag: apply alone never re-pulls an
+          # unchanged spec, so roll the pods to pick up the fresh build.
           kubectl -n quickticket rollout restart deploy/quickticket-dev
           kubectl -n quickticket rollout status deploy/quickticket-dev --timeout=180s
-          # deploy/quickticket-worker-dev is applied from deploy/k8s/worker-dev.yaml
           kubectl -n quickticket rollout restart deploy/quickticket-worker-dev
           kubectl -n quickticket rollout status deploy/quickticket-worker-dev --timeout=180s

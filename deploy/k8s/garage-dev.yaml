@@ -37,10 +37,21 @@ spec:
             - --default-bucket
           env:
             # https://garagehq.deuxfleurs.fr/documentation/quick-start/#configuring-initial-access-credentials
+            # Same pair as the backend's S3 creds (compose.yaml substitutes the
+            # same BACKEND__S3__* vars into GARAGE_DEFAULT_*); the values live
+            # in quickticket-secret-dev, referenced below.
             - name: GARAGE_DEFAULT_ACCESS_KEY
-              value: GK1f12370a0306fcb1d13c3be2304f2d5b
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__S3__ACCESS_KEY
+                  optional: false
             - name: GARAGE_DEFAULT_SECRET_KEY
-              value: c6c4ca3c65ccb75e024f6106d1781fc3d38c10875c77ff12820617e1a9fc1f1a
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__S3__SECRET_KEY
+                  optional: false
             - name: GARAGE_DEFAULT_BUCKET
               value: quickticket
           volumeMounts:

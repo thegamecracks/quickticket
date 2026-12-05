@@ -60,8 +60,13 @@ spec:
             - name: ASYNCTASQ_REDIS_URL
               value: redis://default:$(REDIS_PASSWORD)@quickticket-redis-dev.quickticket.svc.cluster.local:6379/0
             # Search indexing: in-cluster URL; the public URL is for browsers.
+            # PUBLIC_URL is required by SearchSettings validation even though
+            # the worker never hands it to anyone: without it the pod fails
+            # Settings() on every start and crashloops.
             - name: BACKEND__SEARCH__URL
               value: http://quickticket-meilisearch-dev.quickticket.svc.cluster.local:7700
+            - name: BACKEND__SEARCH__PUBLIC_URL
+              value: https://search-dev-qt.aerosol.dev
             - name: BACKEND__SEARCH__MASTER_API_KEY
               valueFrom:
                 secretKeyRef:
