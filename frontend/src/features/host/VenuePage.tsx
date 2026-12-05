@@ -8,7 +8,6 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
-import { organizationPath } from '../../lib/entityPaths';
 import { bannerUrl, thumbnailUrl, VENUE_PLACEHOLDER } from '../../lib/images';
 
 export default function VenuePage() {
@@ -68,7 +67,7 @@ function VenuePageView({ id }: { id: string }) {
         </figure>
         <span className="text-2xl font-semibold block">
           Venue owned by{' '}
-          <Link className="link link-primary" to={organizationPath(venue.organization)}>
+          <Link className="link link-primary" to={`/organization/${venue.organization.id}`}>
             {venue.organization.display_name}
           </Link>
         </span>

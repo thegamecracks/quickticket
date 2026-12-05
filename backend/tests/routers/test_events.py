@@ -38,7 +38,6 @@ EVENT_KEYS = frozenset(
         "ends_at",
         "id",
         "max_attendees",
-        "public_id",
         "starts_at",
         "category",
         "ticket_price",
@@ -84,7 +83,6 @@ async def test_get_events(
             assert expected is not None
             assert event == {
                 "id": str(expected.id),
-                "public_id": expected.public_id,
                 "created_at": isoformat(expected.created_at),
                 "display_name": expected.display_name,
                 "description": expected.description,
@@ -95,7 +93,6 @@ async def test_get_events(
                 "max_attendees": expected.max_attendees,
                 "venue": {
                     "id": str(expected.venue.id),
-                    "public_id": expected.venue.public_id,
                     "created_at": isoformat(expected.venue.created_at),
                     "display_name": expected.venue.display_name,
                     "description": expected.venue.description,
@@ -105,7 +102,6 @@ async def test_get_events(
                     and expected.venue.location_coords.model_dump(),
                     "organization": {
                         "id": str(expected.venue.organization.id),
-                        "public_id": expected.venue.organization.public_id,
                         "created_at": isoformat(expected.venue.organization.created_at),
                         "display_name": expected.venue.organization.display_name,
                     },
@@ -293,7 +289,6 @@ async def test_get_event(
 
     assert set(data) == EVENT_KEYS
     assert data["id"] == str(event.id)
-    assert data["public_id"] == event.public_id
     assert data["created_at"] is not None
     assert data["display_name"] == event.display_name
     assert data["description"] == event.description
@@ -305,7 +300,6 @@ async def test_get_event(
 
     assert set(data["venue"]) == {
         "id",
-        "public_id",
         "created_at",
         "display_name",
         "description",
@@ -315,7 +309,6 @@ async def test_get_event(
         "organization",
     }
     assert data["venue"]["id"] == str(venue.id)
-    assert data["venue"]["public_id"] == venue.public_id
     assert data["venue"]["created_at"] is not None
     assert data["venue"]["display_name"] == venue.display_name
     assert data["venue"]["description"] == venue.description
@@ -323,9 +316,8 @@ async def test_get_event(
     assert data["venue"]["location_name"] == venue.location_name
     assert data["venue"]["location_coords"] == venue.location_coords.model_dump()
 
-    assert set(data["venue"]["organization"]) == {"id", "public_id", "created_at", "display_name"}
+    assert set(data["venue"]["organization"]) == {"id", "created_at", "display_name"}
     assert data["venue"]["organization"]["id"] == str(organization.id)
-    assert data["venue"]["organization"]["public_id"] == organization.public_id
     assert data["venue"]["organization"]["created_at"] is not None
     assert data["venue"]["organization"]["display_name"] == organization.display_name
 
@@ -339,37 +331,6 @@ async def test_get_event_not_found(
     response = await client.get("/api/events/00000000-0000-0000-0000-000000000000")
     assert response.status_code == 404
     assert response.json() == {"detail": "Not found"}
-
-
-async def test_get_event_by_public_id(
-    client: AsyncClient,
-    dataset_loader: DatasetLoader,
-) -> None:
-    await dataset_loader.load()
-    event = dataset_loader.dataset.events[0]
-
-    response = await client.get(f"/api/events/{event.public_id}")
-
-    assert response.status_code == 200
-    assert response.json()["id"] == str(event.id)
-
-
-async def test_get_event_unknown_public_id(
-    client: AsyncClient,
-    dataset_loader: DatasetLoader,
-) -> None:
-    await dataset_loader.load()
-
-    response = await client.get("/api/events/000000")
-
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Not found"}
-
-
-async def test_get_event_rejects_malformed_identifier(client: AsyncClient) -> None:
-    response = await client.get("/api/events/not-a-valid-id")
-
-    assert response.status_code == 422
 
 
 async def test_get_event_tickets_sold(
@@ -572,7 +533,7 @@ async def test_create_event(
     )
     assert response.status_code == 201
     data = response.json()
-    assert response.headers.get_list("location") == [f"https://test/api/events/{data['public_id']}"]
+    assert response.headers.get_list("location") == [f"https://test/api/events/{data['id']}"]
 
     assert set(data) == EVENT_KEYS
     assert data["id"] is not None

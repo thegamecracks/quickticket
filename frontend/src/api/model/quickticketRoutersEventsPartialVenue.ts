@@ -9,7 +9,6 @@ import type { Point } from './point';
 
 export interface QuickticketRoutersEventsPartialVenue {
   id: string;
-  public_id: string;
   created_at: string;
   display_name: string;
   description: string;

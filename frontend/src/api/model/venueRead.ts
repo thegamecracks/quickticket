@@ -10,7 +10,6 @@ import type { VenueReadEvent } from './venueReadEvent';
 
 export interface VenueRead {
   id: string;
-  public_id: string;
   created_at: string;
   display_name: string;
   description: string;

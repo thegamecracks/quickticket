@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router';
 import type { VenueReadEvent } from '../api/model';
-import { eventPath } from '../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import SkeletonImage from './SkeletonImage';
@@ -13,7 +12,7 @@ export default function EventListItem({ event }: EventListItemProps) {
   const navigate = useNavigate();
 
   const handleViewEvent = () => {
-    navigate(eventPath(event));
+    navigate(`/events/${event.id}`);
   };
 
   return (

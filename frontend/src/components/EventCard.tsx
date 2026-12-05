@@ -1,6 +1,5 @@
 import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
-import { eventPath } from '../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import SkeletonImage from './SkeletonImage';
@@ -11,7 +10,7 @@ import SkeletonImage from './SkeletonImage';
  */
 export type EventCardEvent = Pick<
   EventRead,
-  'id' | 'public_id' | 'display_name' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
+  'id' | 'display_name' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
 > & {
   venue: Pick<EventRead['venue'], 'display_name'>;
 };
@@ -26,7 +25,7 @@ export default function EventCard({ event, editHref }: EventCardProps) {
   const navigate = useNavigate();
 
   const handleViewEvent = () => {
-    navigate(eventPath(event));
+    navigate(`/events/${event.id}`);
   };
 
   return (

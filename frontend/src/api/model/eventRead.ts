@@ -9,7 +9,6 @@ import type { QuickticketRoutersEventsPartialVenue } from './quickticketRoutersE
 
 export interface EventRead {
   id: string;
-  public_id: string;
   created_at: string;
   display_name: string;
   description: string;

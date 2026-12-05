@@ -106,7 +106,6 @@ class EventDocument(_DocumentModel):
     """
 
     id: Annotated[str, PRIMARY_KEY]
-    public_id: Annotated[str, FILTERABLE]
     created_at: Annotated[int, SORTABLE]
     display_name: Annotated[str, SEARCHABLE]
     description: Annotated[str, SEARCHABLE]
@@ -131,7 +130,6 @@ class EventDocument(_DocumentModel):
         venue = event.venue
         return cls(
             id=str(event.id),
-            public_id=event.public_id,
             created_at=_epoch_seconds(event.created_at),
             display_name=event.display_name,
             description=event.description,

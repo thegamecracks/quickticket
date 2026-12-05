@@ -60,7 +60,6 @@ async def test_get_venues(
 
         assert item == {
             "id": str(venue.id),
-            "public_id": venue.public_id,
             "created_at": isoformat(venue.created_at),
             "display_name": venue.display_name,
             "description": venue.description,
@@ -71,7 +70,6 @@ async def test_get_venues(
             else None,
             "organization": {
                 "id": str(organization.id),
-                "public_id": organization.public_id,
                 "created_at": isoformat(organization.created_at),
                 "display_name": organization.display_name,
             },
@@ -117,7 +115,6 @@ async def test_get_venue(
     events = data.pop("events")
     assert data == {
         "id": str(venue.id),
-        "public_id": venue.public_id,
         "created_at": isoformat(venue.created_at),
         "display_name": venue.display_name,
         "description": venue.description,
@@ -128,7 +125,6 @@ async def test_get_venue(
         else None,
         "organization": {
             "id": str(organization.id),
-            "public_id": organization.public_id,
             "created_at": isoformat(organization.created_at),
             "display_name": organization.display_name,
         },
@@ -139,7 +135,6 @@ async def test_get_venue(
         expected = next(event for event in expected_events if str(event.id) == item["id"])
         assert item == {
             "id": str(expected.id),
-            "public_id": expected.public_id,
             "created_at": isoformat(expected.created_at),
             "display_name": expected.display_name,
             "description": expected.description,
@@ -158,37 +153,6 @@ async def test_get_venue_not_found(client: AsyncClient, auth: AuthController) ->
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Not found"}
-
-
-async def test_get_venue_by_public_id(
-    client: AsyncClient,
-    dataset_loader: DatasetLoader,
-) -> None:
-    await dataset_loader.load()
-    venue = dataset_loader.dataset.venues[0]
-
-    response = await client.get(f"/api/venues/{venue.public_id}")
-
-    assert response.status_code == 200
-    assert response.json()["id"] == str(venue.id)
-
-
-async def test_get_venue_unknown_public_id(
-    client: AsyncClient,
-    dataset_loader: DatasetLoader,
-) -> None:
-    await dataset_loader.load()
-
-    response = await client.get("/api/venues/000000")
-
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Not found"}
-
-
-async def test_get_venue_rejects_malformed_identifier(client: AsyncClient) -> None:
-    response = await client.get("/api/venues/not-a-valid-id")
-
-    assert response.status_code == 422
 
 
 def _create_venue_payload(
@@ -244,11 +208,10 @@ async def test_create_venue(
     )
     assert response.status_code == 201
     data = response.json()
-    assert response.headers.get_list("location") == [f"https://test/api/venues/{data['public_id']}"]
+    assert response.headers.get_list("location") == [f"https://test/api/venues/{data['id']}"]
 
     assert set(data) == VENUE_KEYS
     assert data["id"] is not None
-    assert data["public_id"] is not None
     assert data["created_at"] is not None
     assert data["display_name"] == "Test Venue"
     assert data["description"] == "A venue for testing."
@@ -599,7 +562,6 @@ VENUE_KEYS = frozenset(
         "location_coords",
         "location_name",
         "organization",
-        "public_id",
     },
 )
 """The keys served by :class:`quickticket.routers.venues.VenueRead`."""
@@ -641,7 +603,6 @@ async def test_edit_venue(
 
     assert set(data) == VENUE_KEYS
     assert data["id"] == str(venue.id)
-    assert data["public_id"] == venue.public_id
     assert data["display_name"] == "Edited Venue"
     assert data["description"] == "An edited venue."
     assert data["category"] == "Comedy"

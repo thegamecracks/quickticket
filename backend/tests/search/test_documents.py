@@ -51,7 +51,6 @@ async def test_event_document_serializes_seeded_event(
 
     assert document == {
         "id": str(event.id),
-        "public_id": event.public_id,
         "created_at": int(event.created_at.timestamp()),
         "display_name": event.display_name,
         "description": event.description,
@@ -130,7 +129,6 @@ def test_event_document_rejects_undeclared_attributes() -> None:
     document = EventDocument.model_validate(
         {
             "id": "event-1",
-            "public_id": "Ab3xY9",
             "created_at": 0,
             "display_name": "Event",
             "description": "",

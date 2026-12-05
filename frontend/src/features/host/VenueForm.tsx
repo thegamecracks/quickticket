@@ -18,7 +18,6 @@ import PageLayout from '../../components/PageLayout';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonText } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { venuePath } from '../../lib/entityPaths';
 import { isAdministrator } from '../../lib/organizations';
 import type { Point } from '../../lib/types';
 
@@ -346,7 +345,7 @@ function VenueFormBody({
       if (onCreated) {
         onCreated(created);
       } else {
-        navigate(venuePath(created));
+        navigate(`/venue/${created.id}`);
       }
     } catch {
       // The global mutation cache already toasted the backend's reason.
@@ -559,7 +558,7 @@ function VenueFormBody({
                   type="button"
                   className="btn btn-ghost"
                   disabled={saving}
-                  onClick={() => venue && navigate(venuePath(venue))}
+                  onClick={() => navigate(`/venue/${venue?.id}`)}
                 >
                   Cancel
                 </button>
@@ -594,7 +593,7 @@ function VenueFormBody({
   return (
     <PageLayout
       title={isEdit ? 'Edit Venue' : 'Create Venue'}
-      back={isEdit && venue ? { to: venuePath(venue) } : undefined}
+      back={isEdit && venue ? { to: `/venue/${venue.id}` } : undefined}
     >
       {content}
     </PageLayout>

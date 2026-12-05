@@ -8,7 +8,6 @@ import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
-import { venuePath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
@@ -145,7 +144,7 @@ function EventDetailView({ id }: { id: string }) {
               <h3 className="font-semibold text-xl">
                 <span className="text-2xl font-semibold block">
                   Location{' '}
-                  <Link className="link link-primary" to={venuePath(event.venue)}>
+                  <Link className="link link-primary" to={`/venue/${event.venue.id}`}>
                     {event.venue.location_name}
                   </Link>
                 </span>

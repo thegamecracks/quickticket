@@ -350,7 +350,7 @@ export const useCreateVenue = <TError = void | HTTPValidationError, TContext = u
   return useMutation(getCreateVenueMutationOptions(options), queryClient);
 };
 /**
- * Get a venue by public ID or UUID.
+ * Get a venue by ID.
  * @summary Get Venue
  */
 export const getVenue = ({ venueId }: GetVenuePathParameters, signal?: AbortSignal) => {
@@ -382,7 +382,7 @@ export type GetVenueQueryResult = NonNullable<Awaited<ReturnType<typeof getVenue
 export type GetVenueQueryError = HTTPValidationError;
 
 /**
- * Get a venue by public ID or UUID.
+ * Get a venue by ID.
  * @summary Get Venue
  */
 export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
@@ -397,7 +397,7 @@ export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get a venue by public ID or UUID.
+ * Get a venue by ID.
  * @summary Get Venue
  */
 export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
@@ -412,7 +412,7 @@ export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get a venue by public ID or UUID.
+ * Get a venue by ID.
  * @summary Get Venue
  */
 export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(
@@ -421,7 +421,7 @@ export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get a venue by public ID or UUID.
+ * Get a venue by ID.
  * @summary Get Venue
  */
 export function useGetVenue<TData = Awaited<ReturnType<typeof getVenue>>, TError = HTTPValidationError>(

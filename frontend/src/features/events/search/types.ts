@@ -19,7 +19,6 @@ export const NEWEST_FIRST_INDEX = `${EVENTS_INDEX}:created_at:desc`;
  */
 export type EventSearchDocument = {
   id: string;
-  public_id: string;
   display_name: string;
   starts_at: number;
   ends_at: number;
@@ -34,7 +33,6 @@ export type EventSearchHit = EventSearchDocument & { objectID: string };
 export function toEventCardEvent(hit: EventSearchHit): EventCardEvent {
   return {
     id: hit.id,
-    public_id: hit.public_id,
     display_name: hit.display_name,
     starts_at: new Date(hit.starts_at * 1000).toISOString(),
     ends_at: new Date(hit.ends_at * 1000).toISOString(),

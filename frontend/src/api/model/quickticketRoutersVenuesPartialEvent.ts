@@ -7,5 +7,4 @@
 
 export interface QuickticketRoutersVenuesPartialEvent {
   id: string;
-  public_id: string;
 }

@@ -5,7 +5,6 @@ import { getGetOrganizationQueryOptions, useProfileOrganizationMembers } from '.
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { organizationPath } from '../../lib/entityPaths';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
 import SavedLocationsCard from './SavedLocationsCard';
@@ -109,11 +108,9 @@ export default function AccountSettingsPage() {
                     // Organizers reach the edit page; other members the public
                     // page, which would otherwise show them an error.
                     const isOrganizer = isAdministrator(member);
-                    const to = organization
-                      ? isOrganizer
-                        ? `/organization/${organization.public_id}/edit`
-                        : organizationPath(organization)
-                      : `/organization/${member.organization_id}${isOrganizer ? '/edit' : ''}`;
+                    const to = isOrganizer
+                      ? `/organization/${member.organization_id}/edit`
+                      : `/organization/${member.organization_id}`;
                     const name = organization?.display_name ?? (query?.isError ? 'Unknown organization' : '…');
 
                     return (

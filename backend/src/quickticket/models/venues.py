@@ -5,10 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import uuid7
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from quickticket.identifiers import generate_public_id
 from quickticket.models.base import Base
 from quickticket.models.organizations import Organization
 from quickticket.models.types import (
@@ -32,12 +31,6 @@ class Venue(Base, kw_only=True, repr=False):
     __tablename__ = "venue"
 
     id: Mapped[VenueID] = mapped_column("venue_id", primary_key=True, default_factory=uuid7)
-    public_id: Mapped[str] = mapped_column(
-        String(6),
-        default_factory=generate_public_id,
-        unique=True,
-        index=True,
-    )
 
     # Required
     organization_id: Mapped[OrganizationID] = mapped_column(

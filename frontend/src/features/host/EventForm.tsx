@@ -13,7 +13,6 @@ import {
 } from '../../api';
 import type { EventRead } from '../../api/model';
 import { formatApiError } from '../../lib/apiErrors';
-import { eventPath } from '../../lib/entityPaths';
 import { bannerUrl as eventBannerUrl, thumbnailUrl as eventThumbnailUrl } from '../../lib/images';
 
 const categories = ['Music', 'Comedy', 'Art', 'Food', 'Technology', 'Sports', 'Community', 'Other'];
@@ -160,11 +159,9 @@ export default function EventForm({
 
     try {
       let eventId: string;
-      let eventPublicId: string;
 
       if (initialEvent) {
         eventId = initialEvent.id;
-        eventPublicId = initialEvent.public_id;
         await editEvent.mutateAsync({ pathParams: { eventId }, data: payload });
       } else {
         if (!shownVenue) {
@@ -175,7 +172,6 @@ export default function EventForm({
 
         const created = await createEvent.mutateAsync({ data: { ...payload, venue_id: shownVenue.id } });
         eventId = created.id;
-        eventPublicId = created.public_id;
       }
 
       const uploadFailed: string[] = [];
@@ -194,9 +190,7 @@ export default function EventForm({
         }
       }
 
-      navigate(eventPath({ public_id: eventPublicId, display_name: payload.display_name }), {
-        state: uploadFailed.length ? { uploadFailed } : null,
-      });
+      navigate(`/events/${eventId}`, { state: uploadFailed.length ? { uploadFailed } : null });
     } catch {
       // The global mutation cache already toasted the backend's reason;
       // keep a persistent fallback banner for when the toast is missed.
