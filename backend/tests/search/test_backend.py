@@ -302,7 +302,7 @@ async def test_get_document_ids_reads_the_primary_key() -> None:
             limit=2,
         )
 
-    assert page == DocumentPage(ids=["event-1", "event-2"], total=3)
+    assert page == DocumentPage(ids=("event-1", "event-2"), total=3)
 
 
 async def test_wait_for_task_reports_success() -> None:

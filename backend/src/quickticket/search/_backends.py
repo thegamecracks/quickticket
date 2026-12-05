@@ -238,7 +238,7 @@ class MeilisearchBackend:
             ),
         )
         return DocumentPage(
-            ids=[str(document[primary_key]) for document in page.results],
+            ids=tuple(str(document[primary_key]) for document in page.results),
             total=page.total,
         )
 

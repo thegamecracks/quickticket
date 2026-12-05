@@ -190,7 +190,7 @@ class FakeSearchBackend:
     ) -> DocumentPage:
         self._record("get_document_ids", uid, primary_key, offset, limit)
         ids = list(self.documents.get(uid, {}))
-        return DocumentPage(ids[offset : offset + limit], total=len(ids))
+        return DocumentPage(tuple(ids[offset : offset + limit]), total=len(ids))
 
     async def wait_for_task(self, task_uid: int, *, timeout: float) -> TaskStatus:  # noqa: ASYNC109
         self._record("wait_for_task", task_uid, timeout)

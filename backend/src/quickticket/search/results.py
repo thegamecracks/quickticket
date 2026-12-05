@@ -53,5 +53,7 @@ class TaskStatus:
 class DocumentPage:
     """A page of document IDs read from an index."""
 
-    ids: list[str]
+    ids: tuple[str, ...]
+    """The IDs on this page, in the order the index returned them."""
     total: int
+    """How many documents the index holds in total."""
