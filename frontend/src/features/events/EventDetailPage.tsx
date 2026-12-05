@@ -51,7 +51,8 @@ function EventDetailView({ id }: { id: string }) {
       // The backend creates the order and Stripe session; fulfillment
       // (issuing tickets) happens via its webhook once payment succeeds.
       const created = await checkout.mutateAsync({
-        data: { event_id: event.id, quantity: Math.min(quantity, maxQuantity) },
+        pathParams: { eventId: event.id },
+        data: { quantity: Math.min(quantity, maxQuantity) },
         params: { redirect_uri: `${window.location.origin}/` },
       });
       // Send the buyer to Stripe's hosted checkout page.

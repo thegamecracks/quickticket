@@ -6,5 +6,6 @@
  */
 
 export type GetPurchaseOrderPathParameters = {
+  eventId: string;
   orderId: string;
 };

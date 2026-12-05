@@ -25,6 +25,7 @@ import type {
   CheckoutCreate,
   CheckoutCreated,
   CreateCheckoutParams,
+  CreateCheckoutPathParameters,
   GetPurchaseOrderPathParameters,
   HTTPValidationError,
   PurchaseOrderRead,
@@ -49,9 +50,14 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
  * Begin a checkout session for purchasing tickets to an event.
  * @summary Create Checkout
  */
-export const createCheckout = (checkoutCreate: CheckoutCreate, params?: CreateCheckoutParams, signal?: AbortSignal) => {
+export const createCheckout = (
+  { eventId }: CreateCheckoutPathParameters,
+  checkoutCreate: CheckoutCreate,
+  params?: CreateCheckoutParams,
+  signal?: AbortSignal,
+) => {
   return specApi<CheckoutCreated>({
-    url: `/api/payments/checkout`,
+    url: `/api/events/${eventId}/checkout`,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     data: checkoutCreate,
@@ -85,9 +91,9 @@ export const getCreateCheckoutMutationOptions = <TError = HTTPValidationError, T
   const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCheckout>>, CreateCheckoutMutationVariables> = (
     props,
   ) => {
-    const { data, params } = props ?? {};
+    const { pathParams, data, params } = props ?? {};
 
-    return createCheckout(data, params);
+    return createCheckout(pathParams, data, params);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -96,7 +102,11 @@ export const getCreateCheckoutMutationOptions = <TError = HTTPValidationError, T
 export type CreateCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof createCheckout>>>;
 export type CreateCheckoutMutationBody = CheckoutCreate;
 export type CreateCheckoutMutationError = HTTPValidationError;
-export type CreateCheckoutMutationVariables = { data: CheckoutCreate; params?: CreateCheckoutParams };
+export type CreateCheckoutMutationVariables = {
+  pathParams: CreateCheckoutPathParameters;
+  data: CheckoutCreate;
+  params?: CreateCheckoutParams;
+};
 
 /**
  * Begin a checkout session for purchasing tickets to an event.
@@ -116,53 +126,62 @@ export const useCreateCheckout = <TError = HTTPValidationError, TContext = unkno
   return useMutation(getCreateCheckoutMutationOptions(options), queryClient);
 };
 /**
- * Get a purchase order owned by the current user.
+ * Get a purchase order owned by the current user for the given event.
  *
  * The frontend's checkout success page polls this to confirm that the
  * webhook fulfilled the order and issued its tickets. Orders outside the
  * caller's reach 404 rather than 403, so the response does not reveal
- * whether a purchase order exists.
+ * whether a purchase order exists; an order paired with the wrong event in
+ * the path is likewise a plain 404.
  * @summary Get Purchase Order
  */
-export const getPurchaseOrder = ({ orderId }: GetPurchaseOrderPathParameters, signal?: AbortSignal) => {
-  return specApi<PurchaseOrderRead>({ url: `/api/payments/purchase-orders/${orderId}`, method: 'GET', signal });
+export const getPurchaseOrder = ({ eventId, orderId }: GetPurchaseOrderPathParameters, signal?: AbortSignal) => {
+  return specApi<PurchaseOrderRead>({
+    url: `/api/events/${eventId}/purchase-orders/${orderId}`,
+    method: 'GET',
+    signal,
+  });
 };
 
-export const getGetPurchaseOrderQueryKey = ({ orderId }: GetPurchaseOrderPathParameters) => {
-  return [`/api/payments/purchase-orders/${orderId}`] as const;
+export const getGetPurchaseOrderQueryKey = ({ eventId, orderId }: GetPurchaseOrderPathParameters) => {
+  return [`/api/events/${eventId}/purchase-orders/${orderId}`] as const;
 };
 
 export const getGetPurchaseOrderQueryOptions = <
   TData = Awaited<ReturnType<typeof getPurchaseOrder>>,
   TError = HTTPValidationError,
 >(
-  { orderId }: GetPurchaseOrderPathParameters,
+  { eventId, orderId }: GetPurchaseOrderPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrder>>, TError, TData>> },
 ) => {
   const { query: queryOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetPurchaseOrderQueryKey({ orderId });
+  const queryKey = queryOptions?.queryKey ?? getGetPurchaseOrderQueryKey({ eventId, orderId });
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getPurchaseOrder>>> = ({ signal }) =>
-    getPurchaseOrder({ orderId }, signal);
+    getPurchaseOrder({ eventId, orderId }, signal);
 
-  return { queryKey, queryFn, enabled: orderId !== null && orderId !== undefined, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof getPurchaseOrder>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  return {
+    queryKey,
+    queryFn,
+    enabled: eventId !== null && eventId !== undefined && orderId !== null && orderId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrder>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
 };
 
 export type GetPurchaseOrderQueryResult = NonNullable<Awaited<ReturnType<typeof getPurchaseOrder>>>;
 export type GetPurchaseOrderQueryError = HTTPValidationError;
 
 /**
- * Get a purchase order owned by the current user.
+ * Get a purchase order owned by the current user for the given event.
  *
  * The frontend's checkout success page polls this to confirm that the
  * webhook fulfilled the order and issued its tickets. Orders outside the
  * caller's reach 404 rather than 403, so the response does not reveal
- * whether a purchase order exists.
+ * whether a purchase order exists; an order paired with the wrong event in
+ * the path is likewise a plain 404.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
@@ -181,12 +200,13 @@ export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchas
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get a purchase order owned by the current user.
+ * Get a purchase order owned by the current user for the given event.
  *
  * The frontend's checkout success page polls this to confirm that the
  * webhook fulfilled the order and issued its tickets. Orders outside the
  * caller's reach 404 rather than 403, so the response does not reveal
- * whether a purchase order exists.
+ * whether a purchase order exists; an order paired with the wrong event in
+ * the path is likewise a plain 404.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
@@ -205,12 +225,13 @@ export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchas
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get a purchase order owned by the current user.
+ * Get a purchase order owned by the current user for the given event.
  *
  * The frontend's checkout success page polls this to confirm that the
  * webhook fulfilled the order and issued its tickets. Orders outside the
  * caller's reach 404 rather than 403, so the response does not reveal
- * whether a purchase order exists.
+ * whether a purchase order exists; an order paired with the wrong event in
+ * the path is likewise a plain 404.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
@@ -219,20 +240,21 @@ export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchas
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Get a purchase order owned by the current user.
+ * Get a purchase order owned by the current user for the given event.
  *
  * The frontend's checkout success page polls this to confirm that the
  * webhook fulfilled the order and issued its tickets. Orders outside the
  * caller's reach 404 rather than 403, so the response does not reveal
- * whether a purchase order exists.
+ * whether a purchase order exists; an order paired with the wrong event in
+ * the path is likewise a plain 404.
  * @summary Get Purchase Order
  */
 export function useGetPurchaseOrder<TData = Awaited<ReturnType<typeof getPurchaseOrder>>, TError = HTTPValidationError>(
-  { orderId }: GetPurchaseOrderPathParameters,
+  { eventId, orderId }: GetPurchaseOrderPathParameters,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrder>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetPurchaseOrderQueryOptions({ orderId }, options);
+  const queryOptions = getGetPurchaseOrderQueryOptions({ eventId, orderId }, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

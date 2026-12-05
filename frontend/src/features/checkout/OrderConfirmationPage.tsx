@@ -17,18 +17,19 @@ const MAX_POLL_ATTEMPTS = 30;
 export default function OrderConfirmationPage() {
   const [searchParams] = useSearchParams();
   const orderId = searchParams.get('order_id');
+  const eventId = searchParams.get('event_id');
 
-  if (orderId === null) {
+  if (orderId === null || eventId === null) {
     return (
       <PageLayout title="Order Confirmation" back={{ to: '/events' }}>
         <div role="alert" className="alert alert-error">
-          <span>Missing order ID.</span>
+          <span>Missing order or event ID.</span>
         </div>
       </PageLayout>
     );
   }
 
-  return <OrderConfirmationView orderId={orderId} />;
+  return <OrderConfirmationView eventId={eventId} orderId={orderId} />;
 }
 
 /** Describe a failed order lookup in words the buyer can act on.
@@ -40,7 +41,7 @@ function confirmationErrorText(error: unknown): string {
   return 'Could not check your order status. Please refresh this page.';
 }
 
-function OrderConfirmationView({ orderId }: { orderId: string }) {
+function OrderConfirmationView({ eventId, orderId }: { eventId: string; orderId: string }) {
   const attempts = useRef(0);
   const [gaveUp, setGaveUp] = useState(false);
   const {
@@ -49,7 +50,7 @@ function OrderConfirmationView({ orderId }: { orderId: string }) {
     isError,
     error,
   } = useGetPurchaseOrder(
-    { orderId },
+    { eventId, orderId },
     {
       query: {
         retry: false,

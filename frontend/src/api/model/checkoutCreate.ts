@@ -9,7 +9,6 @@
  * A request to begin purchasing tickets for an event.
  */
 export interface CheckoutCreate {
-  event_id: string;
   /**
    * @minimum 1
    * @maximum 99

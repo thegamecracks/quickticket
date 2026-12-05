@@ -12,6 +12,7 @@ export * from './bodySetVenueThumbnailApiVenuesEntityIdThumbnailPut';
 export * from './checkoutCreate';
 export * from './checkoutCreated';
 export * from './createCheckoutParams';
+export * from './createCheckoutPathParameters';
 export * from './currency';
 export * from './deleteEventBannerPathParameters';
 export * from './deleteEventThumbnailPathParameters';
