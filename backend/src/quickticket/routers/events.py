@@ -304,6 +304,7 @@ async def create_event(
 async def edit_event(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    indexer: SearchIndexerDep,
     event_id: EntityRef,
     changes: EventUpdate,
 ) -> Event:
