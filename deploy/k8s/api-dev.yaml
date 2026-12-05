@@ -1,0 +1,146 @@
+# QuickTicket API DEV — Deployment + Service
+# The backend API serving https://qt-dev.aerosol.dev/api. Handed over from
+# the kube repo's terraform (removed blocks, destroy=false — see that repo's
+# terraform/apps/removed-quickticket-dev.tf): this repo is the source of
+# truth for the dev app tier, applied by docker-backend.yml on every merge
+# to main. All secret values stay in quickticket-secret-dev, applied
+# cluster-side; this file holds references only, so nothing here is
+# sensitive.
+#
+# Migrations run on startup (`alembic upgrade head && quickticket run`),
+# mirroring the compose pre_start hook in backend/compose.yaml.
+#
+# The search settings are pre-staged for the Meilisearch branch: older images
+# ignore them (Settings extra="ignore"), the branch image turns search on.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quickticket-dev
+  namespace: quickticket
+  labels:
+    app: quickticket-dev
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: quickticket-dev
+  template:
+    metadata:
+      labels:
+        app: quickticket-dev
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: api
+          image: ghcr.io/thegamecracks/quickticket-api:dev
+          imagePullPolicy: Always
+          command: ["sh", "-c", "alembic upgrade head && quickticket run"]
+          env:
+            # Passwords first: $(VAR) substitution only sees earlier entries.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: POSTGRES_PASSWORD
+                  optional: false
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: REDIS_PASSWORD
+                  optional: false
+            - name: BACKEND__DB__URL
+              value: postgresql+psycopg://quickticket:$(POSTGRES_PASSWORD)@quickticket-postgres-dev.quickticket.svc.cluster.local:5432/quickticket
+            - name: BACKEND__CACHE__URL
+              value: redis://default:$(REDIS_PASSWORD)@quickticket-redis-dev.quickticket.svc.cluster.local:6379/0
+            # Search: URL is in-cluster for the pod; PUBLIC_URL is what
+            # /api/search/config hands to browsers (the Cloudflare tunnel host).
+            - name: BACKEND__SEARCH__URL
+              value: http://quickticket-meilisearch-dev.quickticket.svc.cluster.local:7700
+            - name: BACKEND__SEARCH__PUBLIC_URL
+              value: https://search-dev-qt.aerosol.dev
+            - name: BACKEND__SEARCH__MASTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SEARCH__MASTER_API_KEY
+                  optional: false
+            - name: BACKEND__SECURITY__ALLOWED_HOSTS
+              value: '["qt-dev.aerosol.dev"]'
+            - name: BACKEND__OPENID__CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__OPENID__CLIENT_ID
+                  optional: false
+            - name: BACKEND__OPENID__CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__OPENID__CLIENT_SECRET
+                  optional: false
+            - name: BACKEND__OPENID__DISCOVERY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__OPENID__DISCOVERY_URL
+                  optional: false
+            - name: BACKEND__SECURITY__TRUSTED_PROXIES
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SECURITY__TRUSTED_PROXIES
+                  optional: false
+            - name: BACKEND__FRONTEND__REDIRECT_URIS
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__FRONTEND__REDIRECT_URIS
+                  optional: false
+            - name: BACKEND__FRONTEND__DEFAULT_REDIRECT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__FRONTEND__DEFAULT_REDIRECT_URI
+                  optional: false
+            - name: FORCE_COLOR
+              value: "1"
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+---
+# QuickTicket API DEV — Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: quickticket-dev
+  namespace: quickticket
+spec:
+  selector:
+    app: quickticket-dev
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP

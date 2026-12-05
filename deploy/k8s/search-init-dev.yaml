@@ -1,0 +1,44 @@
+# QuickTicket Search Init DEV — Job
+# Mirrors the search-init one-shot in backend/compose.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: quickticket-search-init-dev
+  namespace: quickticket
+  labels:
+    app: quickticket-search-init-dev
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400 # keep a day of logs, then clean up
+  template:
+    metadata:
+      labels:
+        app: quickticket-search-init-dev
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      containers:
+        - name: search-init
+          image: ghcr.io/thegamecracks/quickticket-api:dev
+          imagePullPolicy: Always
+          command: ["sh", "-c", "quickticket search init-key && quickticket search init-indexes"]
+          env:
+            - name: BACKEND__SEARCH__URL
+              value: http://quickticket-meilisearch-dev.quickticket.svc.cluster.local:7700
+            - name: BACKEND__SEARCH__PUBLIC_URL
+              value: https://search-dev-qt.aerosol.dev
+            - name: BACKEND__SEARCH__MASTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SEARCH__MASTER_API_KEY
+                  optional: false
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "10m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
