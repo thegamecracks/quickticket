@@ -127,7 +127,7 @@ async def test_login_does_not_skip_provider_for_authenticated_user(
     assert auth.user is not None
 
     response = await client.post("/api/auth/login")
-    assert response.status_code == 500
+    assert response.status_code == 501
     assert response.json() == {"detail": "OpenID is not configured (.env)"}
     assert set(response.cookies) == set()
 

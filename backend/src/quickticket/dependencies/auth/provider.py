@@ -32,7 +32,7 @@ def _raise_missing_openid_settings() -> NoReturn:
     log.error(
         "OpenID is not configured; do you have the BACKEND__OPENID__* environment variables set?",
     )
-    raise HTTPException(500, "OpenID is not configured (.env)")
+    raise HTTPException(501, "OpenID is not configured (.env)")
 
 
 async def get_openid_provider(
@@ -84,7 +84,7 @@ async def get_openid_provider(
         ttl=_PROVIDER_TTL,
         fetch=fetch_discovery,
         parse=parse_provider,
-        status=500,
+        status=503,
         detail="OpenID provider is unavailable",
     )
 
@@ -140,7 +140,7 @@ async def get_openid_provider_jwks(
         ttl=_PROVIDER_TTL,
         fetch=fetch_jwks,
         parse=parse_key_set,
-        status=500,
+        status=503,
         detail="OpenID provider is unavailable",
     )
 

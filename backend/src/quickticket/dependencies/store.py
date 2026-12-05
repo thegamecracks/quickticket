@@ -33,7 +33,7 @@ async def get_object_store(settings: SettingsDep, state: StateDep) -> Store:
         return store
 
     if settings.s3 is None:
-        raise HTTPException(500, "S3 is not configured (.env)")
+        raise HTTPException(501, "S3 is not configured (.env)")
 
     url = URL(str(settings.s3.url.get_secret_value()))
 

@@ -157,7 +157,7 @@ async def test_cached_fetch_memoizes_parse_failures(make_cache: MakeCache) -> No
     def parse(text: str) -> str:
         raise FetchFailed("malformed response")
 
-    call = make_caller(cache, fetch, parse=parse, status=500, detail="Provider is unavailable")
+    call = make_caller(cache, fetch, parse=parse, status=503, detail="Provider is unavailable")
 
     with pytest.raises(HTTPException):
         await call()
@@ -185,7 +185,7 @@ async def test_cached_fetch_memoizes_a_cached_value_that_fails_to_parse(
             raise FetchFailed("malformed response")
         return text
 
-    call = make_caller(cache, fetch, parse=parse, status=500, detail="Provider is unavailable")
+    call = make_caller(cache, fetch, parse=parse, status=503, detail="Provider is unavailable")
 
     with pytest.raises(HTTPException):
         await call()
@@ -222,13 +222,13 @@ async def test_cached_fetch_raises_the_callers_failure(make_cache: MakeCache) ->
     cache = await make_cache()
     fetch, _ = make_failing_fetch("internal details")
     await cache.set("resource", "ERROR: internal details (can retry in: 0:01:00)")
-    call = make_caller(cache, fetch, status=500, detail="Provider is unavailable")
+    call = make_caller(cache, fetch, status=503, detail="Provider is unavailable")
 
     with pytest.raises(HTTPException) as failed:
         await call()
 
     # The marker is for operators, not for clients.
-    assert failed.value.status_code == 500
+    assert failed.value.status_code == 503
     assert failed.value.detail == "Provider is unavailable"
 
 
