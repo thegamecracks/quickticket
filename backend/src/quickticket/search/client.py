@@ -80,15 +80,17 @@ class SearchDocumentError(SearchError):
 
 @dataclass(frozen=True, kw_only=True)
 class RetryPolicy:
-    """How long a request keeps being retried, and how long it sleeps in between."""
+    """How long and how often a request keeps being retried."""
 
     deadline: float
     """The time to keep retrying a transient failure for, in seconds."""
     interval: float
     """The time to sleep between attempts, in seconds."""
+    retries: int | None = None
+    """How many times to retry after the first attempt, or None to retry until the deadline."""
 
 
-NO_RETRY = RetryPolicy(deadline=0, interval=0)
+NO_RETRY = RetryPolicy(deadline=0, interval=0, retries=0)
 """A policy that translates the first failure instead of retrying it."""
 
 
@@ -333,7 +335,7 @@ class SearchClient:
         *,
         error: type[SearchError] = SearchError,
     ) -> T:
-        """Call Meilisearch until it succeeds or the retry deadline passes.
+        """Call Meilisearch until it succeeds, the retries run out, or the deadline passes.
 
         The call is a thunk rather than a coroutine because a failed attempt is
         retried, and a coroutine cannot be awaited twice.
@@ -363,7 +365,8 @@ class SearchClient:
             except SearchInvalidResponse as exc:
                 raise error(f"Invalid response from Meilisearch: {exc}") from exc
 
-            if time.monotonic() >= deadline:
+            out_of_retries = self._retry.retries is not None and attempts > self._retry.retries
+            if out_of_retries or time.monotonic() >= deadline:
                 if attempts == 1:
                     raise failure from cause
                 raise error(f"{failure} (after {attempts} attempts)") from failure

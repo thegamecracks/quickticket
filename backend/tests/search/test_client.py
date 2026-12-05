@@ -199,3 +199,15 @@ async def test_submit_reports_a_failed_settings_update() -> None:
     client = make_client(fake)
     with pytest.raises(SearchIndexError, match="Failed to update index settings"):
         await client.apply_settings(EVENTS_INDEX_UID, EVENTS_INDEX_SPEC.settings)
+
+
+async def test_attempt_stops_after_the_retry_count() -> None:
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
+    fake.fail_next("get_key", SearchRejected(503, "unavailable"))
+    fake.fail_next("get_key", SearchRejected(503, "unavailable"))
+
+    client = make_client(fake, retry=RetryPolicy(deadline=60, interval=0, retries=1))
+    with pytest.raises(SearchError, match=r"after 2 attempts"):
+        await client.read_key(SEARCH_KEY_UID)
+
+    assert len(fake.calls) == 2
