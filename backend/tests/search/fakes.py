@@ -27,7 +27,7 @@ from quickticket.search.specs import (
     SearchKeySpec,
 )
 
-__all__ = ("FakeSearchBackend", "a_key", "an_index")
+__all__ = ("FakeSearchBackend", "a_key", "a_provisioned_backend", "an_index")
 
 
 def a_key(
@@ -53,6 +53,11 @@ def a_key(
 def an_index(*, uid: str = EVENTS_INDEX_UID, primary_key: str | None = "id") -> SearchIndex:
     """Build an index, as Meilisearch reports it."""
     return SearchIndex(uid=uid, primary_key=primary_key)
+
+
+def a_provisioned_backend(**fields: Any) -> FakeSearchBackend:
+    """Build a fake whose events index is provisioned, as `init-indexes` leaves it."""
+    return FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index()}, **fields)
 
 
 @dataclass

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from quickticket.models import Event, EventID
-from quickticket.search.client import SearchClient, SearchError
+from quickticket.search.client import SearchClient, SearchIndexError
 from quickticket.search.documents import EVENTS_INDEX_SPEC, EventDocument
 from quickticket.search.specs import EVENTS_INDEX_UID
 
@@ -38,9 +38,11 @@ class EventIndex:
         event's current state is correct regardless of when the task runs.
 
         :param event: The event to write, with its venue and organization loaded.
-        :raises SearchError: If Meilisearch rejects the document.
+        :raises SearchIndexError: If the events index is not provisioned.
+        :raises SearchDocumentError: If Meilisearch rejects the document.
 
         """
+        await self.require()
         await self.client.write_documents(
             EVENTS_INDEX_UID,
             [EventDocument.from_event(event).to_index_document()],
@@ -50,15 +52,20 @@ class EventIndex:
         """Ensure the events index exists before documents are written.
 
         Meilisearch creates an index from the first document it receives, which
-        would leave the index without the settings ``search init-indexes``
-        applies. Refusing here keeps provisioning in one command.
+        would leave it without the settings ``search init-indexes`` applies.
+        Refusing here keeps provisioning in one command.
 
-        :raises SearchError: If the index is missing.
+        Existence is as far as this can check: Meilisearch does not record how
+        an index was created, and the primary key it infers matches the spec, so
+        an index created by hand would pass. Applying the settings is
+        ``init-indexes``' job.
+
+        :raises SearchIndexError: If the index is missing.
 
         """
         index = await self.client.find_index(EVENTS_INDEX_UID)
         if index is None:
-            raise SearchError(
+            raise SearchIndexError(
                 f"The {EVENTS_INDEX_UID!r} index does not exist. "
                 "Run `quickticket search init-indexes` first.",
             )
@@ -67,16 +74,18 @@ class EventIndex:
         """Add or replace a batch of event search documents.
 
         :param documents: The documents built by :meth:`EventDocument.to_index_document`.
-        :raises SearchError: If Meilisearch rejects the documents or their task fails.
+        :raises SearchIndexError: If the events index is not provisioned.
+        :raises SearchDocumentError: If Meilisearch rejects the documents or their task fails.
 
         """
+        await self.require()
         await self.client.write_documents(EVENTS_INDEX_UID, documents)
 
     async def delete(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
 
         :param event_id: The ID of the document to remove.
-        :raises SearchError: If Meilisearch rejects the deletion.
+        :raises SearchDocumentError: If Meilisearch rejects the deletion.
 
         """
         await self.client.delete_document(EVENTS_INDEX_UID, str(event_id))
@@ -85,7 +94,7 @@ class EventIndex:
         """Remove a batch of event search documents.
 
         :param event_ids: The IDs of the documents to remove.
-        :raises SearchError: If Meilisearch rejects the deletion or its task fails.
+        :raises SearchDocumentError: If Meilisearch rejects the deletion or its task fails.
 
         """
         await self.client.delete_documents(EVENTS_INDEX_UID, event_ids)
@@ -98,9 +107,11 @@ class EventIndex:
 
         :param keep_ids: The IDs of the documents that still have an event.
         :returns: The number of documents deleted.
-        :raises SearchError: If Meilisearch rejects a request or a task fails.
+        :raises SearchIndexError: If the events index is not provisioned.
+        :raises SearchDocumentError: If Meilisearch rejects a request or a task fails.
 
         """
+        await self.require()
         primary_key = EVENTS_INDEX_SPEC.primary_key
         stale_ids: list[str] = []
         offset = 0

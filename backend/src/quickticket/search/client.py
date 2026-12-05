@@ -67,7 +67,7 @@ class SearchKeyError(SearchError):
 
 
 class SearchIndexError(SearchError):
-    """Raised when a search index cannot be provisioned."""
+    """Raised when a search index is missing or cannot be provisioned."""
 
 
 class SearchDocumentError(SearchError):

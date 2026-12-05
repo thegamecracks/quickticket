@@ -25,6 +25,7 @@ from quickticket.search import (
     EVENTS_INDEX_UID,
     EventDocument,
     SearchError,
+    SearchIndexError,
     load_event_for_document,
 )
 from quickticket.search._backends import SearchRejected
@@ -32,7 +33,7 @@ from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 from tests.fixtures.dataset import DatasetLoader
 from tests.fixtures.search import UseSearch
-from tests.search.fakes import FakeSearchBackend
+from tests.search.fakes import FakeSearchBackend, a_provisioned_backend
 
 
 async def run_sync(event_id: EventID) -> None:
@@ -60,13 +61,14 @@ async def test_sync_event_indexes_event(
 ) -> None:
     await dataset_loader.load()
     event = dataset_loader.dataset.events[0]
-    fake = use_search(search_settings)
+    fake = use_search(search_settings, a_provisioned_backend())
 
     await run_sync(event.id)
 
     document = await read_document(make_session, event.id)
-    assert fake.calls[0] == ("add_documents", EVENTS_INDEX_UID, [document])
-    assert fake.calls[1][:2] == ("wait_for_task", 1)
+    assert fake.calls[0] == ("get_index", EVENTS_INDEX_UID)
+    assert fake.calls[1] == ("add_documents", EVENTS_INDEX_UID, [document])
+    assert fake.calls[2][:2] == ("wait_for_task", 1)
     assert fake.documents[EVENTS_INDEX_UID] == {document["id"]: document}
 
 
@@ -97,7 +99,7 @@ async def test_sync_event_omits_geo_for_virtual_venue(
         )
         session.add_all([organization, venue, event])
 
-    fake = use_search(search_settings)
+    fake = use_search(search_settings, a_provisioned_backend())
 
     await run_sync(event.id)
 
@@ -159,8 +161,23 @@ async def test_sync_event_raises_for_rejected_document(
 ) -> None:
     await dataset_loader.load()
     event = dataset_loader.dataset.events[0]
-    fake = use_search(search_settings)
+    fake = use_search(search_settings, a_provisioned_backend())
     fake.fail_next("add_documents", SearchRejected(400, "invalid_document"))
 
     with pytest.raises(SearchError, match="Failed to index documents"):
         await run_sync(event.id)
+
+
+async def test_sync_event_refuses_an_unprovisioned_index(
+    dataset_loader: DatasetLoader,
+    search_settings: SearchSettings,
+    use_search: UseSearch,
+) -> None:
+    await dataset_loader.load()
+    event = dataset_loader.dataset.events[0]
+    fake = use_search(search_settings)
+
+    with pytest.raises(SearchIndexError, match="quickticket search init-indexes"):
+        await run_sync(event.id)
+
+    assert [call[0] for call in fake.calls] == ["get_index"]

@@ -32,11 +32,11 @@ async def reindex_events(session: AsyncSession, index: EventIndex) -> None:
 
     :param session: The session used to read the events.
     :param index: The index the documents are written to and pruned from.
-    :raises SearchError: If Meilisearch rejects a document or a task fails.
+    :raises SearchError: If the index is not provisioned, or Meilisearch rejects
+        a document or a task fails.
     """
     indexed_ids: set[str] = set()
     last_id: EventID | None = None
-    await index.require()
     while True:
         statement = select_events_for_documents().order_by(Event.id).limit(REINDEX_BATCH_SIZE)
         if last_id is not None:
