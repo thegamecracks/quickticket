@@ -19,7 +19,9 @@ from quickticket.models import (
     User,
     UserID,
 )
-from tests.conftest import AuthController, assert_validation_error, isoformat
+from tests.fixtures.assertions import assert_validation_error
+from tests.fixtures.auth import AuthController
+from tests.fixtures.time import isoformat
 
 USER_A_ID = UserID(UUID("11111111-1111-4111-8111-111111111111"))
 USER_B_ID = UserID(UUID("22222222-2222-4222-8222-222222222222"))

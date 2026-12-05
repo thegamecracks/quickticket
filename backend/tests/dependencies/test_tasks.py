@@ -1,6 +1,6 @@
 """Guards for the autouse asynctasq fixtures.
 
-These assert the mocked driver and dispatcher wiring in ``conftest.py``, which
+These assert the mocked driver and dispatcher wiring in ``tests/fixtures/tasks.py``, which
 keeps the suite from connecting a real driver or queue. See
 ``docs/testing.md``.
 """

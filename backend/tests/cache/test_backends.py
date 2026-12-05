@@ -13,7 +13,7 @@ from redis.asyncio import Redis
 from quickticket.cache import Cache, RedisCache, SQLiteCache
 from quickticket.dependencies.cache import get_cache
 from quickticket.settings import CacheSettings, Settings
-from tests.conftest import MakeTraveller
+from tests.fixtures.time import MakeTraveller
 
 
 async def test_sqlite_cache() -> None:

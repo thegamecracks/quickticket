@@ -21,7 +21,9 @@ from quickticket.dependencies.search import SearchIndexer, get_search_key
 from quickticket.models import Event, EventID
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
-from tests.conftest import MakeCache, MockSearchTransport, respond_with_key
+from tests.fixtures.cache import MakeCache
+from tests.fixtures.http import MockTransport
+from tests.fixtures.search import respond_with_key
 
 FIRST_EVENT_ID = EventID(UUID("11111111-1111-4111-8111-111111111111"))
 SECOND_EVENT_ID = EventID(UUID("22222222-2222-4222-8222-222222222222"))
@@ -45,7 +47,7 @@ def dispatched_event_ids(dispatcher: AsyncMock) -> list[EventID]:
 
 async def test_get_search_key_is_scoped_to_the_instance(
     search_settings: SearchSettings,
-    mock_search_transport: MockSearchTransport,
+    mock_search_transport: MockTransport,
     make_cache: MakeCache,
 ) -> None:
     requests = mock_search_transport(respond_with_key)
@@ -62,7 +64,7 @@ async def test_get_search_key_is_scoped_to_the_instance(
 
 async def test_get_search_key_fetches_from_meilisearch(
     search_settings: SearchSettings,
-    mock_search_transport: MockSearchTransport,
+    mock_search_transport: MockTransport,
     make_cache: MakeCache,
 ) -> None:
     requests = mock_search_transport(respond_with_key)
@@ -79,7 +81,7 @@ async def test_get_search_key_fetches_from_meilisearch(
 
 async def test_get_search_key_reports_unavailable(
     search_settings: SearchSettings,
-    mock_search_transport: MockSearchTransport,
+    mock_search_transport: MockTransport,
     make_cache: MakeCache,
 ) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:

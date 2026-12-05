@@ -31,7 +31,8 @@ from quickticket.search import (
 )
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
-from tests.conftest import DatasetLoader, UseSearch
+from tests.fixtures.dataset import DatasetLoader
+from tests.fixtures.search import UseSearch
 from tests.search.helpers import task_response
 
 

@@ -20,7 +20,7 @@ from quickticket.search import (
     load_event_for_document,
     reindex_events,
 )
-from tests.conftest import DatasetLoader
+from tests.fixtures.dataset import DatasetLoader
 from tests.search.helpers import index_response, make_index, task_response
 
 

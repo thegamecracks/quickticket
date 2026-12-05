@@ -21,7 +21,7 @@ from quickticket.search import (
     load_event_for_document,
     select_events_for_documents,
 )
-from tests.conftest import DatasetLoader
+from tests.fixtures.dataset import DatasetLoader
 
 
 async def load_document(

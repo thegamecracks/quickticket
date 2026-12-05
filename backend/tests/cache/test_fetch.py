@@ -13,7 +13,8 @@ import pytest
 from fastapi import HTTPException
 
 from quickticket.cache import ERROR_TTL, Cache, FetchFailed, cache_key, cached_fetch
-from tests.conftest import MakeCache, MakeTraveller
+from tests.fixtures.cache import MakeCache
+from tests.fixtures.time import MakeTraveller
 
 Fetch = Callable[[], Awaitable[str]]
 Parse = Callable[[str], str]

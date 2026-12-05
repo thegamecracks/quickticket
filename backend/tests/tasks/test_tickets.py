@@ -11,8 +11,8 @@ from fastapi_injectable import injectable_scope
 from quickticket.dependencies.smtp import get_email_sender
 from quickticket.models import Event, Ticket, TicketID, User
 from quickticket.tasks.tickets import send_ticket_receipt
-from tests.conftest import DatasetLoader
 from tests.dataset import Dataset
+from tests.fixtures.dataset import DatasetLoader
 
 
 @dataclass(kw_only=True)

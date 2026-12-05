@@ -11,7 +11,7 @@ from httpx2 import AsyncClient
 
 from quickticket.search import SEARCH_KEY_UID
 from quickticket.settings import SearchSettings
-from tests.conftest import UseSearch, respond_with_key
+from tests.fixtures.search import UseSearch, respond_with_key
 
 
 async def test_get_search_config(

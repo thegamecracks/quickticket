@@ -24,7 +24,7 @@ from quickticket.search import (
     SearchRequest,
 )
 from quickticket.settings import SearchSettings
-from tests.conftest import search_transport_factory
+from tests.fixtures.search import search_transport_factory
 
 SEARCH_SETTINGS = SearchSettings(
     url="http://search:7700/",

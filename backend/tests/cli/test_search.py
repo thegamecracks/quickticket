@@ -27,8 +27,8 @@ from quickticket.search import (
     SearchKeyError,
     SearchProvisioner,
 )
-from tests.conftest import MockSearchTransport
 from tests.dataset import Dataset, create_test_models
+from tests.fixtures.http import MockTransport
 from tests.search.helpers import index_response, task_response
 
 CLIENT_KWARGS = {"base_url": "http://search:7700/", "timeout": REQUEST_TIMEOUT}
@@ -195,7 +195,7 @@ def test_search_reindex_indexes_every_event(
     search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    mock_search_transport: MockSearchTransport,
+    mock_search_transport: MockTransport,
 ) -> None:
     dataset = create_test_models()
     seed_database(reindex_env(monkeypatch, tmp_path), dataset)
@@ -242,7 +242,7 @@ def test_search_reindex_reports_search_failure(
     search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    mock_search_transport: MockSearchTransport,
+    mock_search_transport: MockTransport,
 ) -> None:
     seed_database(reindex_env(monkeypatch, tmp_path), create_test_models())
 
@@ -263,7 +263,7 @@ def test_search_reindex_requires_provisioned_index(
     search_env: None,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    mock_search_transport: MockSearchTransport,
+    mock_search_transport: MockTransport,
 ) -> None:
     seed_database(reindex_env(monkeypatch, tmp_path), create_test_models())
 

@@ -77,7 +77,8 @@ Deliberate gaps, each a candidate seam when its area changes:
 
 ## Fixtures
 
-Shared fixtures live in `tests/conftest.py`.
+Shared fixtures live in `tests/fixtures/`, grouped by purpose. `tests/conftest.py`
+only registers them as pytest plugins.
 
 - `make_session` uses `expire_on_commit=False`, and `dataset`/`dataset_loader.dataset`
   are the same per-test object, so ORM objects keep their Python-side attributes
@@ -150,8 +151,8 @@ Resolving `get_or_refresh_identity` always builds the OAuth2 client, so even an
 anonymous request needs `openid_provider`; add `fake_token_validator` when the
 test must not fetch the provider's JWKs.
 
-`AuthController` in `conftest.py` still replaces `get_user` for every other
-test. To exercise the real resolution, delete that override with
+`AuthController` in `tests/fixtures/auth.py` still replaces `get_user` for every
+other test. To exercise the real resolution, delete that override with
 `monkeypatch.delitem(app.dependency_overrides, get_user)`.
 
 Sessions are signed and encrypted on the wire, so the route tests assert what
