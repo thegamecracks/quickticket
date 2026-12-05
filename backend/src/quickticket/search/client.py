@@ -23,19 +23,17 @@ from dataclasses import dataclass
 from typing import Self
 
 import anyio
-from meilisearch_python_sdk.models.client import Key, KeyUpdate
-from meilisearch_python_sdk.models.index import IndexInfo
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
 
 from quickticket.search._backends import (
-    DocumentPage,
     MeilisearchBackend,
     SearchBackend,
     SearchInvalidResponse,
     SearchRejected,
     SearchUnavailable,
 )
+from quickticket.search.results import DocumentPage, SearchIndex, SearchKey
 from quickticket.search.specs import SearchKeySpec
 from quickticket.settings import SearchSettings
 
@@ -133,7 +131,7 @@ class SearchClient:
                 else RetryPolicy(deadline=RETRY_DEADLINE, interval=RETRY_INTERVAL),
             )
 
-    async def find_key(self, uid: str) -> Key | None:
+    async def find_key(self, uid: str) -> SearchKey | None:
         """Read a key, or return None when it does not exist.
 
         :param uid: The UID of the key to read.
@@ -147,11 +145,11 @@ class SearchClient:
             error=SearchKeyError,
         )
 
-    async def read_key(self, uid: str) -> Key:
+    async def read_key(self, uid: str) -> str:
         """Read the value of the search-only API key.
 
         :param uid: The UID of the key to read.
-        :returns: The key.
+        :returns: The key's secret value.
         :raises SearchKeyError: If the key does not exist or cannot be read.
 
         """
@@ -161,7 +159,7 @@ class SearchClient:
                 "The search-only API key does not exist. Run `quickticket search init-key`.",
             )
 
-        return key
+        return key.value
 
     async def create_key(self, spec: SearchKeySpec) -> bool:
         """Create a key, adopting one a concurrent caller already created.
@@ -171,23 +169,30 @@ class SearchClient:
         :raises SearchKeyError: If the key cannot be created.
 
         """
-        created = await self._attempt(
+        return await self._attempt(
             "create API key",
             lambda: self._backend.create_key(spec),
             error=SearchKeyError,
         )
-        return created is not None
 
-    async def update_key(self, key: KeyUpdate) -> None:
+    async def update_key(
+        self,
+        uid: str,
+        *,
+        name: str | None,
+        description: str | None,
+    ) -> None:
         """Update a key's name and description.
 
-        :param key: The key to update.
+        :param uid: The UID of the key to update.
+        :param name: The new name.
+        :param description: The new description.
         :raises SearchKeyError: If the key cannot be updated.
 
         """
         await self._attempt(
             "update API key",
-            lambda: self._backend.update_key(key),
+            lambda: self._backend.update_key(uid, name=name, description=description),
             error=SearchKeyError,
         )
 
@@ -204,7 +209,7 @@ class SearchClient:
             error=SearchKeyError,
         )
 
-    async def find_index(self, uid: str) -> IndexInfo | None:
+    async def find_index(self, uid: str) -> SearchIndex | None:
         """Read an index, or return None when it does not exist.
 
         :param uid: The UID of the index to read.

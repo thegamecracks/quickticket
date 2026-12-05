@@ -13,21 +13,20 @@ from unittest import mock
 
 import httpx2
 import pytest
-from meilisearch_python_sdk.models.client import KeyUpdate
 
 from quickticket.search import (
     DEFAULT_SEARCH_KEY_SPEC,
     EVENTS_INDEX_SPEC,
     EVENTS_INDEX_UID,
     SEARCH_KEY_UID,
+    DocumentPage,
+    TaskStatus,
 )
 from quickticket.search._backends import (
-    DocumentPage,
     MeilisearchBackend,
     SearchInvalidResponse,
     SearchRejected,
     SearchUnavailable,
-    TaskStatus,
 )
 from tests.fixtures.search import search_transport_factory
 from tests.search.helpers import SEARCH_SETTINGS, existing_key, index_response, task_response
@@ -55,7 +54,7 @@ async def test_get_key_reads_and_authenticates() -> None:
         key = await backend.get_key(SEARCH_KEY_UID)
 
     assert key is not None
-    assert key.key == "search-key"
+    assert key.value == "search-key"
     assert [(request.method, request.url.path) for request in requests] == [
         ("GET", f"/keys/{SEARCH_KEY_UID}"),
     ]
@@ -89,9 +88,9 @@ async def test_create_key_creates_the_specified_key() -> None:
         return httpx2.Response(201, json=existing_key())
 
     async with make_backend(httpx2.MockTransport(handler)) as backend:
-        key = await backend.create_key(DEFAULT_SEARCH_KEY_SPEC)
+        created = await backend.create_key(DEFAULT_SEARCH_KEY_SPEC)
 
-    assert key is not None
+    assert created is True
     assert [request.method for request in requests] == ["POST"]
     assert json.loads(requests[0].content) == {
         "uid": SEARCH_KEY_UID,
@@ -108,7 +107,7 @@ async def test_create_key_returns_none_for_a_concurrent_creation() -> None:
         return httpx2.Response(409, json={"code": "api_key_already_exists"})
 
     async with make_backend(httpx2.MockTransport(handler)) as backend:
-        assert await backend.create_key(DEFAULT_SEARCH_KEY_SPEC) is None
+        assert await backend.create_key(DEFAULT_SEARCH_KEY_SPEC) is False
 
 
 async def test_create_key_raises_for_an_unexpected_failure() -> None:
@@ -131,7 +130,9 @@ async def test_update_key_patches_the_key() -> None:
 
     async with make_backend(httpx2.MockTransport(handler)) as backend:
         await backend.update_key(
-            KeyUpdate(key=SEARCH_KEY_UID, name="New name", description="New description"),
+            SEARCH_KEY_UID,
+            name="New name",
+            description="New description",
         )
 
     assert [(request.method, request.url.path) for request in requests] == [
@@ -149,6 +150,17 @@ async def test_delete_key_returns_none_when_missing() -> None:
 
     async with make_backend(httpx2.MockTransport(handler)) as backend:
         await backend.delete_key(SEARCH_KEY_UID)
+
+
+async def test_get_index_reads_the_index() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=index_response())
+
+    async with make_backend(httpx2.MockTransport(handler)) as backend:
+        index = await backend.get_index(EVENTS_INDEX_UID)
+
+    assert index is not None
+    assert (index.uid, index.primary_key) == (EVENTS_INDEX_UID, "id")
 
 
 async def test_get_index_returns_none_when_missing() -> None:

@@ -10,11 +10,9 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from meilisearch_python_sdk.models.client import Key, KeyUpdate
-from meilisearch_python_sdk.models.index import IndexInfo
-
 from quickticket.search.client import SearchClient, SearchIndexError, SearchKeyError
 from quickticket.search.documents import SEARCH_INDEX_SPECS
+from quickticket.search.results import SearchIndex, SearchKey
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
     SearchIndexSpec,
@@ -65,7 +63,9 @@ class SearchProvisioner:
 
         if key.name != spec.name or key.description != spec.description:
             await self.client.update_key(
-                KeyUpdate(key=spec.uid, name=spec.name, description=spec.description),
+                spec.uid,
+                name=spec.name,
+                description=spec.description,
             )
             log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
 
@@ -106,11 +106,11 @@ class SearchProvisioner:
         await self.client.apply_settings(spec.uid, spec.settings)
 
 
-def _same_permissions(key: Key, spec: SearchKeySpec) -> bool:
+def _same_permissions(key: SearchKey, spec: SearchKeySpec) -> bool:
     return set(key.actions) == set(spec.actions) and set(key.indexes) == set(spec.indexes)
 
 
-def _check_index(info: IndexInfo, spec: SearchIndexSpec) -> None:
+def _check_index(info: SearchIndex, spec: SearchIndexSpec) -> None:
     if info.uid != spec.uid:
         raise SearchIndexError(
             f"Meilisearch returned index {info.uid!r}, expected {spec.uid!r}",

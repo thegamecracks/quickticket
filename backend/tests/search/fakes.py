@@ -8,30 +8,51 @@ client, so they cross the seam's interface rather than the SDK's private names.
 
 from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import TracebackType
 from typing import Any, Self
 
-from meilisearch_python_sdk.models.client import Key, KeyUpdate
-from meilisearch_python_sdk.models.index import IndexInfo
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
 
-from quickticket.search._backends import DocumentPage, SearchRejected, TaskStatus
-from quickticket.search.specs import SearchKeySpec
-from tests.search.helpers import existing_key, index_response
+from quickticket.search._backends import SearchRejected
+from quickticket.search.results import DocumentPage, SearchIndex, SearchKey, TaskStatus
+from quickticket.search.specs import (
+    EVENTS_INDEX_UID,
+    SEARCH_KEY_ACTIONS,
+    SEARCH_KEY_DESCRIPTION,
+    SEARCH_KEY_INDEXES,
+    SEARCH_KEY_NAME,
+    SEARCH_KEY_UID,
+    SearchKeySpec,
+)
 
 __all__ = ("FakeSearchBackend", "a_key", "an_index")
 
 
-def a_key(**overrides: object) -> Key:
+def a_key(
+    *,
+    uid: str = SEARCH_KEY_UID,
+    name: str | None = SEARCH_KEY_NAME,
+    description: str | None = SEARCH_KEY_DESCRIPTION,
+    actions: Sequence[str] = SEARCH_KEY_ACTIONS,
+    indexes: Sequence[str] = SEARCH_KEY_INDEXES,
+    value: str = "search-key",
+) -> SearchKey:
     """Build the search-only key, as Meilisearch reports it."""
-    return Key.model_validate(existing_key(**overrides))
+    return SearchKey(
+        uid=uid,
+        name=name,
+        description=description,
+        actions=tuple(actions),
+        indexes=tuple(indexes),
+        value=value,
+    )
 
 
-def an_index(**overrides: object) -> IndexInfo:
+def an_index(*, uid: str = EVENTS_INDEX_UID, primary_key: str | None = "id") -> SearchIndex:
     """Build an index, as Meilisearch reports it."""
-    return IndexInfo.model_validate(index_response(**overrides))
+    return SearchIndex(uid=uid, primary_key=primary_key)
 
 
 @dataclass
@@ -44,8 +65,8 @@ class FakeSearchBackend:
 
     """
 
-    keys: dict[str, Key] = field(default_factory=dict)
-    indexes: dict[str, IndexInfo] = field(default_factory=dict)
+    keys: dict[str, SearchKey] = field(default_factory=dict)
+    indexes: dict[str, SearchIndex] = field(default_factory=dict)
     documents: dict[str, dict[str, Any]] = field(default_factory=dict)
     tasks: dict[int, TaskStatus] = field(default_factory=dict)
     calls: list[tuple[Any, ...]] = field(default_factory=list)
@@ -72,42 +93,44 @@ class FakeSearchBackend:
     ) -> None:
         pass
 
-    async def get_key(self, uid: str) -> Key | None:
+    async def get_key(self, uid: str) -> SearchKey | None:
         self._record("get_key", uid)
         return self.keys.get(uid)
 
-    async def create_key(self, spec: SearchKeySpec) -> Key | None:
+    async def create_key(self, spec: SearchKeySpec) -> bool:
         self._record("create_key", spec)
         if spec.uid in self.keys:
-            return None
+            return False
 
-        key = a_key(
+        self.keys[spec.uid] = a_key(
             uid=spec.uid,
             name=spec.name,
             description=spec.description,
-            actions=list(spec.actions),
-            indexes=list(spec.indexes),
+            actions=spec.actions,
+            indexes=spec.indexes,
         )
-        self.keys[spec.uid] = key
-        return key
+        return True
 
-    async def update_key(self, key: KeyUpdate) -> None:
-        self._record("update_key", key)
-        current = self.keys[key.key]
-        self.keys[key.key] = current.model_copy(
-            update={
-                "name": key.name if key.name is not None else current.name,
-                "description": (
-                    key.description if key.description is not None else current.description
-                ),
-            },
+    async def update_key(
+        self,
+        uid: str,
+        *,
+        name: str | None,
+        description: str | None,
+    ) -> None:
+        self._record("update_key", uid, name, description)
+        current = self.keys[uid]
+        self.keys[uid] = replace(
+            current,
+            name=name if name is not None else current.name,
+            description=description if description is not None else current.description,
         )
 
     async def delete_key(self, uid: str) -> None:
         self._record("delete_key", uid)
         self.keys.pop(uid, None)
 
-    async def get_index(self, uid: str) -> IndexInfo | None:
+    async def get_index(self, uid: str) -> SearchIndex | None:
         self._record("get_index", uid)
         return self.indexes.get(uid)
 
@@ -116,7 +139,7 @@ class FakeSearchBackend:
         if uid in self.indexes:
             return False
 
-        self.indexes[uid] = an_index(uid=uid, primaryKey=primary_key)
+        self.indexes[uid] = an_index(uid=uid, primary_key=primary_key)
         return True
 
     async def update_settings(self, uid: str, settings: MeilisearchSettings) -> int:

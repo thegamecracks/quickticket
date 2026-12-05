@@ -40,6 +40,7 @@ from quickticket.search.documents import (
 from quickticket.search.events import DOCUMENT_BATCH_SIZE, EventIndex
 from quickticket.search.provision import SearchProvisioner
 from quickticket.search.reindex import REINDEX_BATCH_SIZE, reindex_events
+from quickticket.search.results import DocumentPage, SearchIndex, SearchKey, TaskStatus
 from quickticket.search.specs import (
     DEFAULT_SEARCH_KEY_SPEC,
     EVENTS_INDEX_UID,
@@ -69,17 +70,21 @@ __all__ = (
     "SEARCH_KEY_NAME",
     "SEARCH_KEY_UID",
     "TASK_TIMEOUT",
+    "DocumentPage",
     "EventDocument",
     "EventIndex",
     "RetryPolicy",
     "SearchClient",
     "SearchDocumentError",
     "SearchError",
+    "SearchIndex",
     "SearchIndexError",
     "SearchIndexSpec",
+    "SearchKey",
     "SearchKeyError",
     "SearchKeySpec",
     "SearchProvisioner",
+    "TaskStatus",
     "load_event_for_document",
     "reindex_events",
     "select_events_for_documents",

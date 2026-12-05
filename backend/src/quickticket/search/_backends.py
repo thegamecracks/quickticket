@@ -13,9 +13,8 @@ everything else. The seam decides which of those are worth retrying.
 """
 
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
 from types import TracebackType
-from typing import Literal, Protocol, Self
+from typing import Protocol, Self
 
 from meilisearch_python_sdk import AsyncClient
 from meilisearch_python_sdk.errors import (
@@ -29,18 +28,17 @@ from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
 from pydantic import ValidationError
 
+from quickticket.search.results import DocumentPage, SearchIndex, SearchKey, TaskStatus
 from quickticket.search.specs import SearchKeySpec
 from quickticket.settings import SearchSettings
 
 __all__ = (
     "REQUEST_TIMEOUT",
-    "DocumentPage",
     "MeilisearchBackend",
     "SearchBackend",
     "SearchInvalidResponse",
     "SearchRejected",
     "SearchUnavailable",
-    "TaskStatus",
 )
 
 REQUEST_TIMEOUT = 5
@@ -64,22 +62,6 @@ class SearchInvalidResponse(Exception):
     """Raised when a response does not match the model the SDK parses it into."""
 
 
-@dataclass(frozen=True)
-class TaskStatus:
-    """What Meilisearch reports for a task the seam enqueued."""
-
-    status: Literal["succeeded", "failed", "canceled"]
-    detail: str | None = None
-
-
-@dataclass(frozen=True)
-class DocumentPage:
-    """A page of document IDs read from an index."""
-
-    ids: list[str]
-    total: int
-
-
 class SearchBackend(Protocol):
     """The Meilisearch calls the seam sends.
 
@@ -100,15 +82,21 @@ class SearchBackend(Protocol):
         exc_tb: TracebackType | None,
     ) -> None: ...
 
-    async def get_key(self, uid: str) -> Key | None: ...
+    async def get_key(self, uid: str) -> SearchKey | None: ...
 
-    async def create_key(self, spec: SearchKeySpec) -> Key | None: ...
+    async def create_key(self, spec: SearchKeySpec) -> bool: ...
 
-    async def update_key(self, key: KeyUpdate) -> None: ...
+    async def update_key(
+        self,
+        uid: str,
+        *,
+        name: str | None,
+        description: str | None,
+    ) -> None: ...
 
     async def delete_key(self, uid: str) -> None: ...
 
-    async def get_index(self, uid: str) -> IndexInfo | None: ...
+    async def get_index(self, uid: str) -> SearchIndex | None: ...
 
     async def create_index(self, uid: str, primary_key: str) -> bool: ...
 
@@ -154,22 +142,35 @@ class MeilisearchBackend:
     ) -> None:
         await self._client.__aexit__(exc_type, exc_val, exc_tb)
 
-    async def get_key(self, uid: str) -> Key | None:
-        return await self._send_missing(lambda: self._client.get_key(uid))
+    async def get_key(self, uid: str) -> SearchKey | None:
+        key = await self._send_missing(lambda: self._client.get_key(uid))
+        return None if key is None else _search_key(key)
 
-    async def create_key(self, spec: SearchKeySpec) -> Key | None:
-        return await self._send_conflict(
+    async def create_key(self, spec: SearchKeySpec) -> bool:
+        key = await self._send_conflict(
             lambda: self._client.create_key(spec.to_create()),
         )
+        return key is not None
 
-    async def update_key(self, key: KeyUpdate) -> None:
-        await self._send(lambda: self._client.update_key(key))
+    async def update_key(
+        self,
+        uid: str,
+        *,
+        name: str | None,
+        description: str | None,
+    ) -> None:
+        await self._send(
+            lambda: self._client.update_key(
+                KeyUpdate(key=uid, name=name, description=description),
+            ),
+        )
 
     async def delete_key(self, uid: str) -> None:
         await self._send_missing(lambda: self._client.delete_key(uid))
 
-    async def get_index(self, uid: str) -> IndexInfo | None:
-        return await self._send_missing(lambda: self._client.get_raw_index(uid))
+    async def get_index(self, uid: str) -> SearchIndex | None:
+        info = await self._send_missing(lambda: self._client.get_raw_index(uid))
+        return None if info is None else _search_index(info)
 
     async def create_index(self, uid: str, primary_key: str) -> bool:
         index = await self._send_conflict(
@@ -264,3 +265,18 @@ class MeilisearchBackend:
             if exc.status == 409:
                 return None
             raise
+
+
+def _search_key(key: Key) -> SearchKey:
+    return SearchKey(
+        uid=key.uid,
+        name=key.name,
+        description=key.description,
+        actions=tuple(key.actions),
+        indexes=tuple(key.indexes),
+        value=key.key,
+    )
+
+
+def _search_index(info: IndexInfo) -> SearchIndex:
+    return SearchIndex(uid=info.uid, primary_key=info.primary_key)

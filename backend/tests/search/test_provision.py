@@ -36,8 +36,8 @@ async def test_provision_search_key_creates_key() -> None:
     key = fake.keys[SEARCH_KEY_UID]
     assert key.name == SEARCH_KEY_NAME
     assert key.description == SEARCH_KEY_DESCRIPTION
-    assert key.actions == ["search"]
-    assert key.indexes == ["events", "venues", "organizations"]
+    assert key.actions == ("search",)
+    assert key.indexes == ("events", "venues", "organizations")
 
 
 async def test_provision_search_key_uses_spec() -> None:
@@ -56,7 +56,7 @@ async def test_provision_search_key_uses_spec() -> None:
     assert fake.calls == [("get_key", spec.uid), ("create_key", spec)]
     key = fake.keys[spec.uid]
     assert (key.name, key.description) == (spec.name, spec.description)
-    assert (key.actions, key.indexes) == (list(spec.actions), list(spec.indexes))
+    assert (key.actions, key.indexes) == (spec.actions, spec.indexes)
 
 
 async def test_provision_search_key_leaves_matching_key_alone() -> None:
@@ -83,18 +83,18 @@ async def test_provision_search_key_updates_metadata_in_place() -> None:
 
 
 async def test_provision_search_key_replaces_key_with_other_permissions() -> None:
-    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key(actions=["search", "documents.add"])})
+    fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key(actions=("search", "documents.add"))})
 
     provisioner = make_provisioner(fake)
     await provisioner.key()
 
     assert [call[0] for call in fake.calls] == ["get_key", "delete_key", "create_key"]
-    assert fake.keys[SEARCH_KEY_UID].actions == ["search"]
+    assert fake.keys[SEARCH_KEY_UID].actions == ("search",)
 
 
 async def test_provision_search_key_ignores_permission_order() -> None:
     fake = FakeSearchBackend(
-        keys={SEARCH_KEY_UID: a_key(indexes=["venues", "organizations", "events"])},
+        keys={SEARCH_KEY_UID: a_key(indexes=("venues", "organizations", "events"))},
     )
 
     provisioner = make_provisioner(fake)
@@ -149,7 +149,7 @@ async def test_provision_search_indexes_applies_settings_to_existing_index() -> 
 
 
 async def test_provision_search_indexes_rejects_mismatched_primary_key() -> None:
-    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index(primaryKey="uuid")})
+    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index(primary_key="uuid")})
 
     provisioner = make_provisioner(fake)
     with pytest.raises(SearchIndexError, match="primary key"):

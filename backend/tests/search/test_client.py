@@ -7,7 +7,6 @@ these tests drive it over a fake backend and observe the calls it sends.
 """
 
 import pytest
-from meilisearch_python_sdk.models.client import KeyUpdate
 
 from quickticket.search import (
     DEFAULT_SEARCH_KEY_SPEC,
@@ -20,12 +19,12 @@ from quickticket.search import (
     SearchError,
     SearchIndexError,
     SearchKeyError,
+    TaskStatus,
 )
 from quickticket.search._backends import (
     SearchInvalidResponse,
     SearchRejected,
     SearchUnavailable,
-    TaskStatus,
 )
 from tests.search.fakes import FakeSearchBackend, a_key, an_index
 from tests.search.helpers import RETRY, make_client
@@ -41,7 +40,7 @@ async def test_attempt_retries_server_errors() -> None:
     client = make_client(fake, retry=RETRY)
     key = await client.read_key(SEARCH_KEY_UID)
 
-    assert key.key == "search-key"
+    assert key == "search-key"
     assert fake.calls == [("get_key", SEARCH_KEY_UID), ("get_key", SEARCH_KEY_UID)]
 
 
@@ -124,7 +123,7 @@ async def test_attempt_rejects_an_unexpected_conflict() -> None:
 
     client = make_client(fake, retry=RETRY)
     with pytest.raises(SearchKeyError, match="Failed to update API key"):
-        await client.update_key(KeyUpdate(key=SEARCH_KEY_UID, name="New name"))
+        await client.update_key(SEARCH_KEY_UID, name="New name", description="")
 
     assert len(fake.calls) == 1
 
