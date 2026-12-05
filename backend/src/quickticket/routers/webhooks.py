@@ -12,8 +12,7 @@ from stripe import StripeError
 
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.stripe import StripeServiceDep
-from quickticket.models import PurchaseOrderStatus
-from quickticket.payments import complete_purchase_order, fail_purchase_order
+from quickticket.payments import handle_checkout_session_event
 
 router = APIRouter(tags=["Webhooks"])
 log = logging.getLogger(__name__)
@@ -28,10 +27,10 @@ async def stripe_webhook(
     """Receive Stripe webhook events and fulfill purchase orders.
 
     Fulfillment runs here rather than on the checkout success page because
-    buyers are not guaranteed to return after paying. Both
-    ``checkout.session.completed`` and ``checkout.session.async_payment_succeeded``
-    are handled, gated on the session's payment status, so delayed-notification
-    payment methods are fulfilled only once their payment actually succeeds.
+    buyers are not guaranteed to return after paying. The route's job is
+    transport only: verify the signature, normalize the SDK event, and hand
+    ``checkout.session.*`` events to the payments layer, which owns the
+    event-type dispatch.
     """
     payload = await request.body()
     signature = request.headers.get("stripe-signature")
@@ -46,14 +45,10 @@ async def stripe_webhook(
     # handlers can use plain mapping access.
     checkout_session: dict[str, Any] = event["data"]["object"].to_dict()
 
-    if event_type in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
-        # A completed session can still be unpaid for delayed-notification
-        # payment methods; wait for its async success event instead.
-        if checkout_session.get("payment_status") != "unpaid":
-            await complete_purchase_order(session, stripe, checkout_session)
-    elif event_type == "checkout.session.async_payment_failed":
-        await fail_purchase_order(session, checkout_session["id"], PurchaseOrderStatus.FAILED)
-    elif event_type == "checkout.session.expired":
-        await fail_purchase_order(session, checkout_session["id"], PurchaseOrderStatus.EXPIRED)
+    # The namespace check is ownership, not dispatch: everything under
+    # checkout.session.* belongs to purchase orders, and only the payments
+    # layer knows what each type means.
+    if event_type.startswith("checkout.session."):
+        await handle_checkout_session_event(session, stripe, event_type, checkout_session)
 
     return JSONResponse({"received": True})

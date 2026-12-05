@@ -37,6 +37,7 @@ __all__ = (
     "count_event_tickets",
     "fail_purchase_order",
     "get_event_for_checkout",
+    "handle_checkout_session_event",
     "sum_pending_quantities",
 )
 
@@ -231,6 +232,43 @@ async def fail_purchase_order(
     await session.flush()
     log.info("Order %s marked as %s", order.id, status.value)
     return order
+
+
+_COMPLETE_CHECKOUT_EVENT_TYPES = frozenset(
+    {
+        "checkout.session.completed",
+        "checkout.session.async_payment_succeeded",
+    },
+)
+
+_FAIL_CHECKOUT_EVENT_STATUSES: Mapping[str, PurchaseOrderStatus] = {
+    "checkout.session.async_payment_failed": PurchaseOrderStatus.FAILED,
+    "checkout.session.expired": PurchaseOrderStatus.EXPIRED,
+}
+
+
+async def handle_checkout_session_event(
+    session: AsyncSession,
+    stripe: StripeGateway,
+    event_type: str,
+    checkout_session: Mapping[str, Any],
+) -> None:
+    """Apply a ``checkout.session.*`` webhook event to its purchase order.
+
+    The event-type dispatch table for purchase orders; the webhook route
+    verifies signatures and delegates here. Unknown event types are ignored:
+    the endpoint receives every event on the Stripe account, most of which
+    purchase orders do not care about. Both handlers resolve their order via
+    the checkout session ID, so the Stripe payload's metadata is only a
+    dashboard breadcrumb, never the join key.
+    """
+    if event_type in _COMPLETE_CHECKOUT_EVENT_TYPES:
+        # A completed session can still be unpaid for delayed-notification
+        # payment methods; wait for its async success event instead.
+        if checkout_session.get("payment_status") != "unpaid":
+            await complete_purchase_order(session, stripe, checkout_session)
+    elif status := _FAIL_CHECKOUT_EVENT_STATUSES.get(event_type):
+        await fail_purchase_order(session, checkout_session["id"], status)
 
 
 async def _get_order_by_session_id(
