@@ -11,12 +11,14 @@ from meilisearch_python_sdk.models.client import KeyUpdate
 
 from quickticket.search import (
     DEFAULT_SEARCH_KEY_SPEC,
+    EVENTS_INDEX_SPEC,
     EVENTS_INDEX_UID,
     NO_RETRY,
     SEARCH_KEY_UID,
     RetryPolicy,
     SearchDocumentError,
     SearchError,
+    SearchIndexError,
     SearchKeyError,
 )
 from quickticket.search._backends import (
@@ -25,7 +27,7 @@ from quickticket.search._backends import (
     SearchUnavailable,
     TaskStatus,
 )
-from tests.search.fakes import FakeSearchBackend, a_key
+from tests.search.fakes import FakeSearchBackend, a_key, an_index
 from tests.search.helpers import RETRY, make_client
 
 EXHAUSTED = RetryPolicy(deadline=0.05, interval=0.1)
@@ -189,3 +191,12 @@ async def test_submit_reports_a_canceled_task() -> None:
     client = make_client(fake)
     with pytest.raises(SearchDocumentError, match="canceled"):
         await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+
+
+async def test_submit_reports_a_failed_settings_update() -> None:
+    fake = FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index()})
+    fake.fail_next("update_settings", SearchRejected(400, "invalid_index_settings"))
+
+    client = make_client(fake)
+    with pytest.raises(SearchIndexError, match="Failed to update index settings"):
+        await client.apply_settings(EVENTS_INDEX_UID, EVENTS_INDEX_SPEC.settings)
