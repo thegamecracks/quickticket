@@ -41,7 +41,6 @@ __all__ = (
     "NO_RETRY",
     "RETRY_DEADLINE",
     "RETRY_INTERVAL",
-    "TASK_TIMEOUT",
     "RetryPolicy",
     "SearchClient",
     "SearchDocumentError",
@@ -52,14 +51,11 @@ __all__ = (
 
 log = logging.getLogger(__name__)
 
-TASK_TIMEOUT = 60.0
-"""How long to wait for an enqueued Meilisearch task, in seconds."""
-
-RETRY_DEADLINE = 30.0
-"""How long a request keeps being retried, in seconds."""
+RETRY_DEADLINE = 60.0
+"""How long an operation may spend retrying and waiting for a task, in seconds."""
 
 RETRY_INTERVAL = 1.0
-"""How long to sleep between retries, in seconds."""
+"""How long to sleep between retries, in seconds, capped by what the deadline has left."""
 
 
 class SearchError(RuntimeError):
@@ -90,8 +86,13 @@ class RetryPolicy:
     """How many times to retry after the first attempt, or None to retry until the deadline."""
 
 
-NO_RETRY = RetryPolicy(deadline=0, interval=0, retries=0)
-"""A policy that translates the first failure instead of retrying it."""
+NO_RETRY = RetryPolicy(deadline=RETRY_DEADLINE, interval=0, retries=0)
+"""A policy that translates the first failure instead of retrying it.
+
+The deadline still applies: a write that is not retried still gets one wait
+for its task.
+
+"""
 
 
 class SearchClient:
@@ -334,6 +335,7 @@ class SearchClient:
         call: Callable[[], Awaitable[T]],
         *,
         error: type[SearchError] = SearchError,
+        deadline: float | None = None,
     ) -> T:
         """Call Meilisearch until it succeeds, the retries run out, or the deadline passes.
 
@@ -343,11 +345,15 @@ class SearchClient:
         :param action: What the call does, for error messages and logs.
         :param call: The request to send, re-invoked for each attempt.
         :param error: The error class to raise when the call fails.
+        :param deadline: The monotonic time to stop retrying by. Defaults to a
+            fresh retry deadline, which is what a single call wants; a caller
+            that also waits for a task passes the deadline it shares with it.
         :returns: The call's result.
         :raises error: If the call fails permanently or runs out of retries.
 
         """
-        deadline = time.monotonic() + self._retry.deadline
+        if deadline is None:
+            deadline = time.monotonic() + self._retry.deadline
         attempts = 0
 
         while True:
@@ -372,7 +378,9 @@ class SearchClient:
                 raise error(f"{failure} (after {attempts} attempts)") from failure
 
             log.warning("Retrying %s: %s", action, failure)
-            await anyio.sleep(self._retry.interval)
+            await anyio.sleep(
+                min(self._retry.interval, max(deadline - time.monotonic(), 0)),
+            )
 
     async def _submit(
         self,
@@ -391,6 +399,11 @@ class SearchClient:
         dropped. A failure while waiting retries the wait alone, because the
         task already enqueued is the one being waited on.
 
+        The enqueue and the wait share one deadline, so a call never blocks for
+        longer than the retry deadline. Each wait attempt asks for what is left
+        of it, which means a wait that runs out of time is not retried: there is
+        nothing left to retry it with.
+
         :param action: What the call does, for error messages and logs.
         :param call: The request to send, re-invoked for each attempt. It
             returns the task's UID, or None when there is nothing to wait for.
@@ -399,14 +412,24 @@ class SearchClient:
             runs out of retries.
 
         """
-        task_uid = await self._attempt(action, call, error=error)
+        deadline = time.monotonic() + self._retry.deadline
+        task_uid = await self._attempt(action, call, error=error, deadline=deadline)
         if task_uid is None:
             return
 
+        if deadline - time.monotonic() <= 0:
+            raise error(
+                f"Failed to {action}: the retry budget ran out before its task finished",
+            )
+
         status = await self._attempt(
             f"wait for {action}",
-            lambda: self._backend.wait_for_task(task_uid, timeout=TASK_TIMEOUT),
+            lambda: self._backend.wait_for_task(
+                task_uid,
+                timeout=deadline - time.monotonic(),
+            ),
             error=error,
+            deadline=deadline,
         )
 
         if status.status == "failed":

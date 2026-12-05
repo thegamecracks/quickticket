@@ -65,10 +65,8 @@ async def test_sync_event_indexes_event(
     await run_sync(event.id)
 
     document = await read_document(make_session, event.id)
-    assert fake.calls == [
-        ("add_documents", EVENTS_INDEX_UID, [document]),
-        ("wait_for_task", 1),
-    ]
+    assert fake.calls[0] == ("add_documents", EVENTS_INDEX_UID, [document])
+    assert fake.calls[1][:2] == ("wait_for_task", 1)
     assert fake.documents[EVENTS_INDEX_UID] == {document["id"]: document}
 
 
@@ -119,10 +117,8 @@ async def test_sync_event_deletes_missing_event(
 
     await run_sync(event_id)
 
-    assert fake.calls == [
-        ("delete_document", EVENTS_INDEX_UID, str(event_id)),
-        ("wait_for_task", 1),
-    ]
+    assert fake.calls[0] == ("delete_document", EVENTS_INDEX_UID, str(event_id))
+    assert fake.calls[1][:2] == ("wait_for_task", 1)
 
 
 async def test_sync_event_ignores_already_deleted_document(

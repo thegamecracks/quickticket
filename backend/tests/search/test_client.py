@@ -153,10 +153,8 @@ async def test_submit_waits_for_the_enqueued_task() -> None:
     client = make_client(fake)
     await client.write_documents(EVENTS_INDEX_UID, documents)
 
-    assert fake.calls == [
-        ("add_documents", EVENTS_INDEX_UID, documents),
-        ("wait_for_task", 1),
-    ]
+    assert fake.calls[0] == ("add_documents", EVENTS_INDEX_UID, documents)
+    assert fake.calls[1][:2] == ("wait_for_task", 1)
 
 
 async def test_submit_retries_a_failed_wait() -> None:
@@ -211,3 +209,36 @@ async def test_attempt_stops_after_the_retry_count() -> None:
         await client.read_key(SEARCH_KEY_UID)
 
     assert len(fake.calls) == 2
+
+
+async def test_submit_shares_one_budget_with_the_wait() -> None:
+    fake = FakeSearchBackend()
+    fake.fail_next("wait_for_task", SearchUnavailable("Connection refused"))
+
+    client = make_client(fake, retry=RetryPolicy(deadline=0.2, interval=0.05))
+    await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+
+    timeouts = [call[2] for call in fake.calls if call[0] == "wait_for_task"]
+    assert len(timeouts) == 2
+    assert 0 < timeouts[1] < timeouts[0] <= 0.2
+
+
+async def test_submit_reports_a_budget_that_ran_out_before_the_wait() -> None:
+    fake = FakeSearchBackend()
+
+    client = make_client(fake, retry=RetryPolicy(deadline=0, interval=0))
+    with pytest.raises(SearchError, match="retry budget ran out"):
+        await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+
+    assert [call[0] for call in fake.calls] == ["add_documents"]
+
+
+async def test_no_retry_still_waits_for_the_task() -> None:
+    fake = FakeSearchBackend()
+
+    client = make_client(fake, retry=NO_RETRY)
+    await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+
+    timeouts = [call[2] for call in fake.calls if call[0] == "wait_for_task"]
+    assert len(timeouts) == 1
+    assert timeouts[0] > 0

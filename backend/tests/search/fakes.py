@@ -15,7 +15,7 @@ from typing import Any, Self
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
 
-from quickticket.search._backends import SearchRejected
+from quickticket.search._backends import SearchRejected, SearchUnavailable
 from quickticket.search.results import DocumentPage, SearchIndex, SearchKey, TaskStatus
 from quickticket.search.specs import (
     EVENTS_INDEX_UID,
@@ -182,7 +182,10 @@ class FakeSearchBackend:
         return DocumentPage(ids[offset : offset + limit], total=len(ids))
 
     async def wait_for_task(self, task_uid: int, *, timeout: float) -> TaskStatus:  # noqa: ASYNC109
-        self._record("wait_for_task", task_uid)
+        self._record("wait_for_task", task_uid, timeout)
+        if timeout <= 0:
+            raise SearchUnavailable(f"timeout of {int(timeout * 1000)}ms has exceeded")
+
         return self.tasks.get(task_uid, TaskStatus("succeeded"))
 
     def _record(self, op: str, *args: Any) -> None:

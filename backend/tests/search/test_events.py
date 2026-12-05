@@ -23,10 +23,8 @@ async def test_add_indexes_batch_and_waits() -> None:
     index = make_index(fake)
     await index.add(documents)
 
-    assert fake.calls == [
-        ("add_documents", EVENTS_INDEX_UID, documents),
-        ("wait_for_task", 1),
-    ]
+    assert fake.calls[0] == ("add_documents", EVENTS_INDEX_UID, documents)
+    assert fake.calls[1][:2] == ("wait_for_task", 1)
     assert fake.documents[EVENTS_INDEX_UID] == {
         "event-1": documents[0],
         "event-2": documents[1],
