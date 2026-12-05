@@ -99,10 +99,10 @@ def reindex() -> None:
         async with create_app_for_dependency_injection(settings):
             make_session = await async_get_injected_obj(get_async_sessionmaker)
             async with (
-                SearchClient.open(search) as request,
+                SearchClient.open(search) as client,
                 make_session.begin() as session,
             ):
-                await reindex_events(session, EventIndex(request=request))
+                await reindex_events(session, EventIndex(client=client))
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:
@@ -127,8 +127,8 @@ def _provision(call: ProvisionCall) -> None:
     search = _require_search(_load_settings())
 
     async def provision() -> None:
-        async with SearchClient.open(search) as request:
-            await call(SearchProvisioner(request=request))
+        async with SearchClient.open(search) as client:
+            await call(SearchProvisioner(client=client))
 
     logging.basicConfig(format="{message}", style="{", level=logging.INFO)
     try:

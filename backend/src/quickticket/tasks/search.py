@@ -39,8 +39,8 @@ async def sync_event(
         return
 
     event = await load_event_for_document(session, event_id)
-    async with SearchClient.open(settings.search) as request:
-        index = EventIndex(request=request)
+    async with SearchClient.open(settings.search) as client:
+        index = EventIndex(client=client)
         if event is None:
             await index.delete(event_id)
             return

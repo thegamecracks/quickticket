@@ -29,7 +29,7 @@ DOCUMENT_BATCH_SIZE = 1000
 class EventIndex:
     """The write side of the events search index."""
 
-    request: SearchClient
+    client: SearchClient
 
     async def sync(self, event: Event) -> None:
         """Add or replace an event's search document.
@@ -41,7 +41,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the document.
 
         """
-        await self.request.write_documents(
+        await self.client.write_documents(
             EVENTS_INDEX_UID,
             [EventDocument.from_event(event).to_index_document()],
         )
@@ -56,7 +56,7 @@ class EventIndex:
         :raises SearchError: If the index is missing.
 
         """
-        index = await self.request.find_index(EVENTS_INDEX_UID)
+        index = await self.client.find_index(EVENTS_INDEX_UID)
         if index is None:
             raise SearchError(
                 f"The {EVENTS_INDEX_UID!r} index does not exist. "
@@ -70,7 +70,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the documents or their task fails.
 
         """
-        await self.request.write_documents(EVENTS_INDEX_UID, documents)
+        await self.client.write_documents(EVENTS_INDEX_UID, documents)
 
     async def delete(self, event_id: EventID) -> None:
         """Remove an event's search document, if it has one.
@@ -79,7 +79,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the deletion.
 
         """
-        await self.request.delete_document(EVENTS_INDEX_UID, str(event_id))
+        await self.client.delete_document(EVENTS_INDEX_UID, str(event_id))
 
     async def delete_many(self, event_ids: Sequence[str]) -> None:
         """Remove a batch of event search documents.
@@ -88,7 +88,7 @@ class EventIndex:
         :raises SearchError: If Meilisearch rejects the deletion or its task fails.
 
         """
-        await self.request.delete_documents(EVENTS_INDEX_UID, event_ids)
+        await self.client.delete_documents(EVENTS_INDEX_UID, event_ids)
 
     async def prune(self, keep_ids: Collection[str]) -> int:
         """Delete the documents whose events are no longer in the database.
@@ -105,7 +105,7 @@ class EventIndex:
         stale_ids: list[str] = []
         offset = 0
         while True:
-            page = await self.request.read_document_ids(
+            page = await self.client.read_document_ids(
                 EVENTS_INDEX_UID,
                 primary_key=primary_key,
                 offset=offset,

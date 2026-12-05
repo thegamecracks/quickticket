@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 class SearchProvisioner:
     """Reconciles the search-only API key and the search indexes."""
 
-    request: SearchClient
+    client: SearchClient
 
     async def key(self, *, spec: SearchKeySpec = DEFAULT_SEARCH_KEY_SPEC) -> None:
         """Create or reconcile the search-only API key.
@@ -44,27 +44,27 @@ class SearchProvisioner:
         :raises SearchKeyError: If the key cannot be provisioned.
 
         """
-        key = await self.request.find_key(spec.uid)
+        key = await self.client.find_key(spec.uid)
         if key is not None and not _same_permissions(key, spec):
             log.info("Replacing search-only API key because its permissions changed")
-            await self.request.delete_key(spec.uid)
+            await self.client.delete_key(spec.uid)
             key = None
 
         if key is None:
-            if await self.request.create_key(spec):
+            if await self.client.create_key(spec):
                 log.info("Provisioned search-only API key (uid=%s)", spec.uid)
                 return
 
             # A concurrent provisioner created the key first, so reconcile
             # against what it wrote instead of replacing it.
-            key = await self.request.find_key(spec.uid)
+            key = await self.client.find_key(spec.uid)
             if key is None:
                 raise SearchKeyError(
                     f"The search-only API key {spec.uid!r} disappeared while provisioning",
                 )
 
         if key.name != spec.name or key.description != spec.description:
-            await self.request.update_key(
+            await self.client.update_key(
                 KeyUpdate(key=spec.uid, name=spec.name, description=spec.description),
             )
             log.info("Updated search-only API key metadata (uid=%s)", spec.uid)
@@ -87,14 +87,14 @@ class SearchProvisioner:
             log.info("Search index %s is up to date", spec.uid)
 
     async def _reconcile_index(self, spec: SearchIndexSpec) -> None:
-        info = await self.request.find_index(spec.uid)
+        info = await self.client.find_index(spec.uid)
         if info is None:
-            if await self.request.create_index(spec.uid, spec.primary_key):
+            if await self.client.create_index(spec.uid, spec.primary_key):
                 log.info("Created search index %s", spec.uid)
             else:
                 # A concurrent provisioner created the index first, so check
                 # what it wrote before applying the settings.
-                info = await self.request.find_index(spec.uid)
+                info = await self.client.find_index(spec.uid)
                 if info is None:
                     raise SearchIndexError(
                         f"Index {spec.uid!r} disappeared while it was provisioned",
@@ -103,7 +103,7 @@ class SearchProvisioner:
         if info is not None:
             _check_index(info, spec)
 
-        await self.request.apply_settings(spec.uid, spec.settings)
+        await self.client.apply_settings(spec.uid, spec.settings)
 
 
 def _same_permissions(key: Key, spec: SearchKeySpec) -> bool:

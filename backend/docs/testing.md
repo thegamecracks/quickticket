@@ -164,7 +164,7 @@ headers. Pinning the envelope belongs in `tests/test_app.py`.
 
 `use_search` configures the app's search settings, and optionally installs a
 `FakeSearchBackend`, returning the fake so a test can assert the operations the
-app sent. Pass `None` to leave search unconfigured. `tests/search/test_request.py`
+app sent. Pass `None` to leave search unconfigured. `tests/search/test_client.py`
 tests the seam over the fake, `tests/search/test_backend.py` tests the SDK
 adapter against `httpx2.MockTransport` — the only place that patches the SDK's
 private HTTP client — and `tests/search/test_provision.py`, `test_events.py`,

@@ -1,6 +1,6 @@
 """Tests for writing event documents to the events index.
 
-:class:`EventIndex` runs over the Meilisearch request seam, so these tests drive
+:class:`EventIndex` runs over the Meilisearch client seam, so these tests drive
 it over a fake backend to cover batching, waiting for the tasks Meilisearch
 enqueues, and pruning the documents whose events are gone.
 

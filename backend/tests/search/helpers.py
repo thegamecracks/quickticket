@@ -35,7 +35,7 @@ RETRY = RetryPolicy(deadline=1, interval=0)
 
 
 @asynccontextmanager
-async def make_request(
+async def make_client(
     backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
@@ -51,8 +51,8 @@ async def make_provisioner(
     retry: RetryPolicy = NO_RETRY,
 ) -> AsyncGenerator[SearchProvisioner]:
     """Yield a provisioner over the given backend."""
-    async with make_request(backend, retry=retry) as request:
-        yield SearchProvisioner(request=request)
+    async with make_client(backend, retry=retry) as client:
+        yield SearchProvisioner(client=client)
 
 
 @asynccontextmanager
@@ -62,8 +62,8 @@ async def make_index(
     retry: RetryPolicy = NO_RETRY,
 ) -> AsyncGenerator[EventIndex]:
     """Yield an events index over the given backend."""
-    async with make_request(backend, retry=retry) as request:
-        yield EventIndex(request=request)
+    async with make_client(backend, retry=retry) as client:
+        yield EventIndex(client=client)
 
 
 def existing_key(**overrides: object) -> dict[str, object]:

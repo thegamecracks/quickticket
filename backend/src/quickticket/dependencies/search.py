@@ -55,8 +55,8 @@ async def get_search_settings(settings: SettingsDep) -> SearchSettings:
 
 async def _fetch_search_key(search: SearchSettings) -> str:
     try:
-        async with SearchClient.open(search, retry=NO_RETRY) as request:
-            return (await request.read_key(SEARCH_KEY_UID)).key
+        async with SearchClient.open(search, retry=NO_RETRY) as client:
+            return (await client.read_key(SEARCH_KEY_UID)).key
     except SearchKeyError as exc:
         raise FetchFailed(f"Failed to fetch the search-only API key: {exc}") from exc
 

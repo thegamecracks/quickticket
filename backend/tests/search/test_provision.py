@@ -1,6 +1,6 @@
 """Tests for reconciling the search-only key and the search indexes.
 
-:class:`SearchProvisioner` runs over the Meilisearch request seam, so these
+:class:`SearchProvisioner` runs over the Meilisearch client seam, so these
 tests drive it over a fake backend to cover each reconcile branch, the retries
 the seam performs, and the errors the CLI reports.
 
@@ -25,7 +25,7 @@ from quickticket.search._backends import (
     SearchUnavailable,
 )
 from tests.search.fakes import FakeSearchBackend, a_key, an_index
-from tests.search.helpers import RETRY, make_provisioner, make_request
+from tests.search.helpers import RETRY, make_client, make_provisioner
 
 
 async def test_provision_search_key_creates_key() -> None:
@@ -172,27 +172,27 @@ async def test_read_search_key_rejects_invalid_master_key() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(401, "invalid_api_key"))
 
-    async with make_request(fake) as request:
+    async with make_client(fake) as client:
         with pytest.raises(SearchKeyError, match="master API key"):
-            await request.read_key(SEARCH_KEY_UID)
+            await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_read_search_key_reports_server_error() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(500, "internal"))
 
-    async with make_request(fake) as request:
+    async with make_client(fake) as client:
         with pytest.raises(SearchKeyError, match="Failed to get API key"):
-            await request.read_key(SEARCH_KEY_UID)
+            await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_read_search_key_rejects_malformed_response() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchInvalidResponse("uid"))
 
-    async with make_request(fake) as request:
+    async with make_client(fake) as client:
         with pytest.raises(SearchKeyError, match="Invalid response"):
-            await request.read_key(SEARCH_KEY_UID)
+            await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_provision_search_key_rejects_malformed_response() -> None:

@@ -231,5 +231,5 @@ the real test database provides the events and a `FakeSearchBackend` stands in
 for Meilisearch, so the test asserts the documents written and the stale document
 deleted. The CLI command is covered end to end in `tests/cli/test_search.py`
 with a file-backed database, which keeps the app, session, and client wiring in
-the test. `tests/search/test_request.py` covers the seam itself, so the retry
+the test. `tests/search/test_client.py` covers the seam itself, so the retry
 and task-wait rules are asserted once rather than through each policy.
