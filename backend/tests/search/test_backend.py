@@ -102,7 +102,7 @@ async def test_create_key_creates_the_specified_key() -> None:
     }
 
 
-async def test_create_key_returns_none_for_a_concurrent_creation() -> None:
+async def test_create_key_returns_false_for_a_concurrent_creation() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(409, json={"code": "api_key_already_exists"})
 
