@@ -35,6 +35,7 @@ nav = [
   ] },
   { "Backend" = [
       { "Overview" = "backend/README.md" },
+      { "Stripe payments" = "backend/docs/stripe.md" },
       { "Python API" = [
           { "Overview" = "docs/reference/python/index.md" },
           { "Core" = "docs/reference/python/core.md" },
@@ -162,7 +163,7 @@ markdown_description = "Documentation for QuickTicket, a ticket sales platform f
 "Backend" = [
   { "backend/README.md" = "Backend setup, configuration, Docker, migrations, tests, and worker" },
   { "docs/reference/python/*.md" = "Python API reference generated from backend docstrings" },
-  { "backend/docs/*.md" = "Backend model, migration, testing, and dependency guides" },
+  { "backend/docs/*.md" = "Backend model, migration, testing, dependency, and Stripe payment guides" },
 ]
 "Frontend" = [
   { "frontend/README.md" = "Frontend setup, commands, and API configuration" },

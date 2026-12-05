@@ -6,6 +6,7 @@
   - [Prerequisites](#prerequisites)
   - [Quickstart (API documentation only)](#quickstart-api-documentation-only)
   - [Configuring an OpenID provider](#configuring-an-openid-provider)
+  - [Configuring Stripe payments](#configuring-stripe-payments)
   - [Docker](#docker)
   - [Creating migrations](#creating-migrations)
   - [Running lints and formatting](#running-lints-and-formatting)
@@ -69,39 +70,18 @@ You can now start the webserver and use it from the frontend:
 
 ## Configuring Stripe payments
 
-Purchasing tickets uses [Stripe Checkout](https://docs.stripe.com/payments/checkout)
-with webhook-driven fulfillment: the backend creates a checkout session, and
-Stripe calls `POST /api/webhooks/stripe` when payment succeeds, which issues
-the order's tickets. The signature on that call is verified with a signing
-secret, so the webhook route is exempt from CSRF.
+Purchasing tickets runs through Stripe Checkout with webhook-driven
+fulfillment; [docs/stripe.md](docs/stripe.md) covers configuration, local
+development with the Stripe CLI, the request flow, capacity reservations, and
+ticket cost allocation.
 
-Free events are purchased the same way, as [no-cost orders](https://docs.stripe.com/payments/checkout/no-cost-orders): the session uses a
-`unit_amount` of 0, collects no payment method, and still completes through
-the webhook so every purchase is tracked identically.
-
-Make a [.env](example.env) file containing a test mode API key:
+To enable payments locally, make a [.env](example.env) file with a test mode
+API key and the webhook signing secret printed by `stripe listen`:
 
 ```ini
 BACKEND__STRIPE__API_KEY=sk_test_...
-```
-
-For local development, [install the Stripe CLI](https://docs.stripe.com/cli),
-log in, and forward webhooks to the backend:
-
-```sh
-$ stripe login
-$ stripe listen --forward-to 127.0.0.1:8000/api/webhooks/stripe
-```
-
-`stripe listen` prints a signing secret; add it to `.env`:
-
-```ini
 BACKEND__STRIPE__WEBHOOK_SECRET=whsec_...
 ```
-
-You can then test the flow with `stripe trigger checkout.session.completed`
-(or by completing a real test checkout with a [test card](https://docs.stripe.com/testing),
-e.g. 4242 4242 4242 4242). Without a signing secret, webhooks are rejected.
 
 ## Docker
 
