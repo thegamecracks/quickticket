@@ -46,6 +46,7 @@ tolerance, and faceting would all be ours to build and tune.
   only module that imports its errors or builds a request through it, and the
   tests implement the same protocol with a fake, so the seam's interface is
   QuickTicket's rather than the SDK's. The SDK still supplies the transport and
-  the response models.
+  the response models, which the adapter converts into the seam's own types
+  (`backend/src/quickticket/search/results.py`).
 - Rotating the master key invalidates every derived key, including the
   search-only key, which is re-derived automatically on the next read.

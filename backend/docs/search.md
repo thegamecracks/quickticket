@@ -38,12 +38,16 @@ The Meilisearch calls themselves go through `SearchBackend`
 `MeilisearchBackend` is the only module that imports the SDK's errors or builds
 a request through it; the tests implement the same protocol with
 `FakeSearchBackend` (`tests/search/fakes.py`), so they cross the seam's
-interface instead of patching the SDK's private HTTP client. The SDK's response
-models are still the types of the values the seam returns, as ADR-0006
-records. The adapter maps
+interface instead of patching the SDK's private HTTP client. The adapter maps
 the outcomes an operation expects to values and raises `SearchRejected`,
 `SearchUnavailable`, or `SearchInvalidResponse` for everything else; the seam
 decides which of those are worth retrying.
+
+The seam's return types live in `src/quickticket/search/results.py`:
+`SearchKey`, `SearchIndex`, `TaskStatus`, and `DocumentPage`. The adapter
+converts the SDK's models into them at the boundary, so a policy never imports
+an SDK name to read a field, and `read_key` returns the secret value rather than
+the key model.
 
 `SearchClient` keeps what is QuickTicket's policy rather than Meilisearch's API:
 
@@ -64,10 +68,11 @@ the request before the connection dropped. A failure while waiting retries the
 wait alone, because the task already enqueued is the one being waited on.
 
 The SDK builds its own `httpx2.AsyncClient` — it has no constructor for a client
-the caller owns — so every adapter owns a connection pool and must be closed.
-Open a seam with `SearchClient.open(settings)` and let the context manager close
-it; that is why the request dependency and the task queue no longer take
-`HTTPClientDep`.
+the caller owns — so the adapter owns a connection pool. `MeilisearchBackend` is
+an async context manager that proxies the SDK client's, and `SearchClient.open`
+enters it, so `async with SearchClient.open(settings) as client` is the only
+lifetime to manage. A client built directly over a backend does not close it:
+whoever built the backend exits it.
 
 Timeouts and retry budgets are module constants: `REQUEST_TIMEOUT` per request
 in `_backends.py`, `TASK_TIMEOUT` per enqueued task, and
@@ -207,7 +212,7 @@ request, and recovers on its own once the marker expires.
   key is the only gate, so keep it scoped to the `search` action.
 - Container memory readings after a restart are misleading: the index lives in
   mmap'd files charged to the host page cache, not to the container. See
-  [`docs/adr/0006-meilisearch-for-search.md`](../../docs/adr/0006-meilisearch-for-search.md).
+  [`ADR-0006`](../../docs/adr/0006-meilisearch-for-search.md).
 
 ## Testing
 
