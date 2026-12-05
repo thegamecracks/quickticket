@@ -1,13 +1,13 @@
 """Tests for search dependencies.
 
-Covers scoping the cache key to the Meilisearch instance, sharing the
-search-only key across workers (including cached failures and expiry), and the
-request-scoped indexer's dispatch behavior.
+Covers the search-key dependency's fetch adapter — the instance-scoped cache
+key, the request it sends, and how a failed fetch surfaces — and the
+request-scoped indexer's dispatch behavior. The cache-aside policy itself is
+covered by ``tests/cache/test_fetch.py``.
 
 """
 
 import logging
-from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import UUID
@@ -15,18 +15,13 @@ from uuid import UUID
 import httpx2
 import pytest
 from fastapi import HTTPException
-from fastapi.datastructures import State
 
-from quickticket.cache import Cache
-from quickticket.dependencies.cache import get_cache
-from quickticket.dependencies.search import (
-    SearchIndexer,
-    _get_search_cache_key,
-    get_search_key,
-)
+from quickticket.cache import cache_key
+from quickticket.dependencies.search import SearchIndexer, get_search_key
 from quickticket.models import Event, EventID
-from quickticket.settings import CacheSettings, SearchSettings, Settings
-from tests.conftest import MakeTraveller, MockSearchTransport, respond_with_key
+from quickticket.search import SEARCH_KEY_UID
+from quickticket.settings import SearchSettings
+from tests.conftest import MakeCache, MockSearchTransport, respond_with_key
 
 FIRST_EVENT_ID = EventID(UUID("11111111-1111-4111-8111-111111111111"))
 SECOND_EVENT_ID = EventID(UUID("22222222-2222-4222-8222-222222222222"))
@@ -48,141 +43,56 @@ def dispatched_event_ids(dispatcher: AsyncMock) -> list[EventID]:
     return [call.args[0].args[0] for call in dispatcher.dispatch.call_args_list]
 
 
-async def make_cache(stack: AsyncExitStack) -> Cache:
-    """Build the in-memory cache the app uses between key fetches."""
-    return await get_cache(
-        state=State(),
-        stack=stack,
-        settings=Settings(_env_file=None, cache=CacheSettings(url="sqlite:///:memory:")),
-    )
-
-
-async def test_search_key_cache_key_is_scoped_to_the_instance(
-    search_settings: SearchSettings,
-) -> None:
-    cache_key = await _get_search_cache_key(search_settings)
-
-    assert cache_key == "search/http%3A%2F%2Fsearch%3A7700%2F/key"
-    # Deployments sharing a cache must not share a key from another instance.
-    other_instance = search_settings.model_copy(update={"url": "http://other:7700"})
-    assert await _get_search_cache_key(other_instance) != cache_key
-
-
-async def test_get_search_key_caches_key_for_every_worker(
+async def test_get_search_key_is_scoped_to_the_instance(
     search_settings: SearchSettings,
     mock_search_transport: MockSearchTransport,
+    make_cache: MakeCache,
 ) -> None:
     requests = mock_search_transport(respond_with_key)
-    cache_key = await _get_search_cache_key(search_settings)
-    ttl = timedelta(minutes=1)
+    cache = await make_cache()
 
-    async with AsyncExitStack() as stack:
-        cache = await make_cache(stack)
+    await get_search_key(cache=cache, search=search_settings)
 
-        key = await get_search_key(
-            cache=cache,
-            cache_key=cache_key,
-            search=search_settings,
-            ttl=ttl,
-        )
+    # Deployments sharing a cache must not share a key from another instance.
+    other_instance = search_settings.model_copy(update={"url": "http://other:7700"})
+    await get_search_key(cache=cache, search=other_instance)
 
-        assert key == "search-key"
-        assert await cache.get(cache_key) == "search-key"
-        assert len(requests) == 1
-
-        # A second worker sharing the cache reuses the key instead of fetching it.
-        reused = await get_search_key(
-            cache=cache,
-            cache_key=cache_key,
-            search=search_settings,
-            ttl=ttl,
-        )
-
-        assert reused == "search-key"
-        assert len(requests) == 1
+    assert len(requests) == 2
 
 
-async def test_get_search_key_caches_fetch_failures(
+async def test_get_search_key_fetches_from_meilisearch(
     search_settings: SearchSettings,
     mock_search_transport: MockSearchTransport,
-    make_traveller: MakeTraveller,
+    make_cache: MakeCache,
+) -> None:
+    requests = mock_search_transport(respond_with_key)
+    cache = await make_cache()
+
+    key = await get_search_key(cache=cache, search=search_settings)
+
+    assert key == "search-key"
+    assert await cache.get(cache_key("search", str(search_settings.url), "key")) == "search-key"
+    assert len(requests) == 1
+    assert str(requests[0].url) == f"http://search:7700/keys/{SEARCH_KEY_UID}"
+    assert requests[0].headers["Authorization"] == "Bearer SearchMasterAPIKey"
+
+
+async def test_get_search_key_reports_unavailable(
+    search_settings: SearchSettings,
+    mock_search_transport: MockSearchTransport,
+    make_cache: MakeCache,
 ) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if len(requests) == 1:
-            return httpx2.Response(404, json={"code": "api_key_not_found"})
-        return respond_with_key(request)
+        return httpx2.Response(404, json={"code": "api_key_not_found"})
 
-    requests = mock_search_transport(handler)
-    cache_key = await _get_search_cache_key(search_settings)
-    traveller = make_traveller(datetime(2024, 1, 1, tzinfo=UTC))
-    ttl = timedelta(minutes=1)
+    mock_search_transport(handler)
+    cache = await make_cache()
 
-    async with AsyncExitStack() as stack:
-        cache = await make_cache(stack)
+    with pytest.raises(HTTPException) as failed:
+        await get_search_key(cache=cache, search=search_settings)
 
-        with pytest.raises(HTTPException) as failed:
-            await get_search_key(
-                cache=cache,
-                cache_key=cache_key,
-                search=search_settings,
-                ttl=ttl,
-            )
-
-        assert failed.value.status_code == 503
-        marker = await cache.get(cache_key)
-        assert isinstance(marker, str)
-        assert marker.startswith("ERROR:")
-        assert len(requests) == 1
-
-        # While the marker lives, the failure is answered without probing
-        # Meilisearch again.
-        with pytest.raises(HTTPException) as cached:
-            await get_search_key(
-                cache=cache,
-                cache_key=cache_key,
-                search=search_settings,
-                ttl=ttl,
-            )
-
-        assert cached.value.status_code == 503
-        assert cached.value.detail == "Search is unavailable"
-        assert len(requests) == 1
-
-        # Once it expires, the key is fetched again and can recover.
-        traveller.shift(timedelta(minutes=2))
-        key = await get_search_key(
-            cache=cache,
-            cache_key=cache_key,
-            search=search_settings,
-            ttl=ttl,
-        )
-
-        assert key == "search-key"
-        assert len(requests) == 2
-
-
-async def test_get_search_key_expires_after_ttl(
-    search_settings: SearchSettings,
-    mock_search_transport: MockSearchTransport,
-    make_traveller: MakeTraveller,
-) -> None:
-    mock_search_transport(respond_with_key)
-    cache_key = await _get_search_cache_key(search_settings)
-    traveller = make_traveller(datetime(2024, 1, 1, tzinfo=UTC))
-
-    async with AsyncExitStack() as stack:
-        cache = await make_cache(stack)
-
-        await get_search_key(
-            cache=cache,
-            cache_key=cache_key,
-            search=search_settings,
-            ttl=timedelta(seconds=1),
-        )
-        assert await cache.get(cache_key) == "search-key"
-
-        traveller.shift(timedelta(seconds=2))
-        assert await cache.get(cache_key) is None
+    assert failed.value.status_code == 503
+    assert failed.value.detail == "Search is unavailable"
 
 
 async def test_flush_dispatches_each_event_once(asynctasq_dispatcher: AsyncMock) -> None:

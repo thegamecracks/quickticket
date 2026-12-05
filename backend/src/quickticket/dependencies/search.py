@@ -1,6 +1,7 @@
 """Dependencies for search settings, the search-only key, and event indexing.
 
-The search key is cached between webservers to save requests to Meilisearch.
+The search key is cached between webservers through
+:func:`quickticket.cache.cached_fetch` to save requests to Meilisearch.
 
 The request-scoped indexer records changed entities and dispatches their
 sync tasks at the end of responses.
@@ -10,12 +11,12 @@ sync tasks at the end of responses.
 import logging
 from collections.abc import AsyncGenerator
 from datetime import timedelta
+from functools import partial
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import Depends, HTTPException
 
-from quickticket.cache import cache_error_message, cache_mark_failed
+from quickticket.cache import FetchFailed, cache_key, cached_fetch
 from quickticket.dependencies.cache import CacheDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.models import Event, EventID
@@ -29,16 +30,13 @@ from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 
 __all__ = (
-    "SEARCH_KEY_ERROR_TTL",
     "SEARCH_KEY_TTL",
     "SearchIndexer",
     "SearchIndexerDep",
     "SearchKeyDep",
-    "SearchKeyTTLDep",
     "SearchSettingsDep",
     "get_search_indexer",
     "get_search_key",
-    "get_search_key_ttl",
     "get_search_settings",
 )
 
@@ -46,9 +44,6 @@ log = logging.getLogger(__name__)
 
 SEARCH_KEY_TTL = timedelta(minutes=1)
 """How long a fetched search-only key is reused."""
-
-SEARCH_KEY_ERROR_TTL = timedelta(minutes=1)
-"""How long a failed key fetch is remembered before retrying."""
 
 
 async def get_search_settings(settings: SettingsDep) -> SearchSettings:
@@ -58,65 +53,41 @@ async def get_search_settings(settings: SettingsDep) -> SearchSettings:
     return settings.search
 
 
-async def get_search_key_ttl() -> timedelta:
-    """Return how long a fetched search-only key is reused."""
-    return SEARCH_KEY_TTL
+async def _fetch_search_key(search: SearchSettings) -> str:
+    try:
+        async with SearchRequest.open(search, retry=NO_RETRY) as request:
+            return await SearchProvisioner(request=request).read_key()
+    except SearchKeyError as exc:
+        raise FetchFailed(f"Failed to fetch the search-only API key: {exc}") from exc
 
 
-async def _get_search_cache_key(search: SearchSettingsDep) -> str:
-    # Scopes the cached key to the instance it was fetched from, so two
-    # deployments sharing a cache cannot hand out each other's key.
-    return f"search/{quote(str(search.url), '')}/key"
-
-
-async def get_search_key(
-    cache: CacheDep,
-    cache_key: _SearchCacheKeyDep,
-    search: SearchSettingsDep,
-    ttl: SearchKeyTTLDep,
-) -> str:
+async def get_search_key(cache: CacheDep, search: SearchSettingsDep) -> str:
     """Return the search-only API key that clients authenticate with.
 
     The key is the same for every worker and request, so it is shared through
     the cache instead of being fetched by each process: Meilisearch derives the
-    value from the master key, and a fetch costs a round trip. A failed fetch
-    is cached too, so a down instance is probed once per
-    :data:`SEARCH_KEY_ERROR_TTL` rather than on every request.
+    value from the master key, and a fetch costs a round trip.
 
     :param cache: The cache holding the key between fetches.
-    :param cache_key: The key the cached value is stored under.
     :param search: The search settings identifying the Meilisearch instance.
-    :param ttl: How long a fetched key is reused before it is fetched again.
     :returns: The search-only API key.
     :raises HTTPException: If the key cannot be fetched from Meilisearch.
     """
-    cached = await cache.get(cache_key)
-    if (error := cache_error_message(cached)) is not None:
-        log.warning("Search is unavailable: %s", error)
-        raise HTTPException(503, "Search is unavailable")
-    if isinstance(cached, str):
-        return cached
-
-    try:
-        async with SearchRequest.open(search, retry=NO_RETRY) as request:
-            key = await SearchProvisioner(request=request).read_key()
-    except SearchKeyError as exc:
-        await cache_mark_failed(
-            cache,
-            cache_key,
-            f"Failed to fetch the search-only API key: {exc}",
-            expiry=SEARCH_KEY_ERROR_TTL,
-        )
-        raise HTTPException(503, "Search is unavailable") from exc
-
-    await cache.set(cache_key, key, expiry=ttl)
-    return key
+    return await cached_fetch(
+        cache,
+        # Scopes the key to the instance it was fetched from, so two deployments
+        # sharing a cache cannot hand out each other's key.
+        key=cache_key("search", str(search.url), "key"),
+        ttl=SEARCH_KEY_TTL,
+        fetch=partial(_fetch_search_key, search),
+        parse=str,
+        status=503,
+        detail="Search is unavailable",
+    )
 
 
 SearchSettingsDep = Annotated[SearchSettings, Depends(get_search_settings)]
-SearchKeyTTLDep = Annotated[timedelta, Depends(get_search_key_ttl)]
 SearchKeyDep = Annotated[str, Depends(get_search_key)]
-_SearchCacheKeyDep = Annotated[str, Depends(_get_search_cache_key)]
 
 
 class SearchIndexer:

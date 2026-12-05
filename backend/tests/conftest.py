@@ -1,9 +1,9 @@
 """Shared fixtures and helpers for the test suite."""
 
-from collections.abc import AsyncGenerator, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
 from io import BytesIO
 from typing import Any
@@ -29,7 +29,9 @@ from sqlalchemy.ext.asyncio import (
 from time_machine import Traveller
 
 from quickticket.app import create_app_from_settings
+from quickticket.cache import Cache
 from quickticket.dependencies.auth import get_user
+from quickticket.dependencies.cache import get_cache
 from quickticket.dependencies.db import (
     AsyncEngineFactory,
     AsyncSessionDep,
@@ -37,7 +39,6 @@ from quickticket.dependencies.db import (
     get_async_sessionmaker,
 )
 from quickticket.dependencies.images import MIN_FILESIZE
-from quickticket.dependencies.search import get_search_key_ttl
 from quickticket.dependencies.state import get_http_client, get_settings
 from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import Base, Location, Point, User
@@ -57,6 +58,9 @@ from tests.dataset import Dataset, create_test_models
 
 MakeTraveller = Callable[[datetime], Traveller]
 """Freeze the clock at the given instant and return the new traveller."""
+
+MakeCache = Callable[[], Awaitable[Cache]]
+"""Build the in-memory cache the app uses between fetches."""
 
 
 def isoformat(dt: datetime) -> str:
@@ -487,9 +491,22 @@ def mock_search_transport(
 
 
 @pytest.fixture
+async def make_cache(stack: AsyncExitStack) -> MakeCache:
+    """Return a factory building the in-memory cache the app uses between fetches."""
+
+    async def make() -> Cache:
+        return await get_cache(
+            state=State(),
+            stack=stack,
+            settings=Settings(_env_file=None, cache=CacheSettings(url="sqlite:///:memory:")),
+        )
+
+    return make
+
+
+@pytest.fixture
 async def use_search(
     app: FastAPI,
-    monkeypatch: pytest.MonkeyPatch,
     mock_search_transport: MockSearchTransport,
 ) -> UseSearch:
     """Configure the app's search settings, and optionally its search transport."""
@@ -498,18 +515,9 @@ async def use_search(
     def use(
         search: SearchSettings | None,
         handler: HttpHandler | None = None,
-        *,
-        ttl: timedelta | None = None,
     ) -> list[httpx2.Request]:
         settings = base.model_copy(update={"search": search})
         app.state.settings = settings
-
-        if ttl is not None:
-
-            async def get_ttl() -> timedelta:
-                return ttl
-
-            monkeypatch.setitem(app.dependency_overrides, get_search_key_ttl, get_ttl)
 
         if handler is None:
             return []
