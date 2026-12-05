@@ -1,6 +1,22 @@
 import { type InstantMeiliSearchInstance, instantMeiliSearch } from '@meilisearch/instant-meilisearch';
 import { useMemo } from 'react';
 import { useGetSearchConfig } from '../api';
+import { apiErrorStatus } from './apiErrors';
+
+/** `501` from `GET /api/search/config`: the deployment has no search settings. */
+const SEARCH_NOT_CONFIGURED = 501;
+
+/** TanStack Query's default, kept for failures that may be transient. */
+const CONFIG_RETRIES = 3;
+
+/**
+ * An unconfigured deployment answers `501` every time, so retrying it only
+ * delays the fallback and fills the network log. Everything else (backend
+ * restarting, Meilisearch briefly down) keeps the default retries.
+ */
+function shouldRetryConfig(failureCount: number, error: unknown): boolean {
+  return apiErrorStatus(error) !== SEARCH_NOT_CONFIGURED && failureCount < CONFIG_RETRIES;
+}
 
 /**
  * One client per Meilisearch config, kept for the app's lifetime: the adapter
@@ -37,7 +53,9 @@ export type SearchClientState = {
  * failure message while `isError`.
  */
 export function useSearchClient(): SearchClientState {
-  const { data, isPending, isError, error, refetch } = useGetSearchConfig();
+  const { data, isPending, isError, error, refetch } = useGetSearchConfig({
+    query: { retry: shouldRetryConfig },
+  });
 
   const searchClient = useMemo(() => (data ? getSearchClient(data.url, data.api_key) : undefined), [data]);
 

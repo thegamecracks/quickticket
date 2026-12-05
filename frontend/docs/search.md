@@ -92,6 +92,11 @@ exists.
   (`ERROR_TTL`), so the config can keep answering `200` after Meilisearch
   stops. The browser then fails on `multi-search` and the page falls back with
   the notice instead of silently.
+- **An unconfigured backend is not retried.** With no search settings in the
+  environment the config answers `501 Search is not configured (.env)`, which
+  `useSearchClient()` treats as terminal: one request, then the fallback. A
+  `503` (or any failure without a status) keeps TanStack Query's default
+  retries, because it may be a restart rather than a missing setting.
 - **The notice needs a user action.** "Try again" refetches the config and
   remounts the search UI with the adapter's response cache cleared; a failed
   fetch is remembered for a minute, so retrying immediately after starting the
