@@ -13,7 +13,11 @@ import pytest
 from fastapi import HTTPException
 
 from quickticket.cache import cache_key
-from quickticket.dependencies.auth.provider import get_openid_provider
+from quickticket.dependencies.auth.provider import (
+    get_openid_provider,
+    get_openid_provider_jwks,
+)
+from quickticket.oauth import OpenIDProvider
 from quickticket.settings import OpenIDSettings, Settings
 from tests.conftest import HttpHandler, MakeCache
 
@@ -27,6 +31,26 @@ DISCOVERY: dict[str, Any] = {
     "id_token_signing_alg_values_supported": ["RS256"],
 }
 """Discovery document for a provider that never needs to be contacted."""
+
+JWKS: dict[str, Any] = {
+    "keys": [
+        {
+            "kty": "RSA",
+            "kid": "test-key",
+            "use": "sig",
+            "alg": "RS256",
+            "n": (
+                "2gV6LrS4g6mLcSpXV2TNmKGEqvsA2GMwzEV97xZ8_AIutl_DJ51a2-VGlEGVUScWlT8jiWksrtg"
+                "Er43teA_6YfItgjbm-LhvDwWNamR3YTE1f3qcEUGdSHEeGvXT5OnL69_nSOe-ijlCqY7zpLkde571v"
+                "st6ZrF86YH-2Kw1TuyfgX3dQdQr78gfyxmVUEkvomXsyN7M17fsOtuYws5NVZtHsE12N4CGKPvgTuf"
+                "bZJo0LC9NOHqzPE5-7LsIPYQpl_DpWFVeJontGzAxGL7d_b_cQQiF-rpUg5MLZ3cNkPXtCizGKVpO"
+                "FsKSnUYgo6iqChPwaDJmjyr7dpcTMkrmUQ"
+            ),
+            "e": "AQAB",
+        },
+    ],
+}
+"""Signing keys for a provider that never needs to be contacted."""
 
 
 @pytest.fixture
@@ -55,6 +79,21 @@ def make_http(handler: HttpHandler) -> tuple[httpx2.AsyncClient, list[httpx2.Req
 def discovery_key(settings: Settings) -> str:
     assert settings.openid is not None
     return cache_key("openid", str(settings.openid.discovery_url), "discovery")
+
+
+def jwks_key(settings: Settings) -> str:
+    assert settings.openid is not None
+    return cache_key("openid", str(settings.openid.discovery_url), "jwks")
+
+
+def make_provider(settings: Settings) -> OpenIDProvider:
+    openid = settings.openid
+    assert openid is not None
+    return OpenIDProvider(
+        client_id=openid.client_id,
+        client_secret=openid.client_secret,
+        discovery=DISCOVERY,
+    )
 
 
 async def test_get_openid_provider_fetches_and_caches_discovery(
@@ -156,6 +195,145 @@ async def test_get_openid_provider_requires_configuration(make_cache: MakeCache)
     async with http:
         with pytest.raises(HTTPException) as failed:
             await get_openid_provider(http=http, cache=cache, settings=Settings(_env_file=None))
+
+    assert failed.value.status_code == 500
+    assert failed.value.detail == "OpenID is not configured (.env)"
+
+
+async def test_get_openid_provider_jwks_fetches_and_caches_keys(
+    settings: Settings,
+    make_cache: MakeCache,
+) -> None:
+    http, requests = make_http(lambda request: httpx2.Response(200, json=JWKS))
+    cache = await make_cache()
+    provider = make_provider(settings)
+
+    async with http:
+        keys = await get_openid_provider_jwks(
+            cache=cache,
+            http=http,
+            provider=provider,
+            settings=settings,
+        )
+        reused = await get_openid_provider_jwks(
+            cache=cache,
+            http=http,
+            provider=provider,
+            settings=settings,
+        )
+
+    assert [key.kid for key in keys.keys] == ["test-key"]
+    assert [key.kid for key in reused.keys] == ["test-key"]
+    assert len(requests) == 1
+    assert str(requests[0].url) == str(provider.discovery.jwks_uri)
+
+
+async def test_get_openid_provider_jwks_caches_failures(
+    settings: Settings,
+    make_cache: MakeCache,
+) -> None:
+    http, requests = make_http(lambda request: httpx2.Response(503))
+    cache = await make_cache()
+    provider = make_provider(settings)
+
+    async with http:
+        with pytest.raises(HTTPException) as failed:
+            await get_openid_provider_jwks(
+                cache=cache,
+                http=http,
+                provider=provider,
+                settings=settings,
+            )
+
+        assert failed.value.status_code == 500
+        assert failed.value.detail == "OpenID provider is unavailable"
+
+        marker = await cache.get(jwks_key(settings))
+        assert isinstance(marker, str)
+        assert marker.startswith("ERROR: ")
+        assert "HTTP 503" in marker
+
+        # While the marker lives, the keys are not fetched again.
+        with pytest.raises(HTTPException):
+            await get_openid_provider_jwks(
+                cache=cache,
+                http=http,
+                provider=provider,
+                settings=settings,
+            )
+
+    assert len(requests) == 1
+
+
+async def test_get_openid_provider_jwks_rejects_unsupported_keys(
+    settings: Settings,
+    make_cache: MakeCache,
+) -> None:
+    http, requests = make_http(
+        lambda request: httpx2.Response(200, json={"keys": [{"kty": "unsupported"}]}),
+    )
+    cache = await make_cache()
+    provider = make_provider(settings)
+
+    async with http:
+        with pytest.raises(HTTPException) as failed:
+            await get_openid_provider_jwks(
+                cache=cache,
+                http=http,
+                provider=provider,
+                settings=settings,
+            )
+
+    assert failed.value.status_code == 500
+    assert failed.value.detail == "OpenID provider is unavailable"
+    marker = await cache.get(jwks_key(settings))
+    assert isinstance(marker, str)
+    assert "no supported JWKs found" in marker
+    assert len(requests) == 1
+
+
+async def test_get_openid_provider_jwks_rejects_malformed_jwks(
+    settings: Settings,
+    make_cache: MakeCache,
+) -> None:
+    http, requests = make_http(lambda request: httpx2.Response(200, text="not json"))
+    cache = await make_cache()
+    provider = make_provider(settings)
+
+    async with http:
+        with pytest.raises(HTTPException) as failed:
+            await get_openid_provider_jwks(
+                cache=cache,
+                http=http,
+                provider=provider,
+                settings=settings,
+            )
+
+    assert failed.value.status_code == 500
+    marker = await cache.get(jwks_key(settings))
+    assert isinstance(marker, str)
+    assert "malformed response" in marker
+    assert len(requests) == 1
+
+
+async def test_get_openid_provider_jwks_requires_configuration(make_cache: MakeCache) -> None:
+    http, _ = make_http(lambda request: httpx2.Response(200, json=JWKS))
+    cache = await make_cache()
+    settings = Settings(_env_file=None)
+    provider = OpenIDProvider(
+        client_id="test-client",
+        client_secret="test-secret",  # noqa: S106
+        discovery=DISCOVERY,
+    )
+
+    async with http:
+        with pytest.raises(HTTPException) as failed:
+            await get_openid_provider_jwks(
+                cache=cache,
+                http=http,
+                provider=provider,
+                settings=settings,
+            )
 
     assert failed.value.status_code == 500
     assert failed.value.detail == "OpenID is not configured (.env)"
