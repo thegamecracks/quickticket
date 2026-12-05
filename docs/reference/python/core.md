@@ -5,6 +5,8 @@ Application composition, configuration, and process entry points.
 ::: quickticket.app
 
 ::: quickticket.cache
+    options:
+      show_submodules: true
 
 ::: quickticket.cli
 
