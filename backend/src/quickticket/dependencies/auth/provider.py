@@ -32,7 +32,7 @@ def _raise_missing_openid_settings() -> NoReturn:
     log.error(
         "OpenID is not configured; do you have the BACKEND__OPENID__* environment variables set?",
     )
-    raise HTTPException(500, "OpenID is not configured (.env)")
+    raise HTTPException(501, "OpenID is not configured (.env)")
 
 
 async def get_openid_provider(

@@ -197,7 +197,7 @@ async def test_get_openid_provider_requires_configuration(make_cache: MakeCache)
         with pytest.raises(HTTPException) as failed:
             await get_openid_provider(http=http, cache=cache, settings=Settings(_env_file=None))
 
-    assert failed.value.status_code == 500
+    assert failed.value.status_code == 501
     assert failed.value.detail == "OpenID is not configured (.env)"
 
 
@@ -336,5 +336,5 @@ async def test_get_openid_provider_jwks_requires_configuration(make_cache: MakeC
                 settings=settings,
             )
 
-    assert failed.value.status_code == 500
+    assert failed.value.status_code == 501
     assert failed.value.detail == "OpenID is not configured (.env)"
