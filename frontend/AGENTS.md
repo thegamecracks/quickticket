@@ -40,7 +40,11 @@ verified in the browser (`bun run dev`).
   promote it to `src/components/`.
 - `VITE_GOOGLE_MAPS_API_KEY` / `VITE_GOOGLE_MAPS_MAP_ID` configure maps.
 
-## Docs
+## Deeper docs
+
+- Testing InstantSearch / Meilisearch on frontend → [`docs/search.md`](docs/search.md).
+
+## Library docs
 
 - Orval: https://orval.dev/llms.txt
 - TanStack Query: https://tanstack.com/query/latest/llms.txt
