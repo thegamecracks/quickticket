@@ -1,4 +1,10 @@
-"""Cache backends for storing short-lived key-value data."""
+"""Backends for storing short-lived key-value data.
+
+A backend is a key-value store with an optional expiry per value. Which backend
+an application uses is decided from its cache URL, and the failure-marker
+protocol layered over these stores lives in :mod:`quickticket.cache.fetch`.
+
+"""
 
 import logging
 from datetime import UTC, datetime, timedelta
@@ -7,6 +13,14 @@ from typing import Any, Protocol, Self
 
 import aiosqlite
 from redis.asyncio import Redis
+
+__all__ = (
+    "Cache",
+    "RedisCache",
+    "SQLiteCache",
+    "cache_error_message",
+    "cache_mark_failed",
+)
 
 log = logging.getLogger(__name__)
 
