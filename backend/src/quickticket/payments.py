@@ -27,7 +27,7 @@ from quickticket.models import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from quickticket.dependencies.stripe import StripeService
+    from quickticket.dependencies.stripe import StripeGateway
     from quickticket.models import User
 
 __all__ = (
@@ -131,7 +131,7 @@ def build_checkout_session_params(
 
 async def complete_purchase_order(
     session: AsyncSession,
-    stripe: StripeService,
+    stripe: StripeGateway,
     checkout_session: Mapping[str, Any],
 ) -> PurchaseOrder | None:
     """Fulfill a purchase order after its Stripe checkout session was paid.
@@ -248,7 +248,7 @@ async def _get_order_by_session_id(
 
 async def _fail_and_refund(
     session: AsyncSession,
-    stripe: StripeService,
+    stripe: StripeGateway,
     order: PurchaseOrder,
 ) -> None:
     order.status = PurchaseOrderStatus.FAILED

@@ -19,7 +19,7 @@ from tests.fixtures.auth import AuthController
 from tests.fixtures.payments import (
     FAKE_CHECKOUT_SESSION_ID,
     FAKE_CHECKOUT_SESSION_URL,
-    StubStripeClient,
+    StubStripeGateway,
     create_paid_event,
 )
 
@@ -53,7 +53,7 @@ async def _post_checkout(
 async def test_create_checkout(
     client: AsyncClient,
     auth: AuthController,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -112,7 +112,7 @@ async def test_create_checkout(
 
 async def test_create_checkout_reserves_capacity(
     client: AsyncClient,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session, max_attendees=2)
@@ -128,7 +128,7 @@ async def test_create_checkout_reserves_capacity(
 async def test_create_checkout_ignores_stale_pending_orders(
     client: AsyncClient,
     auth: AuthController,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """A lost expiry webhook cannot permanently shrink availability.
@@ -158,7 +158,7 @@ async def test_create_checkout_ignores_stale_pending_orders(
 async def test_create_checkout_for_free_event(
     client: AsyncClient,
     auth: AuthController,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """Free events also go through Stripe as no-cost orders.
@@ -187,7 +187,7 @@ async def test_create_checkout_for_free_event(
 
 async def test_create_checkout_rejects_ended_event(
     client: AsyncClient,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     now = datetime.now(UTC)
@@ -204,7 +204,7 @@ async def test_create_checkout_rejects_ended_event(
 
 async def test_create_checkout_rejects_missing_event(
     client: AsyncClient,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
 ) -> None:
     """Event IDs come from the body, so a missing event is a 400, not a 404."""
     response = await _post_checkout(client, NONEXISTENT_UUID, quantity=1)
@@ -213,7 +213,7 @@ async def test_create_checkout_rejects_missing_event(
 
 async def test_create_checkout_rejects_invalid_quantity(
     client: AsyncClient,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     event = await create_paid_event(make_session)
@@ -228,7 +228,7 @@ async def test_create_checkout_rejects_invalid_quantity(
 async def test_get_purchase_order(
     client: AsyncClient,
     auth: AuthController,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -251,7 +251,7 @@ async def test_get_purchase_order(
 
 async def test_get_purchase_order_not_found(
     client: AsyncClient,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
 ) -> None:
     response = await client.get(f"/api/payments/purchase-orders/{NONEXISTENT_UUID}")
     assert response.status_code == 404
@@ -260,7 +260,7 @@ async def test_get_purchase_order_not_found(
 async def test_get_purchase_order_requires_ownership(
     client: AsyncClient,
     auth: AuthController,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     assert auth.user is not None
@@ -291,7 +291,7 @@ async def test_get_purchase_order_requires_ownership(
 async def test_pending_orders_dont_count_issued_tickets(
     client: AsyncClient,
     auth: AuthController,
-    stripe_stub: StubStripeClient,
+    stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
     """A pending order's tickets are only counted once it completes."""

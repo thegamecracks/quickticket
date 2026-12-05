@@ -5,8 +5,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from hmac import new as hmac_new
-from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -14,9 +13,10 @@ from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
 )
-from stripe import StripeClient
+from stripe import Event as StripeEvent, Webhook as StripeWebhook
+from stripe.checkout import Session
 
-from quickticket.dependencies.stripe import StripeService, get_stripe_service
+from quickticket.dependencies.stripe import CheckoutSessionParams, StripeGateway, get_stripe_service
 from quickticket.models import (
     Event,
     Money,
@@ -26,76 +26,57 @@ from quickticket.models import (
 
 WEBHOOK_TEST_SECRET = "whsec_test_signing_secret"  # noqa: S105
 
+FAKE_API_KEY = "sk_test_stripe_stub"
 FAKE_CHECKOUT_SESSION_ID = "cs_test_0001"
 FAKE_CHECKOUT_SESSION_URL = "https://checkout.stripe.com/c/pay/test_session"
 
 
-class _StubSessions:
-    """Canned ``v1.checkout.sessions`` responses."""
+class StubStripeGateway:
+    """A :class:`StripeGateway` double used by payments and webhook route tests.
 
-    def __init__(self, stub: StubStripeClient) -> None:
-        self._stub = stub
-
-    async def create_async(self, params: Mapping[str, Any]) -> Any:
-        self._stub.sessions_created += 1
-        self._stub.created_params.append(dict(params))
-        return SimpleNamespace(
-            id=f"cs_test_{self._stub.sessions_created:04d}",
-            url=FAKE_CHECKOUT_SESSION_URL,
-        )
-
-
-class _StubCheckout:
-    def __init__(self, stub: StubStripeClient) -> None:
-        self.sessions = _StubSessions(stub)
-
-
-class _StubRefunds:
-    """Records ``v1.refunds`` calls instead of refunding anything."""
-
-    def __init__(self, stub: StubStripeClient) -> None:
-        self._stub = stub
-
-    async def create_async(
-        self,
-        params: Mapping[str, Any],
-        options: Mapping[str, Any] | None = None,
-    ) -> Any:
-        self._stub.refunded_payment_intents.append(params["payment_intent"])
-        self._stub.refund_idempotency_keys.append((options or {}).get("idempotency_key"))
-
-
-class _StubV1:
-    def __init__(self, stub: StubStripeClient) -> None:
-        self.checkout = _StubCheckout(stub)
-        self.refunds = _StubRefunds(stub)
-
-
-class StubStripeClient:
-    """A StripeClient double used by payments and webhook route tests.
-
-    The real :class:`StripeService` wraps this client, so the service under
-    test is exactly the production class: checkout session creation returns
-    a canned fake session, refunds are recorded instead of sent, and webhook
-    signature verification still uses the real implementation with the test
-    signing secret.
+    Satisfies the gateway protocol structurally, so the fixture's typed
+    assignment is the checked seam between this stub and the payments
+    feature's Stripe contract. Checkout session creation records the typed
+    params, refunds are recorded instead of sent, and webhook signatures are
+    still verified with the real SDK against the test signing secret. The
+    production ``StripeService`` is not part of this seam; its methods are
+    thin forwards around the SDK client, and its param contract is exercised
+    through ``to_sdk_params`` when recording.
     """
 
     def __init__(self) -> None:
         self.sessions_created = 0
-        self.created_params: list[dict[str, Any]] = []
+        self.created_params: list[Mapping[str, Any]] = []
         self.refunded_payment_intents: list[str] = []
         self.refund_idempotency_keys: list[str | None] = []
-        self.v1 = _StubV1(self)
+
+    async def create_checkout_session(self, params: CheckoutSessionParams) -> Session:
+        self.sessions_created += 1
+        self.created_params.append(params.to_sdk_params())
+        return Session.construct_from(
+            {
+                "id": f"cs_test_{self.sessions_created:04d}",
+                "object": "checkout.session",
+                "url": FAKE_CHECKOUT_SESSION_URL,
+            },
+            FAKE_API_KEY,
+        )
+
+    def construct_event(self, payload: bytes, signature: str | None) -> StripeEvent:
+        return StripeWebhook.construct_event(payload, signature, WEBHOOK_TEST_SECRET)
+
+    async def refund_payment_intent(self, payment_intent_id: str, *, idempotency_key: str) -> None:
+        self.refunded_payment_intents.append(payment_intent_id)
+        self.refund_idempotency_keys.append(idempotency_key)
 
 
 @pytest.fixture
-async def stripe_stub(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> StubStripeClient:
-    """Override the Stripe dependency with a real service over this stub client."""
-    stub = StubStripeClient()
-    # The stub duck-types the client; the cast asserts the test seam.
-    service = StripeService(client=cast(StripeClient, stub), webhook_secret=WEBHOOK_TEST_SECRET)
-    monkeypatch.setitem(app.dependency_overrides, get_stripe_service, lambda: service)
+async def stripe_stub(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> StubStripeGateway:
+    """Override the Stripe dependency with this gateway stub."""
+    stub = StubStripeGateway()
+    # The checked seam: if the stub drifts from the protocol, ty flags this line.
+    gateway: StripeGateway = stub
+    monkeypatch.setitem(app.dependency_overrides, get_stripe_service, lambda: gateway)
     return stub
 
 

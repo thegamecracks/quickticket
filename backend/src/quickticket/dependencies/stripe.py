@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Annotated, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal, Protocol, cast
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,12 +22,37 @@ __all__ = (
     "CheckoutSessionParams",
     "CheckoutSessionPriceData",
     "CheckoutSessionProductData",
+    "StripeGateway",
     "StripeService",
     "StripeServiceDep",
     "get_stripe_service",
 )
 
 log = logging.getLogger(__name__)
+
+
+class StripeGateway(Protocol):
+    """What the payments feature needs from Stripe, as an interface.
+
+    :class:`StripeService` is the production implementation; it satisfies this
+    protocol structurally, without inheriting from it. Tests substitute stubs
+    that satisfy it the same way, which keeps them decoupled from
+    :class:`stripe.StripeClient` and checked against this contract at the two
+    seams: :func:`get_stripe_service`'s return type, and the test fixture's
+    assignment.
+    """
+
+    async def create_checkout_session(self, params: CheckoutSessionParams) -> Session:
+        """Create a checkout session for the given typed parameters."""
+        ...
+
+    def construct_event(self, payload: bytes, signature: str | None) -> Event:
+        """Verify a webhook signature and parse the event, or raise."""
+        ...
+
+    async def refund_payment_intent(self, payment_intent_id: str, *, idempotency_key: str) -> None:
+        """Refund a captured payment intent in full."""
+        ...
 
 
 class CheckoutSessionProductData(BaseModel):
@@ -145,14 +170,14 @@ class StripeService:
         )
 
 
-async def get_stripe_service(state: StateDep, settings: SettingsDep) -> StripeService:
+async def get_stripe_service(state: StateDep, settings: SettingsDep) -> StripeGateway:
     """Return the app-wide Stripe service, creating it on first use.
 
     The service wraps a :class:`stripe.StripeClient` whose connection pool
     is worth reusing, so it is cached on the app state rather than rebuilt
     per request.
     """
-    service = cast(StripeService | None, getattr(state, "stripe_service", None))
+    service = cast(StripeGateway | None, getattr(state, "stripe_service", None))
     if service is not None:
         return service
 
@@ -169,4 +194,4 @@ async def get_stripe_service(state: StateDep, settings: SettingsDep) -> StripeSe
     return service
 
 
-StripeServiceDep = Annotated[StripeService, Depends(get_stripe_service)]
+StripeServiceDep = Annotated[StripeGateway, Depends(get_stripe_service)]
