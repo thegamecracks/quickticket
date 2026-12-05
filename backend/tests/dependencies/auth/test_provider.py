@@ -19,7 +19,8 @@ from quickticket.dependencies.auth.provider import (
 )
 from quickticket.oauth import OpenIDProvider
 from quickticket.settings import OpenIDSettings, Settings
-from tests.conftest import HttpHandler, MakeCache
+from tests.fixtures.cache import MakeCache
+from tests.fixtures.http import HttpHandler
 
 DISCOVERY: dict[str, Any] = {
     "issuer": "https://idp.example",

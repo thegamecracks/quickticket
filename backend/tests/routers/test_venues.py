@@ -19,13 +19,11 @@ from quickticket.models import (
     VenueID,
 )
 from quickticket.routers.venues import VENUE_LIMIT
-from tests.conftest import (
-    AuthController,
-    DatasetLoader,
-    assert_validation_error,
-    isoformat,
-)
 from tests.dataset import Dataset
+from tests.fixtures.assertions import assert_validation_error
+from tests.fixtures.auth import AuthController
+from tests.fixtures.dataset import DatasetLoader
+from tests.fixtures.time import isoformat
 
 
 async def test_get_venues(

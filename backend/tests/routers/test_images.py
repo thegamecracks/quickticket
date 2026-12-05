@@ -35,7 +35,8 @@ from quickticket.models import (
     User,
     Venue,
 )
-from tests.conftest import AuthController, MakeTraveller
+from tests.fixtures.auth import AuthController
+from tests.fixtures.time import MakeTraveller
 
 ENTITY_CLASSES = pytest.mark.parametrize("entity_cls", [Venue, Event], ids=["venue", "event"])
 IMAGE_KINDS = pytest.mark.parametrize("kind", ["banner", "thumbnail"])

@@ -23,7 +23,7 @@ from quickticket.dependencies.state import get_settings
 from quickticket.models import OpenIDIdentity, User
 from quickticket.oauth import OAuth2Client, OpenIDProvider, TokenExchangeResponse
 from quickticket.settings import FrontendSettings, OpenIDSettings, Settings
-from tests.conftest import AuthController
+from tests.fixtures.auth import AuthController
 
 DISCOVERY = {
     "issuer": "https://idp.example",

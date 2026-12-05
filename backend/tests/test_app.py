@@ -19,7 +19,7 @@ from quickticket.settings import (
     SecuritySettings,
     Settings,
 )
-from tests.conftest import create_base_app
+from tests.fixtures.app import create_base_app
 
 
 @pytest.fixture(scope="session")
