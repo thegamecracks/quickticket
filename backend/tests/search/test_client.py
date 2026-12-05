@@ -36,8 +36,8 @@ async def test_attempt_retries_server_errors() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(503, "unavailable"))
 
-    async with make_client(fake, retry=RETRY) as client:
-        key = await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=RETRY)
+    key = await client.read_key(SEARCH_KEY_UID)
 
     assert key.key == "search-key"
     assert fake.calls == [("get_key", SEARCH_KEY_UID), ("get_key", SEARCH_KEY_UID)]
@@ -47,8 +47,8 @@ async def test_attempt_retries_rate_limits() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(429, "too_many_requests"))
 
-    async with make_client(fake, retry=RETRY) as client:
-        await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=RETRY)
+    await client.read_key(SEARCH_KEY_UID)
 
     assert len(fake.calls) == 2
 
@@ -57,8 +57,8 @@ async def test_attempt_retries_transport_errors() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchUnavailable("Connection refused"))
 
-    async with make_client(fake, retry=RETRY) as client:
-        await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=RETRY)
+    await client.read_key(SEARCH_KEY_UID)
 
     assert len(fake.calls) == 2
 
@@ -67,9 +67,9 @@ async def test_attempt_rejects_a_permanent_failure() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(400, "invalid_api_key"))
 
-    async with make_client(fake, retry=RETRY) as client:
-        with pytest.raises(SearchKeyError, match="Failed to get API key"):
-            await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=RETRY)
+    with pytest.raises(SearchKeyError, match="Failed to get API key"):
+        await client.read_key(SEARCH_KEY_UID)
 
     assert len(fake.calls) == 1
 
@@ -79,38 +79,38 @@ async def test_attempt_reports_the_failure_that_outlasted_the_deadline() -> None
     fake.fail_next("get_key", SearchRejected(500, "internal"))
     fake.fail_next("get_key", SearchRejected(500, "internal"))
 
-    async with make_client(fake, retry=EXHAUSTED) as client:
-        with pytest.raises(SearchError, match=r"Failed to get API key.*after 2 attempts"):
-            await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=EXHAUSTED)
+    with pytest.raises(SearchError, match=r"Failed to get API key.*after 2 attempts"):
+        await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_attempt_without_retry_sends_one_request() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(500, "internal"))
 
-    async with make_client(fake, retry=NO_RETRY) as client:
-        with pytest.raises(SearchError, match="Failed to get API key"):
-            await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=NO_RETRY)
+    with pytest.raises(SearchError, match="Failed to get API key"):
+        await client.read_key(SEARCH_KEY_UID)
 
     assert len(fake.calls) == 1
 
 
 async def test_find_key_returns_none_for_a_missing_key() -> None:
-    async with make_client(FakeSearchBackend()) as client:
-        assert await client.find_key(SEARCH_KEY_UID) is None
+    client = make_client(FakeSearchBackend())
+    assert await client.find_key(SEARCH_KEY_UID) is None
 
 
 async def test_read_key_raises_for_a_missing_key() -> None:
-    async with make_client(FakeSearchBackend()) as client:
-        with pytest.raises(SearchKeyError, match="does not exist"):
-            await client.read_key(SEARCH_KEY_UID)
+    client = make_client(FakeSearchBackend())
+    with pytest.raises(SearchKeyError, match="does not exist"):
+        await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_create_key_returns_false_for_a_concurrent_creation() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
 
-    async with make_client(fake, retry=RETRY) as client:
-        created = await client.create_key(DEFAULT_SEARCH_KEY_SPEC)
+    client = make_client(fake, retry=RETRY)
+    created = await client.create_key(DEFAULT_SEARCH_KEY_SPEC)
 
     assert created is False
     assert fake.calls == [("create_key", DEFAULT_SEARCH_KEY_SPEC)]
@@ -120,9 +120,9 @@ async def test_attempt_rejects_an_unexpected_conflict() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("update_key", SearchRejected(409, "conflict"))
 
-    async with make_client(fake, retry=RETRY) as client:
-        with pytest.raises(SearchKeyError, match="Failed to update API key"):
-            await client.update_key(KeyUpdate(key=SEARCH_KEY_UID, name="New name"))
+    client = make_client(fake, retry=RETRY)
+    with pytest.raises(SearchKeyError, match="Failed to update API key"):
+        await client.update_key(KeyUpdate(key=SEARCH_KEY_UID, name="New name"))
 
     assert len(fake.calls) == 1
 
@@ -131,26 +131,26 @@ async def test_attempt_rejects_a_master_key_problem() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchRejected(401, "The provided API key is invalid."))
 
-    async with make_client(fake, retry=RETRY) as client:
-        with pytest.raises(SearchKeyError, match="master API key"):
-            await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake, retry=RETRY)
+    with pytest.raises(SearchKeyError, match="master API key"):
+        await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_attempt_rejects_a_malformed_response() -> None:
     fake = FakeSearchBackend(keys={SEARCH_KEY_UID: a_key()})
     fake.fail_next("get_key", SearchInvalidResponse("uid"))
 
-    async with make_client(fake) as client:
-        with pytest.raises(SearchKeyError, match="Invalid response"):
-            await client.read_key(SEARCH_KEY_UID)
+    client = make_client(fake)
+    with pytest.raises(SearchKeyError, match="Invalid response"):
+        await client.read_key(SEARCH_KEY_UID)
 
 
 async def test_submit_waits_for_the_enqueued_task() -> None:
     fake = FakeSearchBackend()
     documents = [{"id": "event-1"}]
 
-    async with make_client(fake) as client:
-        await client.write_documents(EVENTS_INDEX_UID, documents)
+    client = make_client(fake)
+    await client.write_documents(EVENTS_INDEX_UID, documents)
 
     assert fake.calls == [
         ("add_documents", EVENTS_INDEX_UID, documents),
@@ -162,8 +162,8 @@ async def test_submit_retries_a_failed_wait() -> None:
     fake = FakeSearchBackend()
     fake.fail_next("wait_for_task", SearchUnavailable("Connection refused"))
 
-    async with make_client(fake, retry=RETRY) as client:
-        await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+    client = make_client(fake, retry=RETRY)
+    await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
 
     assert [call[0] for call in fake.calls] == [
         "add_documents",
@@ -175,17 +175,17 @@ async def test_submit_retries_a_failed_wait() -> None:
 async def test_submit_reports_a_failed_task() -> None:
     fake = FakeSearchBackend(tasks={1: TaskStatus("failed", "Invalid document")})
 
-    async with make_client(fake) as client:
-        with pytest.raises(
-            SearchDocumentError,
-            match="Failed to index documents: Invalid document",
-        ):
-            await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+    client = make_client(fake)
+    with pytest.raises(
+        SearchDocumentError,
+        match="Failed to index documents: Invalid document",
+    ):
+        await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
 
 
 async def test_submit_reports_a_canceled_task() -> None:
     fake = FakeSearchBackend(tasks={1: TaskStatus("canceled")})
 
-    async with make_client(fake) as client:
-        with pytest.raises(SearchDocumentError, match="canceled"):
-            await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])
+    client = make_client(fake)
+    with pytest.raises(SearchDocumentError, match="canceled"):
+        await client.write_documents(EVENTS_INDEX_UID, [{"id": "event-1"}])

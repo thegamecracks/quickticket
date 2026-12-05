@@ -20,8 +20,8 @@ async def test_add_indexes_batch_and_waits() -> None:
     fake = FakeSearchBackend()
     documents = [{"id": "event-1"}, {"id": "event-2"}]
 
-    async with make_index(fake) as index:
-        await index.add(documents)
+    index = make_index(fake)
+    await index.add(documents)
 
     assert fake.calls == [
         ("add_documents", EVENTS_INDEX_UID, documents),
@@ -36,9 +36,9 @@ async def test_add_indexes_batch_and_waits() -> None:
 async def test_add_reports_failed_task() -> None:
     fake = FakeSearchBackend(tasks={1: TaskStatus("failed", "Invalid document")})
 
-    async with make_index(fake) as index:
-        with pytest.raises(SearchDocumentError, match="Invalid document"):
-            await index.add([{"id": "event-1"}])
+    index = make_index(fake)
+    with pytest.raises(SearchDocumentError, match="Invalid document"):
+        await index.add([{"id": "event-1"}])
 
 
 async def test_prune_deletes_only_orphans(
@@ -52,8 +52,8 @@ async def test_prune_deletes_only_orphans(
     }
     fake = FakeSearchBackend(documents={EVENTS_INDEX_UID: documents})
 
-    async with make_index(fake) as index:
-        removed = await index.prune({"keep-1", "keep-2"})
+    index = make_index(fake)
+    removed = await index.prune({"keep-1", "keep-2"})
 
     assert removed == 1
     assert list(fake.documents[EVENTS_INDEX_UID]) == ["keep-1", "keep-2"]

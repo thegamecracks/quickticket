@@ -47,7 +47,8 @@ async def test_reindex_events_rebuilds_index_from_database(
         documents={EVENTS_INDEX_UID: {index_id: {"id": index_id} for index_id in index_ids}},
     )
 
-    async with make_index(fake) as index, make_session.begin() as session:
+    async with make_session.begin() as session:
+        index = make_index(fake)
         await reindex_events(session, index)
 
     assert fake.documents[EVENTS_INDEX_UID] == {

@@ -6,9 +6,6 @@ parses are built as dicts for the adapter's own tests.
 
 """
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
-
 from quickticket.search import (
     EVENTS_INDEX_UID,
     NO_RETRY,
@@ -34,36 +31,31 @@ RETRY = RetryPolicy(deadline=1, interval=0)
 """A retrying policy that does not sleep, for tests that count attempts."""
 
 
-@asynccontextmanager
-async def make_client(
+def make_client(
     backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
-) -> AsyncGenerator[SearchClient]:
-    """Yield a seam over the given backend."""
-    yield SearchClient(backend=backend, retry=retry)
+) -> SearchClient:
+    """Build a seam over the given backend."""
+    return SearchClient(backend=backend, retry=retry)
 
 
-@asynccontextmanager
-async def make_provisioner(
+def make_provisioner(
     backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
-) -> AsyncGenerator[SearchProvisioner]:
-    """Yield a provisioner over the given backend."""
-    async with make_client(backend, retry=retry) as client:
-        yield SearchProvisioner(client=client)
+) -> SearchProvisioner:
+    """Build a provisioner over the given backend."""
+    return SearchProvisioner(client=make_client(backend, retry=retry))
 
 
-@asynccontextmanager
-async def make_index(
+def make_index(
     backend: SearchBackend,
     *,
     retry: RetryPolicy = NO_RETRY,
-) -> AsyncGenerator[EventIndex]:
-    """Yield an events index over the given backend."""
-    async with make_client(backend, retry=retry) as client:
-        yield EventIndex(client=client)
+) -> EventIndex:
+    """Build an events index over the given backend."""
+    return EventIndex(client=make_client(backend, retry=retry))
 
 
 def existing_key(**overrides: object) -> dict[str, object]:
