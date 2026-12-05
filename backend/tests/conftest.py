@@ -385,24 +385,6 @@ MockTransport = Callable[[HttpHandler], list[httpx2.Request]]
 """Replace the app's HTTP client with a MockTransport handler."""
 
 
-def search_transport_factory(
-    transport: httpx2.MockTransport,
-) -> Callable[..., httpx2.AsyncClient]:
-    """Build the SDK's HTTP client around a mock transport.
-
-    The SDK constructs its own ``httpx2.AsyncClient``, so tests replace the
-    class it constructs instead of injecting a client.
-    """
-
-    def factory(**kwargs: Any) -> httpx2.AsyncClient:
-        # These configure the transport the SDK would build, which the mock replaces.
-        kwargs.pop("verify", None)
-        kwargs.pop("http2", None)
-        return httpx2.AsyncClient(transport=transport, **kwargs)
-
-    return factory
-
-
 @pytest.fixture
 def mock_http_client(
     app: FastAPI,
