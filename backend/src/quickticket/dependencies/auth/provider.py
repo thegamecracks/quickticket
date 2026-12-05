@@ -84,7 +84,7 @@ async def get_openid_provider(
         ttl=_PROVIDER_TTL,
         fetch=fetch_discovery,
         parse=parse_provider,
-        status=500,
+        status=503,
         detail="OpenID provider is unavailable",
     )
 
@@ -140,7 +140,7 @@ async def get_openid_provider_jwks(
         ttl=_PROVIDER_TTL,
         fetch=fetch_jwks,
         parse=parse_key_set,
-        status=500,
+        status=503,
         detail="OpenID provider is unavailable",
     )
 

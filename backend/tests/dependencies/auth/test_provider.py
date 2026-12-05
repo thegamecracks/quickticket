@@ -155,7 +155,7 @@ async def test_get_openid_provider_caches_failures(
         with pytest.raises(HTTPException) as failed:
             await get_openid_provider(http=http, cache=cache, settings=settings)
 
-        assert failed.value.status_code == 500
+        assert failed.value.status_code == 503
         assert failed.value.detail == "OpenID provider is unavailable"
 
         marker = await cache.get(discovery_key(settings))
@@ -181,7 +181,7 @@ async def test_get_openid_provider_rejects_malformed_discovery(
         with pytest.raises(HTTPException) as failed:
             await get_openid_provider(http=http, cache=cache, settings=settings)
 
-    assert failed.value.status_code == 500
+    assert failed.value.status_code == 503
     assert failed.value.detail == "OpenID provider is unavailable"
     marker = await cache.get(discovery_key(settings))
     assert isinstance(marker, str)
@@ -246,7 +246,7 @@ async def test_get_openid_provider_jwks_caches_failures(
                 settings=settings,
             )
 
-        assert failed.value.status_code == 500
+        assert failed.value.status_code == 503
         assert failed.value.detail == "OpenID provider is unavailable"
 
         marker = await cache.get(jwks_key(settings))
@@ -285,7 +285,7 @@ async def test_get_openid_provider_jwks_rejects_unsupported_keys(
                 settings=settings,
             )
 
-    assert failed.value.status_code == 500
+    assert failed.value.status_code == 503
     assert failed.value.detail == "OpenID provider is unavailable"
     marker = await cache.get(jwks_key(settings))
     assert isinstance(marker, str)
@@ -310,7 +310,7 @@ async def test_get_openid_provider_jwks_rejects_malformed_jwks(
                 settings=settings,
             )
 
-    assert failed.value.status_code == 500
+    assert failed.value.status_code == 503
     marker = await cache.get(jwks_key(settings))
     assert isinstance(marker, str)
     assert "malformed response" in marker
