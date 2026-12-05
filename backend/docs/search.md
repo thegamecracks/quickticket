@@ -133,6 +133,13 @@ state:
 - an event whose row is gone has its document deleted, so the task is already
   safe to dispatch for deletions.
 
+Every write through `EventIndex` first checks that the `events` index exists,
+and refuses with "run `quickticket search init-indexes` first" when it does not.
+Meilisearch would otherwise create the index from the first document it
+receives, leaving it with default settings until someone provisions it.
+Existence is all the check can see: Meilisearch does not record how an index was
+created, and the primary key it infers from a document matches the spec.
+
 The remaining race is a task that reads, stalls, and then writes landing after a
 task that read newer state. The window is one task's preemption between its read
 and its write.
@@ -160,9 +167,8 @@ document, and callers cannot forget the relationships.
 ### Rebuilding the events index
 
 `quickticket search reindex` rebuilds the `events` index from the database. It
-refuses to run when the index does not exist, because Meilisearch would
-otherwise create it from the first document it receives with default settings;
-run `search init-indexes` first.
+needs no guard of its own: every document it writes and the prune at the end go
+through `EventIndex`, which refuses when the index does not exist.
 
 The command reads every event in keyset-paginated batches of `REINDEX_BATCH_SIZE`
 and waits for each batch's task before sending the next, so a failure names the
