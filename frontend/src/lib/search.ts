@@ -27,6 +27,8 @@ export type SearchClientState = {
   isPending: boolean;
   isError: boolean;
   error: unknown;
+  /** Re-reads the config, e.g. to check whether Meilisearch came back. */
+  refetch: () => void;
 };
 
 /**
@@ -35,9 +37,9 @@ export type SearchClientState = {
  * failure message while `isError`.
  */
 export function useSearchClient(): SearchClientState {
-  const { data, isPending, isError, error } = useGetSearchConfig();
+  const { data, isPending, isError, error, refetch } = useGetSearchConfig();
 
   const searchClient = useMemo(() => (data ? getSearchClient(data.url, data.api_key) : undefined), [data]);
 
-  return { searchClient, isPending, isError, error };
+  return { searchClient, isPending, isError, error, refetch };
 }

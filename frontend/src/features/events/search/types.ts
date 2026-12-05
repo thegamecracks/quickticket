@@ -1,0 +1,43 @@
+import type { Money } from '../../../api/model';
+import type { EventCardEvent } from '../../../components/EventCard';
+
+/** The Meilisearch index of events (backend/src/quickticket/search). */
+export const EVENTS_INDEX = 'events';
+
+/**
+ * The `events` index sorted newest first. Ordering is the only way to sort
+ * through `@meilisearch/instant-meilisearch`: it ignores Algolia's `sortBy`
+ * search parameter and reads the `attribute:direction` suffix of the index
+ * name instead.
+ */
+export const NEWEST_FIRST_INDEX = `${EVENTS_INDEX}:created_at:desc`;
+
+/**
+ * The subset of an `events` index document the results list needs. Unlike
+ * `EventRead`, timestamps are epoch seconds and `venue` is a slim embedded
+ * object (see `EventDocument` in backend/src/quickticket/search/documents.py).
+ */
+export type EventSearchDocument = {
+  id: string;
+  display_name: string;
+  starts_at: number;
+  ends_at: number;
+  ticket_price: Money;
+  max_attendees: number;
+  venue: { display_name: string };
+};
+
+export type EventSearchHit = EventSearchDocument & { objectID: string };
+
+/** Adapt a hit to the card, which expects API-shaped ISO timestamps. */
+export function toEventCardEvent(hit: EventSearchHit): EventCardEvent {
+  return {
+    id: hit.id,
+    display_name: hit.display_name,
+    starts_at: new Date(hit.starts_at * 1000).toISOString(),
+    ends_at: new Date(hit.ends_at * 1000).toISOString(),
+    ticket_price: hit.ticket_price,
+    max_attendees: hit.max_attendees,
+    venue: hit.venue,
+  };
+}

@@ -12,7 +12,6 @@ import MyEventsPage from './features/host/MyEventsPage';
 import MyOrganizationPage from './features/host/MyOrganizationPage';
 import OrganizationPage from './features/host/OrganizationPage';
 import VenuePage from './features/host/VenuePage';
-import SearchPage from './features/search/SearchPage';
 import MyTicketsPage from './features/tickets/MyTicketsPage';
 import TicketDetailPage from './features/tickets/TicketDetailPage';
 import RootLayout from './layouts/RootLayout';
@@ -30,7 +29,6 @@ export default function App() {
           <Route path="events/:id" element={<EventDetailPage />} />
           <Route path="events/:id/edit" element={<EditEventPage />} />
           <Route path="checkout/success" element={<OrderConfirmationPage />} />
-          <Route path="search" element={<SearchPage />} />
           <Route path="about" element={<AboutPage />} />
           <Route path="myEvents" element={<MyEventsPage />} />
           <Route path="myOrganization" element={<MyOrganizationPage />} />

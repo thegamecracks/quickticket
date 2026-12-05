@@ -1,9 +1,9 @@
 # Search testing
 
-`/search` exercises the frontend's InstantSearch integration end to end: it
-builds a client from `GET /api/search/config`, queries the `events` index
-directly, and renders the hits with the same `EventCard` used elsewhere. It is
-a manual test harness, not part of the nav.
+`/events` searches through Meilisearch when it is available and falls back to
+the REST feed when it is not. The page builds a client from
+`GET /api/search/config`, queries the `events` index directly, and renders the
+hits with the same `EventCard` as the fallback list.
 
 ## What you need
 
@@ -60,43 +60,63 @@ cd frontend && bun run dev
 ```
 
 `frontend/.env` must point `VITE_API_URL` at the backend, e.g.
-`http://localhost:8000/api`. Then open <http://127.0.0.1:5173/search>.
+`http://localhost:8000/api`. Then open <http://127.0.0.1:5173/events>.
 
 ## What to check
 
-| Action                              | Expected                                              |
-| ----------------------------------- | ----------------------------------------------------- |
-| Empty query                         | All indexed events                                    |
-| Venue name (e.g. `Éclair`)          | Only that venue's events                              |
-| Description word (e.g. `champagne`) | Events whose description matches                      |
-| Nonsense query                      | "No events found."                                    |
-| Reset button                        | Query cleared, all events                             |
-| View Event                          | Navigates to `/events/:id`, detail loads from the API |
+| Action                                   | Expected                                                      |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| Empty query                              | All indexed events, newest first — the order of `GET /events` |
+| Venue name (e.g. `Éclair`)               | Only that venue's events                                      |
+| Description word (e.g. `champagne`)      | Events whose description matches, ranked by relevance         |
+| Nonsense query                           | "No events found."                                            |
+| Reset button                             | Query cleared, newest first again                             |
+| `Load more`                              | Ten more hits per click, then "That's all the events"         |
+| Type, then check the address bar         | `?search=<query>`, restored on reload and on browser back     |
+| View Event                               | Navigates to `/events/:id`, detail loads from the API         |
+| Stop the container, then search          | Notice "Event searching is offline…" over the REST list       |
+| `Try again` after starting the container | Search UI returns, with the query it had                      |
+| Reload with the container stopped        | REST list without a search box and without the notice         |
 
 The request goes from the browser straight to Meilisearch
 (`POST /multi-search`), not through the backend. In the network panel it
-carries `indexUid: "events"` and `limit: 21` for the default 20 hits per page:
-the adapter fetches one extra hit to infer whether another page exists.
+carries `indexUid: "events"` and `limit: 11` for the 10 hits per page
+(`PAGE_SIZE`): the adapter fetches one extra hit to infer whether another page
+exists.
 
 ## Caveats
 
-- **Testing without Meilisearch**: `/search` calls `/api/search/config`, which
-  returns `503 Search is unavailable` when Meilisearch is down or the master
-  key is wrong. The page renders that message, and the rest of the app keeps
-  working because event lists and detail pages use the REST API. Stopping the
-  container is the quickest way to exercise the error branch.
+- **Two ways to be offline.** `GET /api/search/config` answers `503 Search is
+  unavailable` when Meilisearch is down, but the search-only key is cached for
+  a minute (`SEARCH_KEY_TTL`) and a failed fetch is remembered for a minute
+  (`ERROR_TTL`), so the config can keep answering `200` after Meilisearch
+  stops. The browser then fails on `multi-search` and the page falls back with
+  the notice instead of silently.
+- **The notice needs a user action.** "Try again" refetches the config and
+  remounts the search UI with the adapter's response cache cleared; a failed
+  fetch is remembered for a minute, so retrying immediately after starting the
+  container can still fail.
 - **Empty index**: Meilisearch running with an unprovisioned or empty index
   renders an empty list, not an error. Run `init-indexes` and `reindex`.
+- **A missing index is an error, not a fallback.** Searching an index that was
+  never provisioned renders "Search failed: … `events` not found"; the page
+  keeps its search UI, because the fallback is for Meilisearch being
+  unreachable, not for a broken deployment.
 - **Stale results after a reindex**: the adapter caches responses per client
   for the page's lifetime. Reload after reindexing to see new documents.
 - **No `venues`/`organizations` indexes**: the search key may search them, but
   nothing creates or fills them, so a query against either fails with
   `index_not_found`.
+- **Ordering is an index name.** The adapter ignores Algolia's `sortBy` search
+  parameter and only reads the `attribute:direction` suffix of the index, so
+  the empty-query ordering is `events:created_at:desc` and a query goes back to
+  plain `events` for relevance.
 - **The document shape differs from the API**: timestamps are epoch seconds
-  and `venue` is embedded and slim. `SearchPage` maps a hit to `EventCardEvent`
-  before rendering.
-- **No pagination**: the page renders the first 20 hits and no pagination
-  widget, so the adapter's scroll-mode page estimate is never displayed.
+  and `venue` is embedded and slim. `src/features/events/search/types.ts` maps
+  a hit to `EventCardEvent` before rendering.
+- **No pagination widget**: results use `useInfiniteHits` with the shared
+  `LoadMoreButton`, so the adapter's scroll-mode page estimate is never
+  displayed.
 - **The dataset has no categories**: its events carry `category: ""`, so a
   facet widget added to the page would have nothing to refine until the
   dataset gains categories.
