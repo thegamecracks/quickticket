@@ -5,6 +5,7 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
+import { eventPath, venuePath } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { isAdministrator } from '../../lib/organizations';
 
@@ -84,7 +85,7 @@ function MyOrganizationView({ organizationId }: { organizationId: string }) {
       title={org.display_name}
       fallbackTitle="My Organization"
       actions={
-        <Link to={`/organization/${org.id}/edit`} className="btn btn-primary">
+        <Link to={`/organization/${org.public_id}/edit`} className="btn btn-primary">
           Edit Organization
         </Link>
       }
@@ -113,11 +114,11 @@ function MyOrganizationView({ organizationId }: { organizationId: string }) {
                     <button
                       type="button"
                       className="btn btn-outline btn-primary"
-                      onClick={() => navigate(`/venue/${venue.id}`)}
+                      onClick={() => navigate(venuePath(venue))}
                     >
                       View
                     </button>
-                    <Link to={`/venue/${venue.id}/edit`} className="btn btn-primary">
+                    <Link to={`/venue/${venue.public_id}/edit`} className="btn btn-primary">
                       Edit
                     </Link>
                   </div>
@@ -153,11 +154,11 @@ function MyOrganizationView({ organizationId }: { organizationId: string }) {
                     <button
                       type="button"
                       className="btn btn-outline btn-primary"
-                      onClick={() => navigate(`/events/${event.id}`)}
+                      onClick={() => navigate(eventPath(event))}
                     >
                       View
                     </button>
-                    <Link to={`/events/${event.id}/edit`} className="btn btn-primary">
+                    <Link to={`/events/${event.public_id}/edit`} className="btn btn-primary">
                       Edit
                     </Link>
                   </div>

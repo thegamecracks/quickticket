@@ -43,6 +43,7 @@ async def test_get_organizations(
         organization = organizations[OrganizationID(UUID(item["id"]))]
         assert item == {
             "id": str(organization.id),
+            "public_id": organization.public_id,
             "created_at": isoformat(organization.created_at),
             "display_name": organization.display_name,
         }
@@ -69,6 +70,37 @@ async def test_get_organizations_before_filters_total(
     assert data["total"] == len(ordered) - 3
 
 
+async def test_get_organization_by_public_id(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    organization = dataset_loader.dataset.organizations[0]
+
+    response = await client.get(f"/api/organizations/{organization.public_id}")
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(organization.id)
+
+
+async def test_get_organization_unknown_public_id(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+
+    response = await client.get("/api/organizations/000000")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_organization_rejects_malformed_identifier(client: AsyncClient) -> None:
+    response = await client.get("/api/organizations/not-a-valid-id")
+
+    assert response.status_code == 422
+
+
 async def test_create_organization(
     auth: AuthController,
     client: AsyncClient,
@@ -80,10 +112,13 @@ async def test_create_organization(
     response = await client.post("/api/organizations", json={"display_name": "Test Organization"})
     assert response.status_code == 201
     data = response.json()
-    assert response.headers.get_list("location") == [f"https://test/api/organizations/{data['id']}"]
+    assert response.headers.get_list("location") == [
+        f"https://test/api/organizations/{data['public_id']}",
+    ]
 
-    assert len(data) == 5
+    assert len(data) == 6
     assert data["id"] is not None
+    assert data["public_id"] is not None
     assert data["created_at"] is not None
     assert data["display_name"] == "Test Organization"
     assert data["venues"] == []
@@ -202,7 +237,9 @@ async def test_create_organization_rejects_unknown_field(client: AsyncClient) ->
     )
 
 
-ORGANIZATION_KEYS = frozenset({"created_at", "display_name", "id", "members", "venues"})
+ORGANIZATION_KEYS = frozenset(
+    {"created_at", "display_name", "id", "members", "public_id", "venues"},
+)
 """The keys served by :class:`quickticket.routers.organizations.OrganizationRead`."""
 
 ORGANIZATION_VENUE_KEYS = frozenset(
@@ -213,6 +250,7 @@ ORGANIZATION_VENUE_KEYS = frozenset(
         "display_name",
         "events",
         "id",
+        "public_id",
     },
 )
 """The keys of a venue nested in an :class:`OrganizationRead`."""
@@ -249,6 +287,7 @@ async def test_edit_organization(
 
     assert set(data) == ORGANIZATION_KEYS
     assert data["id"] == str(organization.id)
+    assert data["public_id"] == organization.public_id
     assert data["display_name"] == "Edited Organization"
 
     # Fields absent from the payload keep their seeded values.

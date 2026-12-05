@@ -25,6 +25,7 @@ from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.dependencies.search import SearchIndexerDep
 from quickticket.errors import ORMEntityNotFound
+from quickticket.identifiers import EntityRef, get_by_entity_ref
 from quickticket.models import (
     Event,
     EventID,
@@ -60,12 +61,14 @@ log = logging.getLogger(__name__)
 
 class PartialOrganization(BaseModel):
     id: OrganizationID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
 
 
 class PartialVenue(BaseModel):
     id: VenueID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -78,6 +81,7 @@ class PartialVenue(BaseModel):
 
 class EventRead(BaseModel):
     id: EventID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -129,6 +133,7 @@ async def get_events(
     paged_query = paged_query.options(
         selectinload(Event.venue).load_only(
             Venue.id,
+            Venue.public_id,
             Venue.created_at,
             Venue.display_name,
             Venue.description,
@@ -153,13 +158,14 @@ def _create_options_for_get_event() -> tuple[ORMOption, ...]:
 
 
 @router.get("/{event_id}", response_model=EventRead)
-async def get_event(user: OptionalUserDep, session: AsyncSessionDep, event_id: EventID) -> Event:
-    """Get an event by ID."""
-    event = await session.get(Event, event_id, options=_create_options_for_get_event())
-    if event is None:
-        raise HTTPException(404, "Not found")
-
-    return event
+async def get_event(user: OptionalUserDep, session: AsyncSessionDep, event_id: EntityRef) -> Event:
+    """Get an event by public ID or UUID."""
+    return await get_by_entity_ref(
+        session,
+        Event,
+        event_id,
+        options=_create_options_for_get_event(),
+    )
 
 
 class EventTicketsSold(BaseModel):
@@ -170,13 +176,14 @@ class EventTicketsSold(BaseModel):
 async def get_event_tickets_sold(
     user: OptionalUserDep,
     session: AsyncSessionDep,
-    event_id: EventID,
+    event_id: EntityRef,
 ) -> EventTicketsSold:
     """Get the number of tickets sold for an event."""
+    event = await get_by_entity_ref(session, Event, event_id)
     query = (
         select(Event.id, count(Ticket.id))
         .outerjoin(Event.tickets)
-        .where(Event.id == event_id)
+        .where(Event.id == event.id)
         .group_by(Event.id)
     )
     row = (await session.execute(query)).first()
@@ -283,7 +290,7 @@ async def create_event(
     await session.refresh(event_orm, ["venue"])
     indexer.reindex_event(event_orm)
 
-    response.headers["Location"] = str(request.url_for("get_event", event_id=event_orm.id))
+    response.headers["Location"] = str(request.url_for("get_event", event_id=event_orm.public_id))
     return event_orm
 
 
@@ -298,15 +305,18 @@ async def edit_event(
     user: RequiredUserDep,
     session: AsyncSessionDep,
     indexer: SearchIndexerDep,
-    event_id: EventID,
+    event_id: EntityRef,
     changes: EventUpdate,
 ) -> Event:
     """Edit an event's details."""
     # TODO: schedule notifications
     # TODO: allow event drafts?
-    event = await session.get(Event, event_id, options=_create_options_for_get_event())
-    if event is None:
-        raise HTTPException(404, "Not found")
+    event = await get_by_entity_ref(
+        session,
+        Event,
+        event_id,
+        options=_create_options_for_get_event(),
+    )
 
     controller = await get_organization_controller(session, user, event.venue.organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
@@ -325,7 +335,7 @@ async def edit_event(
 async def delete_event(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    event_id: EventID,
+    event_id: EntityRef,
 ) -> None:
     """Delete an event."""
     # TODO: check authorization by organization

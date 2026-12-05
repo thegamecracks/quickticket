@@ -6,9 +6,10 @@ from enum import IntFlag
 from typing import TYPE_CHECKING
 from uuid import uuid7
 
-from sqlalchemy import BigInteger, ForeignKey, Index, text
+from sqlalchemy import BigInteger, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from quickticket.identifiers import generate_public_id
 from quickticket.models.base import Base
 from quickticket.models.types import OrganizationID, UserID, current_timestamp, str_128
 from quickticket.models.users import User
@@ -30,6 +31,12 @@ class Organization(Base, kw_only=True, repr=False):
         "organization_id",
         primary_key=True,
         default_factory=uuid7,
+    )
+    public_id: Mapped[str] = mapped_column(
+        String(6),
+        default_factory=generate_public_id,
+        unique=True,
+        index=True,
     )
 
     # Required

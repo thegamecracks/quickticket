@@ -16,6 +16,7 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CO
 from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.models import get_organization_controller
+from quickticket.identifiers import EntityRef, get_by_entity_ref
 from quickticket.models import (
     Event,
     EventID,
@@ -42,6 +43,7 @@ log = logging.getLogger(__name__)
 
 class PartialOrganization(BaseModel):
     id: OrganizationID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
 
@@ -77,6 +79,7 @@ async def get_organizations(
 
 class PartialEvent(BaseModel):
     id: EventID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -89,6 +92,7 @@ class PartialEvent(BaseModel):
 
 class PartialVenue(BaseModel):
     id: VenueID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -105,6 +109,7 @@ class PartialOrganizationMember(BaseModel):
 
 class OrganizationRead(BaseModel):
     id: OrganizationID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
 
@@ -118,6 +123,7 @@ def _create_options_for_get_organization(user: User | None) -> tuple[ORMOption, 
         selectinload(Organization.venues)
         .load_only(
             Venue.id,
+            Venue.public_id,
             Venue.created_at,
             Venue.display_name,
             Venue.description,
@@ -126,6 +132,7 @@ def _create_options_for_get_organization(user: User | None) -> tuple[ORMOption, 
         .selectinload(Venue.events)
         .load_only(
             Event.id,
+            Event.public_id,
             Event.created_at,
             Event.display_name,
             Event.description,
@@ -143,18 +150,15 @@ def _create_options_for_get_organization(user: User | None) -> tuple[ORMOption, 
 async def get_organization(
     user: OptionalUserDep,
     session: AsyncSessionDep,
-    organization_id: OrganizationID,
+    organization_id: EntityRef,
 ) -> Organization:
-    """Get an organization by ID."""
-    organization = await session.get(
+    """Get an organization by public ID or UUID."""
+    return await get_by_entity_ref(
+        session,
         Organization,
         organization_id,
         options=_create_options_for_get_organization(user),
     )
-    if organization is None:
-        raise HTTPException(404, "Not found")
-
-    return organization
 
 
 class OrganizationCreate(BaseModel):
@@ -210,7 +214,7 @@ async def create_organization(
     await session.refresh(created, ["members", "venues"])
 
     response.headers["Location"] = str(
-        request.url_for("get_organization", organization_id=created.id),
+        request.url_for("get_organization", organization_id=created.public_id),
     )
     return created
 
@@ -236,19 +240,18 @@ async def _owns_organization(session: AsyncSessionDep, user: RequiredUserDep) ->
 async def edit_organization(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    organization_id: OrganizationID,
+    organization_id: EntityRef,
     changes: OrganizationUpdate,
 ) -> Organization:
     """Edit an organization's details."""
     # TODO: schedule notifications
     # TODO: allow organization drafts?
-    organization = await session.get(
+    organization = await get_by_entity_ref(
+        session,
         Organization,
         organization_id,
         options=_create_options_for_get_organization(user),
     )
-    if organization is None:
-        raise HTTPException(404, "Not found")
 
     controller = await get_organization_controller(session, user, organization.id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
@@ -266,7 +269,7 @@ async def edit_organization(
 async def delete_organization(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    organization_id: OrganizationID,
+    organization_id: EntityRef,
 ) -> None:
     """Delete an organization."""
     # TODO: check authorization by organization_member

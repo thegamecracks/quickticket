@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import uuid7
 
-from sqlalchemy import CheckConstraint, ForeignKey, text
+from sqlalchemy import CheckConstraint, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from quickticket.identifiers import generate_public_id
 from quickticket.models.base import Base
 from quickticket.models.money import Money
 from quickticket.models.tickets import Ticket
@@ -33,6 +34,12 @@ class Event(Base, kw_only=True, repr=False):
     __table_args__ = (CheckConstraint("starts_at <= ends_at", "starts_at_before_ends_at"),)
 
     id: Mapped[EventID] = mapped_column("event_id", primary_key=True, default_factory=uuid7)
+    public_id: Mapped[str] = mapped_column(
+        String(6),
+        default_factory=generate_public_id,
+        unique=True,
+        index=True,
+    )
 
     # Required
     venue_id: Mapped[VenueID] = mapped_column(

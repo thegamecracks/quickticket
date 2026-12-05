@@ -14,6 +14,7 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CO
 from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.models import get_organization_controller
+from quickticket.identifiers import EntityRef, get_by_entity_ref
 from quickticket.models import (
     Event,
     EventID,
@@ -41,16 +42,19 @@ log = logging.getLogger(__name__)
 
 class PartialEvent(BaseModel):
     id: EventID
+    public_id: str
 
 
 class PartialOrganization(BaseModel):
     id: OrganizationID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
 
 
 class PartialVenue(BaseModel):
     id: VenueID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -85,7 +89,7 @@ async def get_venues(
 
     paged_query = paged_query.options(
         # Venue => Events
-        selectinload(Venue.events).load_only(Event.id),
+        selectinload(Venue.events).load_only(Event.id, Event.public_id),
         # Venue => Organization
         selectinload(Venue.organization),
     )
@@ -101,6 +105,7 @@ async def get_venues(
 
 class VenueReadEvent(BaseModel):
     id: VenueID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -113,6 +118,7 @@ class VenueReadEvent(BaseModel):
 
 class VenueRead(BaseModel):
     id: VenueID
+    public_id: str
     created_at: AwareDatetime
     display_name: str
     description: str
@@ -134,13 +140,14 @@ def _create_options_for_get_venue() -> tuple[ORMOption, ...]:
 
 
 @router.get("/{venue_id}", response_model=VenueRead)
-async def get_venue(user: OptionalUserDep, session: AsyncSessionDep, venue_id: VenueID) -> Venue:
-    """Get a venue by ID."""
-    venue = await session.get(Venue, venue_id, options=_create_options_for_get_venue())
-    if venue is None:
-        raise HTTPException(404, "Not found")
-
-    return venue
+async def get_venue(user: OptionalUserDep, session: AsyncSessionDep, venue_id: EntityRef) -> Venue:
+    """Get a venue by public ID or UUID."""
+    return await get_by_entity_ref(
+        session,
+        Venue,
+        venue_id,
+        options=_create_options_for_get_venue(),
+    )
 
 
 VenueDescription = Annotated[str, AfterValidator(filter_multiline_field), Field(max_length=4096)]
@@ -213,7 +220,7 @@ async def create_venue(
     # Eagerly load relationships to prevent lazy read on VenueRead validation
     await session.refresh(venue_orm, ["events", "organization"])
 
-    response.headers["Location"] = str(request.url_for("get_venue", venue_id=venue_orm.id))
+    response.headers["Location"] = str(request.url_for("get_venue", venue_id=venue_orm.public_id))
     return venue_orm
 
 
@@ -227,14 +234,17 @@ async def create_venue(
 async def edit_venue(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    venue_id: VenueID,
+    venue_id: EntityRef,
     changes: VenueUpdate,
 ) -> Venue:
     """Edit a venue's details."""
     # TODO: allow venue drafts?
-    venue = await session.get(Venue, venue_id, options=_create_options_for_get_venue())
-    if venue is None:
-        raise HTTPException(404, "Not found")
+    venue = await get_by_entity_ref(
+        session,
+        Venue,
+        venue_id,
+        options=_create_options_for_get_venue(),
+    )
 
     controller = await get_organization_controller(session, user, venue.organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
@@ -252,7 +262,7 @@ async def edit_venue(
 async def delete_venue(
     user: RequiredUserDep,
     session: AsyncSessionDep,
-    venue_id: VenueID,
+    venue_id: EntityRef,
 ) -> None:
     """Delete a venue."""
     # TODO: check authorization by organization
