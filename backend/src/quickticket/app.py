@@ -73,6 +73,21 @@ _CSRF_EXMEMPT_URLS = [
 log = logging.getLogger(__name__)
 
 
+def _make_api_router() -> APIRouter:
+    """Mount every domain router under its API prefix."""
+    api = APIRouter()
+    api.include_router(auth.router, prefix="/auth")
+    api.include_router(events.router, prefix="/events")
+    api.include_router(notifications.router, prefix="/notifications")
+    api.include_router(organizations.router, prefix="/organizations")
+    api.include_router(payments.router, prefix="")
+    api.include_router(profile.router, prefix="/profile")
+    api.include_router(tickets.router, prefix="/tickets")
+    api.include_router(venues.router, prefix="/venues")
+    api.include_router(webhooks.router, prefix="/webhooks")
+    return api
+
+
 def create_app_from_settings(settings: Settings) -> FastAPI:
     """Create the ASGI application from explicit settings.
 
@@ -107,20 +122,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         swagger_ui_parameters={"withCredentials": True},
     )
     app.state.settings = settings  # dependencies/state.py
-    api = APIRouter()
-    for router, prefix in (
-        (auth.router, "/auth"),
-        (events.router, "/events"),
-        (notifications.router, "/notifications"),
-        (organizations.router, "/organizations"),
-        (payments.router, ""),
-        (profile.router, "/profile"),
-        (tickets.router, "/tickets"),
-        (venues.router, "/venues"),
-        (webhooks.router, "/webhooks"),
-    ):
-        api.include_router(router, prefix=prefix)
-    app.include_router(api, prefix="/api")
+    app.include_router(_make_api_router(), prefix="/api")
 
     if settings.frontend.builtin:
         from quickticket import frontend  # noqa: PLC0415
