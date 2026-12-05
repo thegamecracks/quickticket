@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/react-query';
 import { Link } from 'react-router';
 
 import { getGetOrganizationQueryOptions, useProfileOrganizationMembers } from '../../api';
+import type { OrganizationRead, ProfileOrganizationMember } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
@@ -10,6 +11,17 @@ import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
 import SavedLocationsCard from './SavedLocationsCard';
 import ThemeSelect from './ThemeSelect';
+
+function organizationMemberPath(
+  organization: OrganizationRead | null | undefined,
+  member: ProfileOrganizationMember,
+  isOrganizer: boolean,
+) {
+  const id = organization ? organization.id : member.organization_id;
+  if (isOrganizer) return `organization/${id}/edit`;
+  if (!organization) return `organization/${id}`;
+  return organizationPath(organization);
+}
 
 export default function AccountSettingsPage() {
   const { user, login } = useAuth();
@@ -109,11 +121,7 @@ export default function AccountSettingsPage() {
                     // Organizers reach the edit page; other members the public
                     // page, which would otherwise show them an error.
                     const isOrganizer = isAdministrator(member);
-                    const to = organization
-                      ? isOrganizer
-                        ? `/organization/${organization.id}/edit`
-                        : organizationPath(organization)
-                      : `/organization/${member.organization_id}${isOrganizer ? '/edit' : ''}`;
+                    const to = organizationMemberPath(organization, member, isOrganizer);
                     const name = organization?.display_name ?? (query?.isError ? 'Unknown organization' : '…');
 
                     return (
