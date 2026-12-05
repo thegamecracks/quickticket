@@ -9,6 +9,12 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from quickticket.dependencies.stripe import (
+    CheckoutSessionLineItem,
+    CheckoutSessionParams,
+    CheckoutSessionPriceData,
+    CheckoutSessionProductData,
+)
 from quickticket.models import (
     Event,
     EventID,
@@ -87,7 +93,7 @@ def build_checkout_session_params(
     user: User,
     success_url: str,
     cancel_url: str,
-) -> dict[str, Any]:
+) -> CheckoutSessionParams:
     """Build the parameters for a Stripe payment-mode checkout session.
 
     ``payment_method_types`` is deliberately omitted so Stripe can use dynamic
@@ -95,32 +101,32 @@ def build_checkout_session_params(
 
     https://docs.stripe.com/api/checkout/sessions/create
     """
-    return {
-        "mode": "payment",
-        "line_items": [
-            {
-                "quantity": order.quantity,
-                "price_data": {
-                    "currency": event.ticket_price.currency.value.lower(),
-                    "unit_amount": event.ticket_price.amount,
-                    "product_data": {
-                        "name": event.display_name,
-                        "description": event.description,
-                    },
-                },
-            },
+    return CheckoutSessionParams(
+        mode="payment",
+        line_items=[
+            CheckoutSessionLineItem(
+                quantity=order.quantity,
+                price_data=CheckoutSessionPriceData(
+                    currency=event.ticket_price.currency.value.lower(),
+                    unit_amount=event.ticket_price.amount,
+                    product_data=CheckoutSessionProductData(
+                        name=event.display_name,
+                        description=event.description,
+                    ),
+                ),
+            ),
         ],
-        "success_url": success_url,
-        "cancel_url": cancel_url,
-        "client_reference_id": str(order.id),
-        "customer_email": user.email,
-        "metadata": {
+        success_url=success_url,
+        cancel_url=cancel_url,
+        client_reference_id=str(order.id),
+        customer_email=user.email,
+        metadata={
             "purchase_order_id": str(order.id),
             "event_id": str(event.id),
             "user_id": str(user.id),
         },
-        "expires_at": int(datetime.now(UTC).timestamp()) + CHECKOUT_SESSION_EXPIRY,
-    }
+        expires_at=int(datetime.now(UTC).timestamp()) + CHECKOUT_SESSION_EXPIRY,
+    )
 
 
 async def complete_purchase_order(

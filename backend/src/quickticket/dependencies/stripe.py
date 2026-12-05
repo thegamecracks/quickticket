@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Annotated, Any, cast
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from fastapi import Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 from stripe import StripeClient, Webhook as StripeWebhook
 
 from quickticket.dependencies.state import SettingsDep, StateDep
@@ -18,12 +18,82 @@ if TYPE_CHECKING:
     from stripe.params.checkout import SessionCreateParams
 
 __all__ = (
+    "CheckoutSessionLineItem",
+    "CheckoutSessionParams",
+    "CheckoutSessionPriceData",
+    "CheckoutSessionProductData",
     "StripeService",
     "StripeServiceDep",
     "get_stripe_service",
 )
 
 log = logging.getLogger(__name__)
+
+
+class CheckoutSessionProductData(BaseModel):
+    """The event, as Stripe renders the product on the checkout page."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    description: str
+
+
+class CheckoutSessionPriceData(BaseModel):
+    """The per-ticket price in the currency's smallest unit (e.g. cents)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str
+    """Three-letter ISO code, lowercase as Stripe requires."""
+
+    unit_amount: int
+    product_data: CheckoutSessionProductData
+
+
+class CheckoutSessionLineItem(BaseModel):
+    """One purchasable line of a checkout session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quantity: int
+    price_data: CheckoutSessionPriceData
+
+
+class CheckoutSessionParams(BaseModel):
+    """Parameters for creating a payment-mode Stripe checkout session.
+
+    The typed contract between the checkout builder and Stripe's session
+    creation API; :meth:`StripeService.create_checkout_session` is the single
+    place that serializes it to the wire format with ``model_dump(mode="json")``.
+
+    https://docs.stripe.com/api/checkout/sessions/create
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["payment"]
+    line_items: Annotated[list[CheckoutSessionLineItem], Field(min_length=1)]
+    success_url: str
+    cancel_url: str
+    client_reference_id: str
+    """Mirrors the purchase order ID, echoed back on Stripe dashboard records."""
+
+    customer_email: str | None = None
+    metadata: dict[str, str]
+    """Purchase order, event, and user IDs for webhook fulfillment dispatch."""
+
+    expires_at: int
+    """Unix timestamp after which Stripe expires the unpaid session."""
+
+    def to_sdk_params(self) -> SessionCreateParams:
+        """Serialize to the wire format the Stripe SDK's ``create`` accepts.
+
+        The SDK 17 annotations narrow ``params`` to its ``SessionCreateParams``
+        TypedDict, while ``create`` serializes any mapping at runtime; this is
+        the one documented conversion from the validated model to that type.
+        """
+        return cast("SessionCreateParams", self.model_dump(mode="json"))
 
 
 class StripeService:
@@ -38,13 +108,16 @@ class StripeService:
         self._client = client
         self._webhook_secret = webhook_secret
 
-    async def create_checkout_session(self, params: Mapping[str, Any]) -> Session:
+    async def create_checkout_session(self, params: CheckoutSessionParams) -> Session:
         """Create a Stripe checkout session from the given parameters.
+
+        The only place the typed params cross into the SDK's untyped world:
+        ``mode="json"`` guarantees JSON-compatible primitives reach Stripe.
 
         See https://docs.stripe.com/api/checkout/sessions/create
         """
         return await self._client.v1.checkout.sessions.create_async(
-            cast("SessionCreateParams", dict(params)),
+            params.to_sdk_params(),
         )
 
     def construct_event(self, payload: bytes, signature: str | None) -> Event:
