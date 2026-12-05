@@ -8,6 +8,7 @@ pytest_plugins = [
     "tests.fixtures.db",
     "tests.fixtures.http",
     "tests.fixtures.images",
+    "tests.fixtures.payments",
     "tests.fixtures.search",
     "tests.fixtures.store",
     "tests.fixtures.tasks",

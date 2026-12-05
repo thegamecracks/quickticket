@@ -48,10 +48,12 @@ from quickticket.routers import (
     events,
     notifications,
     organizations,
+    payments,
     profile,
     search,
     tickets,
     venues,
+    webhooks,
 )
 from quickticket.settings import Settings
 
@@ -68,9 +70,27 @@ _CSRF_EXMEMPT_URLS = [
     # TODO: nusiance, but needs to be mitigated with confirmation page.
     # (remove id_token_hint= to let provider confirm)
     re.compile(r"^/api/auth/logout"),
+    # Authenticated by Stripe's webhook signature, not our session cookies
+    re.compile(r"^/api/webhooks/"),
 ]
 
 log = logging.getLogger(__name__)
+
+
+def _make_api_router() -> APIRouter:
+    """Mount every domain router under its API prefix."""
+    api = APIRouter()
+    api.include_router(auth.router, prefix="/auth")
+    api.include_router(events.router, prefix="/events")
+    api.include_router(notifications.router, prefix="/notifications")
+    api.include_router(organizations.router, prefix="/organizations")
+    api.include_router(payments.router, prefix="")
+    api.include_router(profile.router, prefix="/profile")
+    api.include_router(search.router, prefix="/search")
+    api.include_router(tickets.router, prefix="/tickets")
+    api.include_router(venues.router, prefix="/venues")
+    api.include_router(webhooks.router, prefix="/webhooks")
+    return api
 
 
 def create_app_from_settings(settings: Settings) -> FastAPI:
@@ -107,16 +127,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         swagger_ui_parameters={"withCredentials": True},
     )
     app.state.settings = settings  # dependencies/state.py
-    api = APIRouter()
-    api.include_router(auth.router, prefix="/auth")
-    api.include_router(events.router, prefix="/events")
-    api.include_router(notifications.router, prefix="/notifications")
-    api.include_router(organizations.router, prefix="/organizations")
-    api.include_router(profile.router, prefix="/profile")
-    api.include_router(search.router, prefix="/search")
-    api.include_router(tickets.router, prefix="/tickets")
-    api.include_router(venues.router, prefix="/venues")
-    app.include_router(api, prefix="/api")
+    app.include_router(_make_api_router(), prefix="/api")
 
     if settings.frontend.builtin:
         from quickticket import frontend  # noqa: PLC0415

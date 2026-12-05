@@ -39,6 +39,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.1",
     "starlette-csrf>=3.0.0",
     "starlette-securecookies>=1.1.1",
+    "stripe>=17.1.0",
     "tzdata>=2026.4",
     "uvicorn>=0.54.0",
 ]

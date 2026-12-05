@@ -70,6 +70,12 @@ _Avoid_: Admission fee, cost
 What was actually paid for a ticket.
 _Avoid_: Price, total, charge
 
+**Purchase order**:
+A buyer's single purchase of tickets to one event, which reserves capacity
+while its Stripe checkout session awaits payment and issues its tickets once
+paid.
+_Avoid_: Order, transaction, checkout session, payment
+
 **Capacity**:
 The maximum number of attendees an event admits. A capacity of zero admits no
 one.

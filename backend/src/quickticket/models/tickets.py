@@ -10,11 +10,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from quickticket.models.base import Base
 from quickticket.models.money import Money
-from quickticket.models.types import EventID, TicketID, UserID, current_timestamp
+from quickticket.models.types import (
+    EventID,
+    PurchaseOrderID,
+    TicketID,
+    UserID,
+    current_timestamp,
+)
 from quickticket.models.users import User
 
 if TYPE_CHECKING:
     from quickticket.models.events import Event
+    from quickticket.models.purchase_orders import PurchaseOrder
 
 __all__ = ("Ticket",)
 
@@ -36,8 +43,16 @@ class Ticket(Base, kw_only=True, repr=False):
         index=True,
     )
     paid_cost: Mapped[Money]
+    """What this ticket cost the attendee, which need not match the event's
+    current ticket price. Tickets of one purchase order together add up to the
+    order's total."""
 
     # Optional
+    order_id: Mapped[PurchaseOrderID | None] = mapped_column(
+        ForeignKey("purchase_order.purchase_order_id", ondelete="SET NULL"),
+        default=None,
+        index=True,
+    )
     created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
 
     # Relationships
@@ -46,6 +61,10 @@ class Ticket(Base, kw_only=True, repr=False):
         back_populates="tickets",
     )
     user: Mapped[User] = relationship(
+        default=None,
+        back_populates="tickets",
+    )
+    purchase_order: Mapped[PurchaseOrder | None] = relationship(
         default=None,
         back_populates="tickets",
     )

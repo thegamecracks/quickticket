@@ -22,6 +22,7 @@ from quickticket.models.types import (
 from quickticket.models.venues import Venue
 
 if TYPE_CHECKING:
+    from quickticket.models.purchase_orders import PurchaseOrder
     from quickticket.models.storage import StorageObject
 
 __all__ = ("Event",)
@@ -77,6 +78,10 @@ class Event(Base, kw_only=True, repr=False):
         foreign_keys=[thumbnail_id],
     )
     tickets: Mapped[list[Ticket]] = relationship(
+        default_factory=list,
+        back_populates="event",
+    )
+    purchase_orders: Mapped[list[PurchaseOrder]] = relationship(
         default_factory=list,
         back_populates="event",
     )

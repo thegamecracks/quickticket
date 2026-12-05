@@ -16,6 +16,7 @@ from .base import *
 from .events import *
 from .money import *
 from .organizations import *
+from .purchase_orders import *
 from .storage import *
 from .tickets import *
 from .types import *

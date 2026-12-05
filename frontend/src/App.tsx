@@ -1,7 +1,7 @@
 import { Route, Routes } from 'react-router';
 import { Toaster } from './components/Toaster';
 import AccountSettingsPage from './features/account/AccountSettingsPage';
-import CheckoutPage from './features/checkout/CheckoutPage';
+import OrderConfirmationPage from './features/checkout/OrderConfirmationPage';
 import EventDetailPage from './features/events/EventDetailPage';
 import EventsPage from './features/events/EventsPage';
 import EditEventPage from './features/host/EditEventPage';
@@ -29,7 +29,7 @@ export default function App() {
           <Route path="events" element={<EventsPage />} />
           <Route path="events/:id" element={<EventDetailPage />} />
           <Route path="events/:id/edit" element={<EditEventPage />} />
-          <Route path="events/:id/checkout" element={<CheckoutPage />} />
+          <Route path="checkout/success" element={<OrderConfirmationPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="about" element={<AboutPage />} />
           <Route path="myEvents" element={<MyEventsPage />} />
