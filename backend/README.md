@@ -83,6 +83,35 @@ BACKEND__STRIPE__API_KEY=sk_test_...
 BACKEND__STRIPE__WEBHOOK_SECRET=whsec_...
 ```
 
+## Configuring search
+
+Event search runs through Meilisearch, which clients query directly: the
+backend hands them its public URL and a search-only key. The backend also needs
+the master key, because Meilisearch derives the search-only key's value from it:
+
+```ini
+BACKEND__SEARCH__URL=http://127.0.0.1:7700
+BACKEND__SEARCH__PUBLIC_URL=http://127.0.0.1:7700
+BACKEND__SEARCH__MASTER_API_KEY=SearchMasterAPIKey
+```
+
+Provision the key and the indexes once per Meilisearch instance:
+
+```sh
+/backend $ uv run quickticket search init-key
+/backend $ uv run quickticket search init-indexes
+```
+
+Both commands reconcile, so re-running them is safe; Docker Compose runs both
+in its `search-init` service. `uv run quickticket search reindex` rebuilds the
+`events` index from the database, which is needed after writing events directly
+rather than through the API.
+
+[docs/search.md](docs/search.md) covers the modules, the key, and the indexing
+policies; [../docs/architecture/search.md](../docs/architecture/search.md)
+covers the data flows and deployment. Without these settings the API still
+serves events, and the frontend falls back to the plain event list.
+
 ## Docker
 
 Using Docker or Podman, you can run the backend with additional services including
