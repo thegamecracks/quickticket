@@ -70,6 +70,23 @@ spec:
                   optional: false
             - name: BACKEND__SECURITY__ALLOWED_HOSTS
               value: '["qt-dev.aerosol.dev"]'
+            # Stripe: unset settings mean checkout and the webhook answer 503
+            # ("Stripe payments are not configured"), which is what the deployed
+            # dev API did until these were wired in. Both values live in
+            # quickticket-secret-dev; the restricted key only needs Checkout
+            # sessions Write + Refunds Write.
+            - name: BACKEND__STRIPE__API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__STRIPE__API_KEY
+                  optional: false
+            - name: BACKEND__STRIPE__WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__STRIPE__WEBHOOK_SECRET
+                  optional: false
             - name: BACKEND__OPENID__CLIENT_ID
               valueFrom:
                 secretKeyRef:
