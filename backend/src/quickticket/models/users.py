@@ -25,8 +25,8 @@ from quickticket.models.types import (
 
 if TYPE_CHECKING:
     from quickticket.models.events import Ticket
-    from quickticket.models.orders import PurchaseOrder
     from quickticket.models.organizations import Organization, OrganizationMember
+    from quickticket.models.purchase_orders import PurchaseOrder
     from quickticket.models.storage import StorageObject
 
 __all__ = (

@@ -21,7 +21,7 @@ from quickticket.models.users import User
 
 if TYPE_CHECKING:
     from quickticket.models.events import Event
-    from quickticket.models.orders import PurchaseOrder
+    from quickticket.models.purchase_orders import PurchaseOrder
 
 __all__ = ("Ticket",)
 

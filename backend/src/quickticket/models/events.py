@@ -22,7 +22,7 @@ from quickticket.models.types import (
 from quickticket.models.venues import Venue
 
 if TYPE_CHECKING:
-    from quickticket.models.orders import PurchaseOrder
+    from quickticket.models.purchase_orders import PurchaseOrder
     from quickticket.models.storage import StorageObject
 
 __all__ = ("Event",)
