@@ -251,8 +251,6 @@ class StripeSettings(BaseSettings):
     """The secret key used for server-side Stripe API requests.
 
     Prefer a restricted key (``rk_`` prefix) with the minimum permissions needed.
-    Never commit keys to version control; keep them in ``.env`` or a secrets vault.
-
     """
 
     webhook_secret: Secret[str] | None = None

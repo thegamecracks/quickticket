@@ -148,7 +148,8 @@ class StripeService:
     def construct_event(self, payload: bytes, signature: str | None) -> Event:
         """Verify a webhook payload's signature and parse its event.
 
-        Raises :class:`ValueError` if the signature is missing or invalid.
+        :raises ValueError: the signature is missing or invalid.
+
         See https://docs.stripe.com/webhooks#verify-events
         """
         if self._webhook_secret is None:
