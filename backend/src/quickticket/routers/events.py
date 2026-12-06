@@ -1,7 +1,7 @@
 """Routes for reading and managing events."""
 
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -314,6 +314,12 @@ async def edit_event(
 
     controller = await get_organization_controller(session, user, event.venue.organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
+
+    now = datetime.now(UTC)
+    if event.ends_at <= now:
+        raise HTTPException(409, "Event has ended and can no longer be edited")
+    if event.starts_at <= now and changes.model_fields_set & {"starts_at", "ends_at"}:
+        raise HTTPException(409, "Event has started and its dates can no longer be changed")
 
     if not changes.model_fields_set:
         raise HTTPException(400, "No fields to update")
