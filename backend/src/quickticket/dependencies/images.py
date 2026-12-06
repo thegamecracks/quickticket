@@ -186,6 +186,26 @@ class ImageService:
         size = (512, 512)
         return await self._upload(user=user, file=file, base_key=base_key, size=size)
 
+    async def delete(self, object_id: StorageObjectID) -> None:
+        """Best-effort delete of a storage object's blob and row.
+
+        A failed blob deletion leaves the row for a later cleanup pass.
+        """
+        async with self.make_session.begin() as session:
+            obj = await session.get(StorageObject, object_id)
+            if obj is None:
+                return
+
+            try:
+                await self.store.delete_async(obj.object_key)
+            except FileNotFoundError:
+                pass
+            except Exception:
+                log.exception("Failed to delete storage object blob: %s", obj.object_key)
+                return
+
+            await session.delete(obj)
+
     async def _upload(
         self,
         *,

@@ -1,6 +1,7 @@
 """Tests for image processing and storage dependencies."""
 
 from io import BytesIO
+from unittest.mock import AsyncMock
 from uuid import uuid7
 
 import pytest
@@ -23,6 +24,7 @@ from quickticket.models import (
     OrganizationMember,
     OrganizationMemberPermissions,
     StorageObject,
+    StorageObjectID,
     User,
     Venue,
 )
@@ -146,6 +148,74 @@ async def test_image_service_upload_banner_reuses_identical_bytes(
         )
 
     assert len(objects) == 1
+
+
+async def test_image_service_delete(
+    make_session: async_sessionmaker[AsyncSession],
+    store: Store,
+    settings: Settings,
+    user: User,
+    venue: Venue,
+    image: UploadFile,
+) -> None:
+    images = ImageService(make_session=make_session, settings=settings, store=store)
+    obj = await images.upload_banner(venue, image, user=user)
+
+    await images.delete(obj.id)
+
+    with pytest.raises(FileNotFoundError):
+        await store.head_async(obj.object_key)
+
+    async with make_session.begin() as session:
+        assert await session.get(StorageObject, obj.id) is None
+
+
+async def test_image_service_delete_missing_blob(
+    make_session: async_sessionmaker[AsyncSession],
+    store: Store,
+    settings: Settings,
+    user: User,
+    venue: Venue,
+    image: UploadFile,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    images = ImageService(make_session=make_session, settings=settings, store=store)
+    obj = await images.upload_banner(venue, image, user=user)
+    monkeypatch.setattr(store, "delete_async", AsyncMock(side_effect=FileNotFoundError))
+
+    await images.delete(obj.id)
+
+    async with make_session.begin() as session:
+        assert await session.get(StorageObject, obj.id) is None
+
+
+async def test_image_service_delete_missing_row(
+    make_session: async_sessionmaker[AsyncSession],
+    store: Store,
+    settings: Settings,
+) -> None:
+    images = ImageService(make_session=make_session, settings=settings, store=store)
+
+    await images.delete(StorageObjectID(uuid7()))
+
+
+async def test_image_service_delete_keeps_row_on_blob_failure(
+    make_session: async_sessionmaker[AsyncSession],
+    store: Store,
+    settings: Settings,
+    user: User,
+    venue: Venue,
+    image: UploadFile,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    images = ImageService(make_session=make_session, settings=settings, store=store)
+    obj = await images.upload_banner(venue, image, user=user)
+    monkeypatch.setattr(store, "delete_async", AsyncMock(side_effect=PermissionError))
+
+    await images.delete(obj.id)
+
+    async with make_session.begin() as session:
+        assert await session.get(StorageObject, obj.id) is not None
 
 
 def test_storage_object_upsert_unsupported_dialect() -> None:
