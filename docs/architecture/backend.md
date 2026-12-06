@@ -354,6 +354,64 @@ uploads but cannot serve them through `get_url`. Custom S3 endpoints use the
 before `from_url`, with path-style requests. `gs://` and `az://` are listed in
 settings but not implemented.
 
+Uploads carry `Cache-Control: public, max-age=31536000, immutable`, which is
+safe because keys are content-addressed and the object store is a different
+origin that serves no cookies. The redirect itself is `private, max-age=300`,
+and both 404 branches are `no-store`; see [Response caching](#response-caching).
+
+## Response caching
+
+Routes declare a policy through `CacheControlDep`
+(`dependencies/http_cache.py`) instead of writing `Cache-Control` themselves.
+The dependency is function-scoped, so its teardown writes the header as the
+route function returns and before the response is sent. That is why the header
+lands on redirects and on responses built by exception handlers. It overwrites
+rather than appends because `preserve_headers` merges headers onto the real
+response: two writers would produce `no-store, private, max-age=15`, which
+every cache reads as `no-store`.
+
+| Policy                                           | Routes                                                              | Why                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------- |
+| `no-store`                                       | profile, tickets, purchase orders, `/api/auth/validate`, image 404s | scoped to one user, or carries an access token |
+| `private, max-age=15, stale-while-revalidate=45` | event, venue, and organization lists and details                    | user-invariant, and reused across reloads      |
+| `private, max-age=10`                            | an event's tickets-sold count                                       | moves on every purchase                        |
+| `private, max-age=300`                           | banner and thumbnail redirects                                      | half the presigned URL lifetime                |
+| `public, max-age=31536000, immutable`            | stored image objects                                                | content-addressed, different origin            |
+
+Freshness is deliberately under the frontend's 30s react-query staleness window
+(`frontend/src/main.tsx`). The two caches serve different requests: react-query's
+in-memory cache handles navigation, and the HTTP cache is what survives a full
+page reload, a new tab, or back-navigation.
+
+**No API response may be `public`.** `apply_request_limit` is a global
+dependency whose identifier resolves `OptionalUserDep`, so every response can
+carry a refreshed session cookie: `get_or_refresh_identity` calls
+`RegistrationController.register`, which sets `cookie_session.user_id`. RFC 6265
+section 3 says a `Set-Cookie` does not stop a cache storing the response, and
+Cloudflare edge-caches any `public` response with a positive `max-age`. The
+deployment sits behind Cloudflare, whose default cache behavior skips responses
+carrying `private`, `no-store`, `no-cache`, `max-age=0`, or `Set-Cookie`, so
+`private` is what stops an edge from replaying one user's session cookie to
+another. A shared cache only becomes viable once `get_request_identifier` stops
+resolving the auth chain, which is why `MaxAge.visibility` is
+`Literal["private"]`. No `Vary: Cookie` is sent; it would only fragment caches
+that `private` and `no-store` already exclude.
+
+Two tests hold this line. `tests/routers/test_http_cache.py` pins each route's
+directive, asserts the user-invariant routes serve identical bodies to signed-in
+and anonymous callers, and walks the OpenAPI schema to assert no GET route
+serves `public` and no 200 ships without a policy.
+
+The policy assumes Cloudflare's cache level is Standard (extension-based, so
+extensionless `/api/*` paths are never edge-cached) and that Browser Cache TTL
+does not override origin. Under Cache Everything, any response without
+`private` or `no-store` is edge-cached, which is the leak the `no-store` routes
+close.
+
+Conditional requests are not implemented. No model has an `updated_at` column,
+so `ETag`/`Last-Modified` would need a content hash or a schema change before a
+304 can be served.
+
 ## Workers and tasks
 
 Task functions are decorated with `@task` and `@injectable`. The worker boots a
@@ -435,6 +493,14 @@ follow-up work:
   not cleaned up.
 - Only one OpenID identity per user is used by request resolution, even though
   the schema supports multiple.
+- No test exercises the real auth chain: `tests/fixtures/app.py` overrides
+  `get_user`, so the session-cookie refresh that forbids `public` caching is
+  unobservable in the suite. The prohibition is enforced by a type and by the
+  OpenAPI walk in `tests/routers/test_http_cache.py`, not by observing a
+  cookie.
+- Cache freshness is only as good as the object store honoring the metadata
+  written at upload time; nothing in the suite can check what Garage or S3
+  actually returns for `Cache-Control`.
 - `CORSMiddleware` is innermost, so responses short-circuited by outer
   middleware (for example, a CSRF rejection) do not necessarily receive CORS
   headers.
