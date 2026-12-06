@@ -4,7 +4,7 @@ Every request to Meilisearch goes through :class:`SearchClient`, the seam that
 owns the operations QuickTicket sends, retries transient failures, waits for
 enqueued tasks, and translates what is left into :class:`SearchError`. The
 Meilisearch calls themselves go through an internal
-:class:`~quickticket.search._backends.SearchBackend`, whose SDK adapter and test
+:class:`~quickticket.search.backends.SearchBackend`, whose SDK adapter and test
 fake both implement it. :class:`SearchProvisioner` reconciles the search-only
 key and the indexes the CLI provisions, :class:`EventIndex` syncs the task
 queue's event documents, and :func:`reindex_events` rebuilds the whole index.

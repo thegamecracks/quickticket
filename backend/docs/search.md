@@ -14,7 +14,7 @@ queue, the deployment topology, and the failure modes — is in
 | Module                    | Responsibility                                                       |
 | ------------------------- | -------------------------------------------------------------------- |
 | `search/client.py`        | `SearchClient`, the seam: retries, task waits, error translation     |
-| `search/_backends.py`     | `SearchBackend` protocol and the SDK adapter                         |
+| `search/backends.py`      | `SearchBackend` protocol and the SDK adapter                         |
 | `search/results.py`       | the seam's own return types                                          |
 | `search/specs.py`         | the key and index specs the CLI reconciles                           |
 | `search/documents.py`     | `EventDocument`, the index settings derived from it, and its loaders |
@@ -76,7 +76,7 @@ retrying. The spec modules are the one place that builds an SDK request model,
 because the adapter turns a spec into a request.
 
 The Meilisearch calls themselves go through `SearchBackend`
-(`src/quickticket/search/_backends.py`), which has two adapters.
+(`src/quickticket/search/backends.py`), which has two adapters.
 `MeilisearchBackend` is the only module that imports the SDK's errors or builds
 a request through it; the tests implement the same protocol with
 `FakeSearchBackend` (`tests/search/fakes.py`), so they cross the seam's
@@ -117,7 +117,7 @@ lifetime to manage. A client built directly over a backend does not close it:
 whoever built the backend exits it.
 
 Timeouts and retry budgets are module constants. `REQUEST_TIMEOUT` bounds each
-request in `_backends.py`. `RETRY_DEADLINE` in `client.py` is one operation's
+request in `backends.py`. `RETRY_DEADLINE` in `client.py` is one operation's
 whole budget: the retries, the enqueue, and the wait for the task it started
 share it, so a call never blocks longer than that, and a wait that runs out of
 budget is reported rather than retried. `RETRY_INTERVAL` is the sleep between

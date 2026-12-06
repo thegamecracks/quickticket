@@ -10,7 +10,7 @@ therefore a property of the seam rather than of whether a caller remembered to
 wrap itself.
 
 The Meilisearch calls themselves go through
-:class:`~quickticket.search._backends.SearchBackend`, whose SDK adapter and test
+:class:`~quickticket.search.backends.SearchBackend`, whose SDK adapter and test
 fake both implement the same interface.
 
 """
