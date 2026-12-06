@@ -2,7 +2,7 @@
 
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import cast
 from unittest.mock import AsyncMock
 
 import aiosqlite
@@ -54,13 +54,13 @@ async def test_sqlite_cache_expiry(make_traveller: MakeTraveller) -> None:
             assert await cache.get("a") is None
 
 
-def _make_cache(backend: str) -> tuple[Cache, Any]:
+def _make_cache(backend: str) -> tuple[Cache, AsyncMock]:
     if backend == "sqlite":
         client = AsyncMock(spec=aiosqlite.Connection)
-        return SQLiteCache(cast(aiosqlite.Connection, client)), client.execute
+        return SQLiteCache(cast(aiosqlite.Connection, client)), client
 
     client = AsyncMock(spec=Redis)
-    return RedisCache(cast(Redis, client)), client.set
+    return RedisCache(cast(Redis, client)), client
 
 
 @pytest.mark.parametrize("backend", ["sqlite", "redis"])
@@ -73,9 +73,10 @@ def _make_cache(backend: str) -> tuple[Cache, Any]:
     ],
 )
 async def test_cache_rejects_expiry_under_one_second(backend: str, expiry: timedelta) -> None:
-    cache, backend_call = _make_cache(backend)
+    cache, client = _make_cache(backend)
 
     with pytest.raises(ValueError, match="expiry must be at least 1 second"):
         await cache.set("key", "value", expiry=expiry)
 
-    backend_call.assert_not_called()
+    # Validation runs before the backend is touched, whichever call it would use.
+    assert client.mock_calls == []
