@@ -1,3 +1,5 @@
+/.github/workflows/docker-backend.yml @Lochis
+/.github/workflows/docker-frontend.yml @Lochis
 /backend @thegamecracks
 /deploy @Lochis
 /frontend @Lochis
