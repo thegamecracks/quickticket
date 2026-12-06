@@ -4,9 +4,11 @@ import { useGetEvent } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useEntityId } from '../../lib/useEntityId';
+import { usePageTitle } from '../../lib/usePageTitle';
 import EventForm from './EventForm';
 
 export default function EditEventPage() {
+  usePageTitle('Edit Event');
   const id = useEntityId();
 
   if (!id) {

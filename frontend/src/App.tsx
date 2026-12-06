@@ -18,6 +18,7 @@ import RootLayout from './layouts/RootLayout';
 import { AuthProvider } from './lib/auth';
 import AboutPage from './pages/AboutPage';
 import HomePage from './pages/HomePage';
+import NotFoundPage from './pages/NotFoundPage';
 
 export default function App() {
   return (
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="organization/:id/:slug" element={<OrganizationPage />} />
           <Route path="organization/:id/edit" element={<EditOrganizationPage />} />
           <Route path="settings" element={<AccountSettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
       <Toaster />

@@ -5,10 +5,12 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { PAGE_SIZE } from '../../lib/pagination';
+import { usePageTitle } from '../../lib/usePageTitle';
 import { isTicketPast } from './isTicketPast';
 import TicketListItem from './TicketListItem';
 
 export default function MyTicketsPage() {
+  usePageTitle('My Tickets');
   const { user } = useAuth();
 
   // The tickets endpoint requires an ID filter, so the page is only queryable

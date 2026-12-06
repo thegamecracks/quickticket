@@ -8,6 +8,7 @@ import { useAuth } from '../../lib/auth';
 import { eventEditPath, eventPath, organizationEditPath, venueEditPath, venuePath } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { isAdministrator } from '../../lib/organizations';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 /**
  * The signed-in organizer's own organization: its venues (with a link to
@@ -56,6 +57,7 @@ export default function MyOrganizationPage() {
 function MyOrganizationView({ organizationId }: { organizationId: string }) {
   const navigate = useNavigate();
   const { data: org, isPending, isError, refetch } = useGetOrganization({ organizationId });
+  usePageTitle(org?.display_name ?? 'My Organization');
 
   if (isPending) {
     return (

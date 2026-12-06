@@ -10,8 +10,10 @@ import { useAuth } from '../../lib/auth';
 import { eventEditPath } from '../../lib/entityPaths';
 import { isAdministrator } from '../../lib/organizations';
 import { PAGE_SIZE, safePage } from '../../lib/pagination';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 export default function MyEventsPage() {
+  usePageTitle('My Events');
   const { user } = useAuth();
 
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({

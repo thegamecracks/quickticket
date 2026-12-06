@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth';
 import { organizationEditPath, venuePath } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 export default function OrganizationPage() {
   const id = useEntityId();
@@ -21,6 +22,7 @@ export default function OrganizationPage() {
 function OrganizationView({ organizationId }: { organizationId: string }) {
   const navigate = useNavigate();
   const { data: org, isPending, isError, refetch } = useGetOrganization({ organizationId });
+  usePageTitle(org?.display_name ?? 'Organization');
   const { isOrganizationAdministrator } = useAuth();
   const canEdit = org ? isOrganizationAdministrator(org.id) : false;
 

@@ -7,6 +7,7 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { isAdministrator } from '../../lib/organizations';
+import { usePageTitle } from '../../lib/usePageTitle';
 import { type CreateEventStage, StepHeader, StepRail } from './CreateEventFlow';
 import EventForm from './EventForm';
 import { OrganizationForm } from './OrganizationForm';
@@ -36,6 +37,7 @@ function FlowLayout({ stage, children }: { stage: CreateEventStage; children: Re
  * resolved before the event details.
  */
 export default function EventCreationPage() {
+  usePageTitle('Create Event');
   const { user, login } = useAuth();
 
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({

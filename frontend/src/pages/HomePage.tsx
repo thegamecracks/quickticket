@@ -1,7 +1,9 @@
 import { Link } from 'react-router';
 import PageLayout from '../components/PageLayout';
+import { usePageTitle } from '../lib/usePageTitle';
 
 export default function HomePage() {
+  usePageTitle();
   const hero = (
     <section className="hero bg-linear-to-b from-primary/10 to-base-100 py-20">
       <div className="hero-content text-center">

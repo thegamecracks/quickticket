@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import PageLayout from '../../components/PageLayout';
 import { useSearchClient } from '../../lib/search';
+import { usePageTitle } from '../../lib/usePageTitle';
 import EventFeed from './EventFeed';
 import { EventGridSkeleton } from './EventGrid';
 import EventSearch from './search/EventSearch';
@@ -20,6 +21,7 @@ type SearchAttempt = {
  * after the config loaded explains itself and offers a retry.
  */
 export default function EventsPage() {
+  usePageTitle('Events');
   const { searchClient, isPending, isError, refetch } = useSearchClient();
   const [{ attempt, failed }, setSearchAttempt] = useState<SearchAttempt>({ attempt: 0, failed: false });
 

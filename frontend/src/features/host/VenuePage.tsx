@@ -11,6 +11,7 @@ import { useAuth } from '../../lib/auth';
 import { organizationPath, venueEditPath } from '../../lib/entityPaths';
 import { bannerUrl, thumbnailUrl, VENUE_PLACEHOLDER } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 export default function VenuePage() {
   const id = useEntityId();
@@ -23,6 +24,7 @@ export default function VenuePage() {
 
 function VenuePageView({ id }: { id: string }) {
   const { data: venue, isPending, isError, refetch } = useGetVenue({ venueId: id });
+  usePageTitle(venue?.display_name ?? 'Venue');
   const { isOrganizationAdministrator } = useAuth();
   const canEdit = venue ? isOrganizationAdministrator(venue.organization.id) : false;
 
