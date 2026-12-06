@@ -9,6 +9,7 @@ import { useAuth } from '../../lib/auth';
 import { organizationEditPath, organizationPath } from '../../lib/entityPaths';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
+import { usePageTitle } from '../../lib/usePageTitle';
 import SavedLocationsCard from './SavedLocationsCard';
 import ThemeSelect from './ThemeSelect';
 
@@ -23,6 +24,7 @@ function organizationMemberPath(
 }
 
 export default function AccountSettingsPage() {
+  usePageTitle('Account Settings');
   const { user, login } = useAuth();
   const { data: organizationMembers, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null },

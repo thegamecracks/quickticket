@@ -11,6 +11,7 @@ import { ticketPath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 export default function TicketDetailPage() {
   const id = useEntityId();
@@ -23,6 +24,7 @@ export default function TicketDetailPage() {
 
 function TicketDetailView({ ticketId }: { ticketId: string }) {
   const { data: ticket, isPending, isError, error, refetch } = useGetTicket({ ticketId });
+  usePageTitle(ticket?.event.display_name ?? 'Ticket');
 
   if (isPending) {
     return (

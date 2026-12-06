@@ -12,6 +12,7 @@ import { eventEditPath, eventPath, venuePath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 // Mirrors MAX_TICKETS_PER_ORDER in backend/src/quickticket/routers/payments.py;
 // the backend enforces the authoritative limit.
@@ -28,6 +29,7 @@ export default function EventDetailPage() {
 
 function EventDetailView({ id }: { id: string }) {
   const { data: event, isPending, isError, refetch } = useGetEvent({ eventId: id });
+  usePageTitle(event?.display_name ?? 'Event');
   const { data: sold } = useGetEventTicketsSold({ eventId: id });
   const { user, login, isOrganizationAdministrator } = useAuth();
   const location = useLocation();

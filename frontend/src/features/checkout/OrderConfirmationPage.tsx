@@ -6,6 +6,7 @@ import { SkeletonText } from '../../components/Skeleton';
 import { apiErrorStatus } from '../../lib/apiErrors';
 import { eventPath } from '../../lib/entityPaths';
 import { formatMoney } from '../../lib/general';
+import { usePageTitle } from '../../lib/usePageTitle';
 
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_ATTEMPTS = 30;
@@ -16,6 +17,7 @@ const MAX_POLL_ATTEMPTS = 30;
  * this page, so we poll the order until its status settles.
  */
 export default function OrderConfirmationPage() {
+  usePageTitle('Order Confirmation');
   const [searchParams] = useSearchParams();
   const orderId = searchParams.get('order_id');
   const eventId = searchParams.get('event_id');
