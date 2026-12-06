@@ -289,10 +289,14 @@ async def test_set_image(
     assert data["created_at"] is not None
 
     object_key = f"{kind}s/{seeded.entity.id}/{data['filename']}"
-    stored_bytes = bytes((await store.get_async(object_key)).bytes())
+    stored_object = await store.get_async(object_key)
+    stored_bytes = bytes(stored_object.bytes())
     with Image.open(BytesIO(stored_bytes)) as processed:
         assert processed.format == "JPEG"
         assert processed.size == EXPECTED_SIZES[kind]
+
+    # Keys are content-addressed, so the bytes behind a key never change.
+    assert stored_object.attributes["Cache-Control"] == ("public, max-age=31536000, immutable")
 
     stored = await get_stored_image(make_session, entity_cls, seeded.entity.id, kind)
     assert stored is not None
