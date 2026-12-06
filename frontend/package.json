@@ -9,6 +9,7 @@
     "check": "biome check --write --no-errors-on-unmatched --unsafe",
     "format": "biome format --write --no-errors-on-unmatched",
     "lint": "oxlint",
+    "test": "bun test",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -25,6 +26,7 @@
     "react-dom": "^19.3.1",
     "react-instantsearch": "^7.55.1",
     "react-router": "^8.5.3",
+    "short-uuid": "^6.0.3",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5",
     "theme-change": "^3.0.4"
