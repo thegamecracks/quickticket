@@ -5,10 +5,10 @@ Python 3.14 + FastAPI JSON API in `src/quickticket/`, tooled with `uv`.
 ## Verify before you finish
 
 ```sh
-uv run ruff check --fix  # lints
-uv run ruff format       # style
-uv run ty check          # type check
-uv run pytest            # tests
+uv run ruff check --fix      # lints
+uv run ruff format           # style
+uv run ty check              # type check
+uv run pytest -q --tb=short  # tests
 ```
 
 After running pytest, view missed code coverage with
