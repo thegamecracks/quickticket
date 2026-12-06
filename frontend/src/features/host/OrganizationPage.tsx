@@ -4,7 +4,7 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
-import { venuePath } from '../../lib/entityPaths';
+import { organizationEditPath, venuePath } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
 export default function OrganizationPage() {
@@ -50,7 +50,7 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
       back
       actions={
         canEdit ? (
-          <Link to={`/organization/${org.id}/edit`} className="btn btn-primary">
+          <Link to={organizationEditPath(org)} className="btn btn-primary">
             Edit Organization
           </Link>
         ) : undefined

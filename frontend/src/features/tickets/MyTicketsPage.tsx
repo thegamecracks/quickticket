@@ -4,6 +4,7 @@ import { LoadMoreButton } from '../../components/LoadMoreButton';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
+import { ticketPath } from '../../lib/entityPaths';
 import { calcDateLongTimeMediumRange } from '../../lib/general';
 import { PAGE_SIZE } from '../../lib/pagination';
 
@@ -27,7 +28,7 @@ export default function MyTicketsPage() {
   const tickets = data?.pages.flatMap((page) => page.items);
 
   const goToTicketDetail = (id: string) => {
-    navigate(`/myTickets/${id}`);
+    navigate(ticketPath(id));
   };
 
   return (

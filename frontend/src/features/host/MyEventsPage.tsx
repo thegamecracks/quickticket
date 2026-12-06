@@ -7,6 +7,7 @@ import PageLayout from '../../components/PageLayout';
 import { Pagination } from '../../components/Pagination';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
+import { eventEditPath } from '../../lib/entityPaths';
 import { isAdministrator } from '../../lib/organizations';
 import { PAGE_SIZE, safePage } from '../../lib/pagination';
 
@@ -183,7 +184,7 @@ function MyEventsList({ organizationId }: { organizationId: string }) {
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {paginatedEvents.map((event) => (
-              <EventCard key={event.id} event={event} editHref={`/events/${event.id}/edit`} />
+              <EventCard key={event.id} event={event} editHref={eventEditPath(event)} />
             ))}
           </div>
         )}

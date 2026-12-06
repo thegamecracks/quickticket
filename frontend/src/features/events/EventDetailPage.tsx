@@ -8,7 +8,7 @@ import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
-import { venuePath } from '../../lib/entityPaths';
+import { eventEditPath, eventPath, venuePath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
@@ -94,7 +94,7 @@ function EventDetailView({ id }: { id: string }) {
       back={{ to: '/events' }}
       actions={
         canEdit ? (
-          <Link to={`/events/${event.id}/edit`} className="btn btn-primary">
+          <Link to={eventEditPath(event)} className="btn btn-primary">
             Edit Event
           </Link>
         ) : undefined
@@ -186,7 +186,7 @@ function EventDetailView({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => login(`${window.location.origin}/events/${event.id}`)}
+                    onClick={() => login(`${window.location.origin}${eventPath(event)}`)}
                   >
                     Sign in to purchase tickets
                   </button>
