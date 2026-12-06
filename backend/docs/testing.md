@@ -57,9 +57,13 @@ header math) and the Postgres branch of `_build_storage_object_upsert` in
 never reach it, so the test asserts the compiled statement's `ON CONFLICT`
 clause instead).
 
-`ordered_collection` in `tests/routers/test_paging.py` is not a private import,
-but it recomputes the server's sort from the dataset rows, so it is the one
-place where a paging assertion can agree with the code by construction.
+`ordered_collection` in `tests/routers/test_paging.py`, and `ordered_tickets`
+and `filtered_tickets` in `tests/routers/test_tickets.py`, are not private
+imports, but they recompute the server's sort and filters from the dataset
+rows, so those paging assertions can agree with the code by construction. That
+is deliberate: the dataset's timestamps are unique and its ID order disagrees
+with its creation order, so an endpoint that sorted by the wrong column would
+still fail.
 
 ### Not yet covered
 
