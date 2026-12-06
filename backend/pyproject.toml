@@ -58,6 +58,7 @@ dev = [
 ]
 
 [tool.coverage.run]
+branch = true
 source = ["src/"]
 omit = ["src/quickticket/alembic/*"]
 
