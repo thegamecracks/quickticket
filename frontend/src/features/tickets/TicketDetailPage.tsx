@@ -1,12 +1,13 @@
 import axios from 'axios';
 import { QRCodeSVG } from 'qrcode.react';
 import type { ReactNode } from 'react';
-import { Navigate, useParams } from 'react-router';
+import { Navigate } from 'react-router';
 import { useGetTicket } from '../../api';
 import type { TicketRead } from '../../api/model';
 import NavigateBackBtn from '../../components/NavigateBack';
 import PageLayout from '../../components/PageLayout';
 import SkeletonImage from '../../components/SkeletonImage';
+import { ticketPath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
@@ -75,7 +76,7 @@ function TicketShell({ children }: { children: ReactNode }) {
 function TicketCard({ ticket }: { ticket: TicketRead }) {
   // The QR links to this ticket page (#46); rolling codes may replace it later
   // (#152), but the payload stays a link the door can open.
-  const ticketUrl = `${window.location.origin}/myTickets/${ticket.id}`;
+  const ticketUrl = `${window.location.origin}${ticketPath(ticket.id)}`;
 
   return (
     <div className="w-full overflow-hidden rounded-box border border-base-300 bg-base-200 shadow-sm">

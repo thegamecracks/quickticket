@@ -2,6 +2,7 @@ import { ChevronRightIcon } from '@heroicons/react/24/solid';
 import { useNavigate } from 'react-router';
 import type { TicketRead } from '../../api/model';
 import SkeletonImage from '../../components/SkeletonImage';
+import { ticketPath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { isTicketPast } from './isTicketPast';
@@ -11,7 +12,7 @@ export default function TicketListItem({ ticket }: { ticket: TicketRead }) {
   const navigate = useNavigate();
 
   const goToTicketDetail = () => {
-    navigate(`/myTickets/${ticket.id}`);
+    navigate(ticketPath(ticket.id));
   };
 
   return (

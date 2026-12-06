@@ -4,8 +4,6 @@ import { LoadMoreButton } from '../../components/LoadMoreButton';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { ticketPath } from '../../lib/entityPaths';
-import { calcDateLongTimeMediumRange } from '../../lib/general';
 import { PAGE_SIZE } from '../../lib/pagination';
 import { isTicketPast } from './isTicketPast';
 import TicketListItem from './TicketListItem';
@@ -31,10 +29,6 @@ export default function MyTicketsPage() {
   // event still lies ahead, keeping the arrival order inside each group.
   const upcoming = tickets?.filter((ticket) => !isTicketPast(ticket));
   const past = tickets?.filter(isTicketPast);
-
-  const goToTicketDetail = (id: string) => {
-    navigate(ticketPath(id));
-  };
 
   return (
     <PageLayout title="My Tickets">
