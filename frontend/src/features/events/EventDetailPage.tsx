@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { useCreateCheckout, useGetEvent, useGetEventTicketsSold } from '../../api';
 import GoogleMap from '../../components/GoogleMap';
 import Markdown from '../../components/Markdown';
@@ -11,13 +11,14 @@ import { useAuth } from '../../lib/auth';
 import { eventEditPath, eventPath, venuePath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
+import { useEntityId } from '../../lib/useEntityId';
 
 // Mirrors MAX_TICKETS_PER_ORDER in backend/src/quickticket/routers/payments.py;
 // the backend enforces the authoritative limit.
 const MAX_TICKETS_PER_ORDER = 99;
 
 export default function EventDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useEntityId();
   // The route is /events/:id, so this only redirects on a malformed URL.
   if (!id) {
     return <Navigate to="/events" replace />;

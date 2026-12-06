@@ -1,12 +1,13 @@
-import { Navigate, useParams } from 'react-router';
+import { Navigate } from 'react-router';
 
 import { useGetEvent } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
+import { useEntityId } from '../../lib/useEntityId';
 import EventForm from './EventForm';
 
 export default function EditEventPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useEntityId();
 
   if (!id) {
     return <Navigate to="/events" replace />;

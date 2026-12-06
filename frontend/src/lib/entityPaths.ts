@@ -1,3 +1,5 @@
+import { toShortId } from './shortId';
+
 // An entity reference: the ID is required, the display name only when the
 // caller knows it (a loaded entity) rather than a bare ID (e.g. an order).
 type EntityRef = {
@@ -18,12 +20,12 @@ export function slugify(value: string): string {
 
 function entityPath(collection: 'events' | 'venue' | 'organization', entity: EntityRef): string {
   const slug = slugify(entity.display_name ?? '');
-  const base = `/${collection}/${entity.id}`;
+  const base = `/${collection}/${toShortId(entity.id)}`;
   return slug ? `${base}/${slug}` : base;
 }
 
 function editPath(collection: 'events' | 'venue' | 'organization', entity: EntityRef): string {
-  return `/${collection}/${entity.id}/edit`;
+  return `/${collection}/${toShortId(entity.id)}/edit`;
 }
 
 export const eventPath = (entity: EntityRef) => entityPath('events', entity);
@@ -34,4 +36,4 @@ export const eventEditPath = (entity: EntityRef) => editPath('events', entity);
 export const venueEditPath = (entity: EntityRef) => editPath('venue', entity);
 export const organizationEditPath = (entity: EntityRef) => editPath('organization', entity);
 
-export const ticketPath = (ticketId: string) => `/myTickets/${ticketId}`;
+export const ticketPath = (ticketId: string) => `/myTickets/${toShortId(ticketId)}`;
