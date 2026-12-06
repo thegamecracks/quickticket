@@ -85,8 +85,12 @@ def make_image(size: tuple[int, int], *, noise: bool = False) -> UploadFile:
         return make_upload_file(f.getvalue(), filename="image.webp")
 
 
+IMAGE_COLLECTIONS: dict[type[Venue | Event], str] = {Venue: "venues", Event: "events"}
+"""The route collection serving each entity's images."""
+
+
 def entity_image_url(entity: Venue | Event, kind: str) -> str:
-    return f"/api/{type(entity).__tablename__}s/{entity.id}/{kind}"
+    return f"/api/{IMAGE_COLLECTIONS[type(entity)]}/{entity.id}/{kind}"
 
 
 async def put_image(
