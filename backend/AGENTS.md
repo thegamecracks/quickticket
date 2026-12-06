@@ -57,6 +57,7 @@ def create_banner_routes[T: BannerEntity](
 - Touching search, its API keys, or Meilisearch → [`docs/search.md`](docs/search.md).
 - Planning, writing, or debugging tests → [`docs/testing.md`](docs/testing.md).
 - Writing a dependency → [`docs/dependencies.md`](docs/dependencies.md).
+- Avoiding `Any` types → [`docs/typing.md`](docs/typing.md).
 - Running the app, SQLite/OpenID setup, Docker, worker → [`README.md`](README.md).
 
 ## Library docs

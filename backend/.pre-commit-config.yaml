@@ -1,5 +1,12 @@
 # Use prek as a drop-in replacement for pre-commit: https://prek.j178.dev
 repos:
+  - repo: builtin
+    hooks:
+      - id: deny-pattern
+        name: require explanations for Any types
+        args: ['# noqa.*?ANN401\s*$']
+        files: \.py$
+
   - repo: local
     hooks:
       - id: ruff-check

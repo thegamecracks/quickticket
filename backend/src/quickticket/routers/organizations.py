@@ -1,7 +1,7 @@
 """Routes for reading and managing organizations."""
 
 import logging
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -52,7 +52,7 @@ async def get_organizations(
     cache: CacheControlDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
-) -> Any:
+) -> dict[str, object]:
     """Get a list of organizations."""
     cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     query = select(Organization)

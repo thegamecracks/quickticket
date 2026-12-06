@@ -1,7 +1,7 @@
 """Routes for reading and managing venues."""
 
 import logging
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import MISSING, AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
@@ -69,7 +69,7 @@ async def get_venues(
     cache: CacheControlDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
-) -> Any:
+) -> dict[str, object]:
     """Get a list of venues."""
     cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     query = select(Venue)

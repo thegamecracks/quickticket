@@ -1,7 +1,6 @@
 """Fixtures for configuring search and replacing its backend with a fake."""
 
 from collections.abc import Callable
-from typing import Any
 
 import httpx2
 import pytest
@@ -32,7 +31,7 @@ def search_transport_factory(
     replace the class it constructs instead of injecting a client.
     """
 
-    def factory(**kwargs: Any) -> httpx2.AsyncClient:
+    def factory(**kwargs) -> httpx2.AsyncClient:  # noqa: ANN003 - called by meilisearch_python_sdk
         # These configure the transport the SDK would build, which the mock replaces.
         kwargs.pop("verify", None)
         kwargs.pop("http2", None)

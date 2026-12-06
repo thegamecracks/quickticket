@@ -10,7 +10,7 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, Self, TypedDict, Unpack
 
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
@@ -55,7 +55,16 @@ def an_index(*, uid: str = EVENTS_INDEX_UID, primary_key: str | None = "id") -> 
     return SearchIndex(uid=uid, primary_key=primary_key)
 
 
-def a_provisioned_backend(**fields: Any) -> FakeSearchBackend:
+class _FakeSearchBackendParams(TypedDict, total=False):
+    keys: dict[str, SearchKey]
+    documents: dict[str, dict[str, Any]]
+    tasks: dict[int, TaskStatus]
+    calls: list[tuple[Any, ...]]
+    failures: dict[str, deque[BaseException]]
+    hooks: dict[str, Callable[[], None]]
+
+
+def a_provisioned_backend(**fields: Unpack[_FakeSearchBackendParams]) -> FakeSearchBackend:
     """Build a fake whose events index is provisioned, as `init-indexes` leaves it."""
     return FakeSearchBackend(indexes={EVENTS_INDEX_UID: an_index()}, **fields)
 
@@ -199,7 +208,7 @@ class FakeSearchBackend:
 
         return self.tasks.get(task_uid, TaskStatus("succeeded"))
 
-    def _record(self, op: str, *args: Any) -> None:
+    def _record(self, op: str, *args: object) -> None:
         self.calls.append((op, *args))
         hook = self.hooks.pop(op, None)
         if hook is not None:

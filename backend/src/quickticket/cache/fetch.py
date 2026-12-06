@@ -14,7 +14,6 @@ callback, and a way to parse the cached text.
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any
 from urllib.parse import quote
 
 from fastapi import HTTPException
@@ -57,7 +56,7 @@ async def _mark_failed(
     return message
 
 
-def _error_message(value: Any) -> str | None:
+def _error_message(value: object) -> str | None:
     """Return the error marker stored in a cached value, if it holds one.
 
     :param value: The value returned by :meth:`Cache.get`.
@@ -130,6 +129,7 @@ async def cached_fetch[T](
 
     try:
         if cached is not None:
+            assert isinstance(cached, str)
             return parse(cached)
 
         text = await fetch()

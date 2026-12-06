@@ -2,7 +2,7 @@
 
 import logging
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Self
+from typing import Annotated, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import (
@@ -105,7 +105,7 @@ async def get_events(
             ),
         ),
     ] = None,
-) -> Any:
+) -> dict[str, object]:
     """Get a list of events."""
     cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     # TODO: sort by most tickets?

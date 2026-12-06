@@ -36,7 +36,7 @@ class _SQLiteConnection(sqlite3.Connection):
     must be temporarily enabled before executing it.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401 - pass-through
         super().__init__(*args, **kwargs)
         autocommit = self.autocommit
         self.autocommit = True

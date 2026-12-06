@@ -10,7 +10,7 @@ import sys
 from enum import IntEnum
 from functools import cache
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import ClassVar, TextIO
 
 from rich.console import Console
 from rich.logging import RichHandler
@@ -92,7 +92,7 @@ def setup_logging(*, verbosity: LogVerbosity) -> None:
         log.propagate = True
 
 
-def stream_supports_colour(stream: Any) -> bool:
+def stream_supports_colour(stream: TextIO) -> bool:
     # https://force-color.org/
     if os.getenv("FORCE_COLOR"):
         return True

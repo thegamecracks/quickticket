@@ -98,7 +98,6 @@ extend-select = [
     "TRY400", # log exceptions
 ]
 ignore = [
-    "ANN401",  # Any types
     "ARG",     # unused arguments
     "CPY",     # copyright
     "D101",    # class docstring

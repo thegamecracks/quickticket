@@ -2,7 +2,7 @@
 
 import logging
 from datetime import timedelta
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, NoReturn
 
 from authlib.common.security import generate_token
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -124,6 +124,7 @@ async def oauth_post_login(
         log.debug("Code verifier missing from cache")
         raise HTTPException(400, "Invalid or expired state")
 
+    assert isinstance(code_verifier, str)
     tokens = await client.fetch_token(
         authorization_response=str(request.url),
         code_verifier=code_verifier,
@@ -163,7 +164,7 @@ async def oauth_validate(
     settings: SettingsDep,
     identity_tokens: OptionalIdentityAndTokensDep,
     cache: CacheControlDep,
-) -> Any:
+) -> dict[str, object]:
     """Verify authentication and return the decoded access token."""
     cache.no_store()
     if not settings.frontend.builtin:

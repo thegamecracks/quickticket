@@ -241,7 +241,7 @@ async def complete_login(
     validator = FakeTokenValidator(nonce=query["nonce"][0])
     monkeypatch.setitem(app.dependency_overrides, TokenValidator, lambda: validator)
 
-    async def fetch_token(self: OAuth2Client, **kwargs: Any) -> TokenExchangeResponse:
+    async def fetch_token(*_args: object, **_kwargs: object) -> TokenExchangeResponse:
         return TokenExchangeResponse(
             access_token="access-token",  # noqa: S106
             expires_in=300,

@@ -9,7 +9,7 @@ protocol layered over these stores lives in :mod:`quickticket.cache.fetch`.
 import logging
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
-from typing import Any, Protocol, Self
+from typing import Protocol, Self
 
 import aiosqlite
 from redis.asyncio import Redis
@@ -43,11 +43,11 @@ class Cache(Protocol):
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> object: ...
-    async def get(self, key: str) -> Any | None: ...
+    async def get(self, key: str) -> bytes | str | None: ...
     async def set(
         self,
         key: str,
-        value: Any,
+        value: bytes | int | str,
         *,
         expiry: timedelta | None = None,
     ) -> object:
@@ -63,7 +63,7 @@ class Cache(Protocol):
         ...
 
     async def delete(self, key: str) -> bool: ...
-    async def pop(self, key: str) -> Any | None: ...
+    async def pop(self, key: str) -> bytes | str | None: ...
 
 
 class RedisCache(Cache):
@@ -83,7 +83,7 @@ class RedisCache(Cache):
         log.debug("Closing %s", type(self).__name__)
         # await self.client.aclose()  # caller's repsonsibility
 
-    async def get(self, key: str) -> Any | None:
+    async def get(self, key: str) -> bytes | str | None:
         log.debug("cache.get(%r)", key)
         return await self.client.get(key)
 
@@ -103,7 +103,7 @@ class RedisCache(Cache):
         n_deleted = await self.client.delete(key)
         return n_deleted > 0
 
-    async def pop(self, key: str) -> Any | None:
+    async def pop(self, key: str) -> bytes | str | None:
         log.debug("cache.pop(%r)", key)
         return await self.client.getdel(key)
 
@@ -143,7 +143,7 @@ class SQLiteCache(Cache):
         )
         await self.client.commit()
 
-    async def get(self, key: str) -> Any | None:
+    async def get(self, key: str) -> bytes | str | None:
         log.debug("cache.get(%r)", key)
 
         c = await self.client.execute(
@@ -183,7 +183,7 @@ class SQLiteCache(Cache):
         await self.client.commit()
         return c.rowcount > 0
 
-    async def pop(self, key: str) -> Any | None:
+    async def pop(self, key: str) -> bytes | str | None:
         log.debug("cache.pop(%r)", key)
 
         c = await self.client.execute(

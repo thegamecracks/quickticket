@@ -1,7 +1,7 @@
 """Routes for reading and managing tickets."""
 
 import logging
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
@@ -103,7 +103,7 @@ async def get_tickets(
     event_id: Annotated[EventID | None, Query()] = None,
     venue_id: Annotated[VenueID | None, Query()] = None,
     organization_id: Annotated[OrganizationID | None, Query()] = None,
-) -> Any:
+) -> dict[str, object]:
     """Get a list of tickets.
 
     Only tickets owned by the user or from an event owned by the organizer
