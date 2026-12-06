@@ -17,7 +17,7 @@ database.
 
 """
 
-from quickticket.search._backends import REQUEST_TIMEOUT
+from quickticket.search.backends import REQUEST_TIMEOUT
 from quickticket.search.client import (
     NO_RETRY,
     RETRY_DEADLINE,

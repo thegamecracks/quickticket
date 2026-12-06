@@ -9,7 +9,7 @@ failures surface.
 from httpx2 import AsyncClient
 
 from quickticket.search import SEARCH_KEY_UID
-from quickticket.search._backends import SearchUnavailable
+from quickticket.search.backends import SearchUnavailable
 from quickticket.settings import SearchSettings
 from tests.fixtures.search import UseSearch
 from tests.search.fakes import FakeSearchBackend, a_key

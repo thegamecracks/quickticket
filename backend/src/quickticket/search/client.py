@@ -26,7 +26,7 @@ import anyio
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
 
-from quickticket.search._backends import (
+from quickticket.search.backends import (
     MeilisearchBackend,
     SearchBackend,
     SearchInvalidResponse,

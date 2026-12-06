@@ -28,7 +28,7 @@ from quickticket.search import (
     SearchIndexError,
     load_event_for_document,
 )
-from quickticket.search._backends import SearchRejected
+from quickticket.search.backends import SearchRejected
 from quickticket.settings import SearchSettings
 from quickticket.tasks.search import sync_event
 from tests.fixtures.dataset import DatasetLoader

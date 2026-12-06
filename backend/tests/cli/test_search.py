@@ -24,7 +24,7 @@ from quickticket.search import (
     SearchKeyError,
     SearchProvisioner,
 )
-from quickticket.search._backends import SearchRejected
+from quickticket.search.backends import SearchRejected
 from quickticket.settings import SearchSettings
 from tests.dataset import Dataset, create_test_models
 from tests.search.fakes import FakeSearchBackend, an_index

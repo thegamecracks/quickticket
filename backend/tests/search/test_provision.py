@@ -18,7 +18,7 @@ from quickticket.search import (
     SearchIndexError,
     SearchKeySpec,
 )
-from quickticket.search._backends import SearchInvalidResponse
+from quickticket.search.backends import SearchInvalidResponse
 from tests.search.fakes import FakeSearchBackend, a_key, an_index
 from tests.search.helpers import make_provisioner
 

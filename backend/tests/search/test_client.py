@@ -21,7 +21,7 @@ from quickticket.search import (
     SearchKeyError,
     TaskStatus,
 )
-from quickticket.search._backends import (
+from quickticket.search.backends import (
     SearchInvalidResponse,
     SearchRejected,
     SearchUnavailable,

@@ -22,7 +22,7 @@ from quickticket.search import (
     DocumentPage,
     TaskStatus,
 )
-from quickticket.search._backends import (
+from quickticket.search.backends import (
     MeilisearchBackend,
     SearchInvalidResponse,
     SearchRejected,

@@ -16,7 +16,7 @@ from quickticket.search import (
     SearchClient,
     SearchProvisioner,
 )
-from quickticket.search._backends import SearchBackend
+from quickticket.search.backends import SearchBackend
 from quickticket.settings import SearchSettings
 
 SEARCH_SETTINGS = SearchSettings(

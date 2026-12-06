@@ -15,7 +15,7 @@ from typing import Any, Self
 from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from meilisearch_python_sdk.types import JsonMapping
 
-from quickticket.search._backends import SearchRejected, SearchUnavailable
+from quickticket.search.backends import SearchRejected, SearchUnavailable
 from quickticket.search.results import DocumentPage, SearchIndex, SearchKey, TaskStatus
 from quickticket.search.specs import (
     EVENTS_INDEX_UID,
