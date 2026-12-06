@@ -1,11 +1,17 @@
 """Tests for application exception formatting and validation."""
 
-import inspect
+from collections.abc import Callable
 from uuid import UUID
 
 import pytest
 
-from quickticket.errors import ImageDimensionsExceeded, ImageDimensionsTooSmall, ORMEntityNotFound
+from quickticket.errors import (
+    FileSizeExceeded,
+    FileSizeTooSmall,
+    ImageDimensionsExceeded,
+    ImageDimensionsTooSmall,
+    ORMEntityNotFound,
+)
 from quickticket.models import Venue
 
 
@@ -106,9 +112,22 @@ def test_image_dimensions_exceeded_accepts(size: tuple[int, int]) -> None:
     ImageDimensionsExceeded.raise_if_above(size, max_size=MAX_SIZE)
 
 
-def test_image_dimension_limits_are_keyword_only() -> None:
-    # Intentional keyword-only parameters to avoid mis-ordering arguments
-    below = inspect.signature(ImageDimensionsTooSmall.raise_if_below).parameters
-    above = inspect.signature(ImageDimensionsExceeded.raise_if_above).parameters
-    assert below["min_size"].kind is inspect.Parameter.KEYWORD_ONLY
-    assert above["max_size"].kind is inspect.Parameter.KEYWORD_ONLY
+@pytest.mark.parametrize(
+    ("raise_if", "value"),
+    [
+        (ImageDimensionsTooSmall.raise_if_below, (128, 128)),
+        (ImageDimensionsExceeded.raise_if_above, (128, 128)),
+        (FileSizeTooSmall.raise_if_below, 1024),
+        (FileSizeExceeded.raise_if_above, 1024),
+    ],
+)
+def test_limits_reject_a_positional_limit(raise_if: Callable[..., None], value: object) -> None:
+    """A mis-ordered positional limit fails instead of comparing against itself.
+
+    Each ``raise_if`` takes a value and the limit to check it against, and the
+    two have the same shape, so a positional call could silently compare the
+    value with itself and never raise.
+
+    """
+    with pytest.raises(TypeError):
+        raise_if(value, value)
