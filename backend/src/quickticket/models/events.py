@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import uuid7
 
-from sqlalchemy import CheckConstraint, ForeignKey, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, ForeignKey, select, text
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
+from sqlalchemy.sql.functions import count
 
 from quickticket.models.base import Base
 from quickticket.models.money import Money
@@ -88,4 +89,13 @@ class Event(Base, kw_only=True, repr=False):
     venue: Mapped[Venue] = relationship(
         default=None,
         back_populates="events",
+    )
+
+    tickets_sold: Mapped[int] = column_property(
+        select(count(Ticket.id))
+        .where(Ticket.event_id == id)  # noqa: A003
+        .correlate_except(Ticket)
+        .scalar_subquery(),
+        deferred=True,
+        raiseload=True,
     )

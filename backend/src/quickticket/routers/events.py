@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload, undefer
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
@@ -33,7 +33,6 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMemberPermissions,
     Point,
-    Ticket,
     Venue,
     VenueID,
 )
@@ -86,6 +85,7 @@ class EventRead(BaseModel):
     ends_at: AwareDatetime
     ticket_price: Money
     max_attendees: int
+    tickets_sold: int
 
     venue: PartialVenue
 
@@ -107,7 +107,7 @@ async def get_events(
 ) -> Any:
     """Get a list of events."""
     # TODO: sort by most tickets?
-    query = select(Event)
+    query = select(Event).options(undefer(Event.tickets_sold))
 
     # Insert filter conditions between here and paged_query
     if dt_filter.after is not None:
@@ -149,7 +149,10 @@ async def get_events(
 
 
 def _create_options_for_get_event() -> tuple[ORMOption, ...]:
-    return (selectinload(Event.venue).selectinload(Venue.organization),)
+    return (
+        undefer(Event.tickets_sold),
+        selectinload(Event.venue).selectinload(Venue.organization),
+    )
 
 
 @router.get("/{event_id}", response_model=EventRead)
@@ -166,25 +169,18 @@ class EventTicketsSold(BaseModel):
     tickets_sold: int
 
 
-@router.get("/{event_id}/tickets-sold")
+@router.get("/{event_id}/tickets-sold", response_model=EventTicketsSold)
 async def get_event_tickets_sold(
     user: OptionalUserDep,
     session: AsyncSessionDep,
     event_id: EventID,
-) -> EventTicketsSold:
+) -> Event:
     """Get the number of tickets sold for an event."""
-    query = (
-        select(Event.id, count(Ticket.id))
-        .outerjoin(Event.tickets)
-        .where(Event.id == event_id)
-        .group_by(Event.id)
-    )
-    row = (await session.execute(query)).first()
-    if row is None:
+    options = [undefer(Event.tickets_sold), load_only(Event.id)]
+    event = await session.get(Event, event_id, options=options)
+    if event is None:
         raise HTTPException(404, "Not found")
-
-    _, tickets_sold = row
-    return EventTicketsSold(tickets_sold=tickets_sold)
+    return event
 
 
 def check_event_duration(*, starts_at: datetime, ends_at: datetime) -> None:
@@ -280,7 +276,7 @@ async def create_event(
     )
     session.add(event_orm)
     await session.flush()
-    await session.refresh(event_orm, ["venue"])
+    await session.refresh(event_orm, ["tickets_sold", "venue"])
     indexer.reindex_event(event_orm)
 
     response.headers["Location"] = str(request.url_for("get_event", event_id=event_orm.id))

@@ -1,6 +1,7 @@
 """Tests for event routes."""
 
 import json
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import UUID
@@ -41,6 +42,7 @@ EVENT_KEYS = frozenset(
         "starts_at",
         "category",
         "ticket_price",
+        "tickets_sold",
         "venue",
     },
 )
@@ -72,6 +74,7 @@ async def test_get_events(
     )
     returned = ordered[:10]
     assert [event["id"] for event in data["items"]] == [str(event.id) for event in returned]
+    ticket_counts = Counter(ticket.event_id for ticket in dataset_loader.dataset.tickets)
 
     async with make_session.begin() as session:
         for event in data["items"]:
@@ -91,6 +94,7 @@ async def test_get_events(
                 "ends_at": isoformat(expected.ends_at),
                 "ticket_price": expected.ticket_price.model_dump(),
                 "max_attendees": expected.max_attendees,
+                "tickets_sold": ticket_counts[expected.id],
                 "venue": {
                     "id": str(expected.venue.id),
                     "created_at": isoformat(expected.venue.created_at),
@@ -297,6 +301,7 @@ async def test_get_event(
     assert datetime.fromisoformat(data["ends_at"]) == event.ends_at
     assert data["ticket_price"] == event.ticket_price.model_dump()
     assert data["max_attendees"] == event.max_attendees
+    assert data["tickets_sold"] == sum(ticket.event_id == event.id for ticket in dataset.tickets)
 
     assert set(data["venue"]) == {
         "id",
@@ -331,6 +336,22 @@ async def test_get_event_not_found(
     response = await client.get("/api/events/00000000-0000-0000-0000-000000000000")
     assert response.status_code == 404
     assert response.json() == {"detail": "Not found"}
+
+
+async def test_get_event_includes_tickets_sold(
+    client: AsyncClient,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    ticket_counts = Counter(ticket.event_id for ticket in dataset.tickets)
+
+    # Cover events with no tickets, one ticket, and many tickets.
+    for event in (dataset.events[0], dataset.events[1], dataset.events[4]):
+        response = await client.get(f"/api/events/{event.id}")
+
+        assert response.status_code == 200
+        assert response.json()["tickets_sold"] == ticket_counts[event.id]
 
 
 async def test_get_event_tickets_sold(
@@ -544,6 +565,7 @@ async def test_create_event(
     assert data["ends_at"] == isoformat(ends_at)
     assert data["ticket_price"] == {"amount": 50, "currency": "CAD"}
     assert data["max_attendees"] == 500
+    assert data["tickets_sold"] == 0
     assert data["venue"]["id"] == str(venue.id)
     assert data["venue"]["display_name"] == "Test Venue"
     assert data["venue"]["organization"]["display_name"] == "Test Organization"
@@ -1093,6 +1115,7 @@ async def test_edit_event(
     assert data["category"] == "Comedy"
     assert data["max_attendees"] == 250
     assert data["ticket_price"] == {"amount": 2500, "currency": "CAD"}
+    assert data["tickets_sold"] == 0
 
     # Fields absent from the payload keep their seeded values.
     assert datetime.fromisoformat(data["starts_at"]) == event.starts_at
