@@ -51,6 +51,7 @@ quickticket = "quickticket.cli:main"
 dev = [
     "coverage>=7.17.0",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.1",
     "time-machine>=3.6.0",
     "ty>=0.0.95",
