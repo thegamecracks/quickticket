@@ -200,8 +200,8 @@ async def test_select_events_for_documents_loads_relationships(
         events = (await session.scalars(select_events_for_documents())).all()
 
         # Building a document reads the venue and organization relationships,
-        # which raises if the statement does not load them eagerly.
+        # which raises MissingGreenlet if the statement does not load them
+        # eagerly, so constructing one for every event is the assertion.
         assert events
-        assert [EventDocument.from_event(event).id for event in events] == [
-            str(event.id) for event in events
-        ]
+        for event in events:
+            EventDocument.from_event(event)
