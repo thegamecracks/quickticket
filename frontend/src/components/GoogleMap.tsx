@@ -1,7 +1,7 @@
 import { AdvancedMarker, Map as MapView } from '@vis.gl/react-google-maps';
 import MapsProvider from './MapsProvider';
 
-const MAP_KEY = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID ?? '';
+const MAP_KEY = import.meta.env.PUBLIC_GOOGLE_MAPS_MAP_ID ?? '';
 
 export default function GoogleMap({ latitude, longitude }: { latitude: number; longitude: number }) {
   return (

@@ -1,11 +1,11 @@
 # QuickTicket Web DEV — Deployment + Service
-# nginx serving the vite build from ghcr.io/thegamecracks/quickticket-web:dev,
+# nginx serving the build from ghcr.io/thegamecracks/quickticket-web:dev,
 # the static half of https://qt-dev.aerosol.dev. Handed over from the kube
 # repo's terraform (removed blocks, destroy=false): this repo owns the dev
 # app tier, applied by docker-backend.yml (web image restarts are handled by
 # docker-frontend.yml).
 #
-# No env vars: VITE_* values are inlined at image build time, and routing
+# No env vars: PUBLIC_* values are inlined at image build time, and routing
 # (Host qt-dev.aerosol.dev: /api to the api service, everything else here)
 # is terraform-owned in the kube repo.
 apiVersion: apps/v1

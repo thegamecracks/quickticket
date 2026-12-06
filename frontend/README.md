@@ -1,7 +1,7 @@
 # QuickTicket frontend
 
 This is the QuickTicket web frontend written with React 19 + TypeScript,
-built with Vite, and styled with Tailwind 4 + daisyUI.
+built with Rsbuild, and styled with Tailwind 4 + daisyUI.
 
 ## Prerequisites
 
@@ -25,11 +25,11 @@ bun run dev  # start the dev server at http://localhost:5173
 For the backend, make sure to set a `.env` file to reach the backend:
 
 ```ini
-VITE_API_URL=http://localhost:8000/api
+PUBLIC_API_URL=http://localhost:8000/api
 ```
 
 If you also want Google Maps support, you'll need to set
-`VITE_GOOGLE_MAPS_API_KEY` and `VITE_GOOGLE_MAPS_MAP_ID`.
+`PUBLIC_GOOGLE_MAPS_API_KEY` and `PUBLIC_GOOGLE_MAPS_MAP_ID`.
 
 ## Commands
 
