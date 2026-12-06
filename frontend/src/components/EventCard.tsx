@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
+import { calcTimeMediumRange, formatDateLong, formatMoney } from '../lib/general';
 import { eventPath } from '../lib/entityPaths';
-import { calcTimeMediumRange, formatDateLong } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import SkeletonImage from './SkeletonImage';
 
@@ -55,9 +55,7 @@ export default function EventCard({ event, editHref }: EventCardProps) {
         <div className="mt-auto flex items-center justify-between gap-2 pt-4">
           <div className="">
             {/* TODO: show sold-out once EventRead carries tickets_sold */}
-            <span className="badge badge-primary">
-              ${event.ticket_price.amount} {event.ticket_price.currency}
-            </span>
+            <span className="badge badge-primary">{formatMoney(event.ticket_price)}</span>
           </div>
           <div className="card-actions justify-end">
             {editHref && (
