@@ -177,7 +177,7 @@ If this fails, you can delete the database and regenerate it with
 ```sh
 /backend $ uv run pytest
 # Measure code coverage:
-/backend $ uv run coverage run -m pytest
+/backend $ uv run pytest
 /backend $ uv run coverage report
 /backend $ uv run coverage html  # produces htmlcov/index.html
 ```
