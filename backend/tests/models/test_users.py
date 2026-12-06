@@ -1,6 +1,7 @@
 """Tests for user ORM defaults and timestamp handling."""
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -8,13 +9,16 @@ from quickticket.models import User
 
 
 async def test_uuid_default() -> None:
+    """The id is a time-ordered UUIDv7, which is why it comes from a factory."""
     user = User(
         display_name="Display Name",
         first_name="First",
         last_name="Last",
         email="user@example.com",
     )
-    assert user.id is not None
+
+    assert isinstance(user.id, UUID)
+    assert user.id.version == 7
 
 
 async def test_current_timestamp_server_default(
