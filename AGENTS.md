@@ -2,7 +2,7 @@
 
 Ticket sales platform for small and medium-scale events, in two packages:
 `backend/` (Python 3.14 + FastAPI JSON API, `uv`) and
-`frontend/` (React 19 + TypeScript SPA, Vite, `bun`).
+`frontend/` (React 19 + TypeScript SPA, Rsbuild, `bun`).
 
 - Working in `backend/` → read [`backend/AGENTS.md`](backend/AGENTS.md).
 - Working in `frontend/` → read [`frontend/AGENTS.md`](frontend/AGENTS.md).
