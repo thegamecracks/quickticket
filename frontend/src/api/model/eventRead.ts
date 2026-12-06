@@ -17,5 +17,6 @@ export interface EventRead {
   ends_at: string;
   ticket_price: Money;
   max_attendees: number;
+  tickets_sold: number;
   venue: QuickticketRoutersEventsPartialVenue;
 }
