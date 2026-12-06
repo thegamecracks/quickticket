@@ -1,6 +1,6 @@
 # QuickTicket Frontend
 
-React 19 + TypeScript SPA (Vite, Tailwind 4 + daisyUI), package manager `bun`.
+React 19 + TypeScript SPA (Rsbuild, Tailwind 4 + daisyUI), package manager `bun`.
 
 ## Verify before you finish
 
@@ -10,7 +10,7 @@ run it again at the end: the gate is exit code 0 with no new warnings.
 ```sh
 bun run lint    # oxlint: exit 0, warnings reported
 bun run test    # bun test: pure modules only
-bun run build   # tsc -b && vite build; must be green
+bun run build   # tsc -b && rsbuild build; must be green
 ```
 
 Build errors naming missing modules (`TS2307`, or implicit-`any` on imported
@@ -35,12 +35,12 @@ in the browser (`bun run dev`).
 ## Conventions
 
 - API calls go through the `api` axios instance in `src/lib/api.ts`
-  (`VITE_API_URL`); auth rides on cookies, so no token handling at call sites.
+  (`PUBLIC_API_URL`); auth rides on cookies, so no token handling at call sites.
 - Request paths mirror the backend routes (`/events`, `/events/:id`,
   `/organizations/:id`, `/venues/:id`, `/profile/@me`).
 - Keep a component in its feature folder until a second feature needs it, then
   promote it to `src/components/`.
-- `VITE_GOOGLE_MAPS_API_KEY` / `VITE_GOOGLE_MAPS_MAP_ID` configure maps.
+- `PUBLIC_GOOGLE_MAPS_API_KEY` / `PUBLIC_GOOGLE_MAPS_MAP_ID` configure maps.
 
 ## Deeper docs
 
@@ -53,7 +53,8 @@ in the browser (`bun run dev`).
 - daisyUI: https://daisyui.com/llms.txt
 - Axios: https://axios-http.com/llms.txt
 - React: https://react.dev/llms.txt
-- Vite: https://vite.dev/llms.txt
+- Rsbuild: https://rsbuild.rs/llms.txt
+- Rspack: https://rspack.rs/llms.txt
 - Oxlint: https://oxc.rs/llms.txt
 - Bun: https://bun.com/llms.txt
 - Other packages: [README.md#resources](README.md#resources)

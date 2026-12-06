@@ -7,7 +7,7 @@ Pick the right tool for the framework. Mixing the two paths causes hydration mis
 | Next.js **App Router**                                | `<InstantSearchNext>` from `react-instantsearch-nextjs`     | `getServerState`. Don't add it on top.                                                   |
 | Next.js **Pages Router**                              | `getServerState` + `<InstantSearchSSRProvider>` (this file) | `<InstantSearchNext>` (App Router only)                                                  |
 | Remix, vanilla React SSR, anything that hydrates HTML | `getServerState` + `<InstantSearchSSRProvider>` (this file) | A naive `<InstantSearch>` without SSR helpers, which renders empty results on the server |
-| Vite SPA, CRA-style, anything fully CSR               | Plain `<InstantSearch>`                                     | Any SSR helpers                                                                          |
+| Rsbuild SPA, CRA-style, anything fully CSR            | Plain `<InstantSearch>`                                     | Any SSR helpers                                                                          |
 
 Live doc: `https://www.algolia.com/doc/guides/building-search-ui/going-further/server-side-rendering/react`.
 

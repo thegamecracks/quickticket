@@ -116,7 +116,7 @@ cd backend && uv run fastapi dev          # with the search env vars above
 cd frontend && bun run dev
 ```
 
-`frontend/.env` must point `VITE_API_URL` at the backend, e.g.
+`frontend/.env` must point `PUBLIC_API_URL` at the backend, e.g.
 `http://localhost:8000/api`. Then open <http://127.0.0.1:5173/events>.
 
 ### What to check

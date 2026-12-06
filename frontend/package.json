@@ -4,18 +4,17 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "rsbuild",
+    "build": "tsc -b && rsbuild build",
     "check": "biome check --write --no-errors-on-unmatched --unsafe",
     "format": "biome format --write --no-errors-on-unmatched",
     "lint": "oxlint",
     "test": "bun test",
-    "preview": "vite preview"
+    "preview": "rsbuild preview"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
     "@meilisearch/instant-meilisearch": "^0.31.5",
-    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "@vis.gl/react-google-maps": "^1.10.2",
     "axios": "^1.21.1",
@@ -33,13 +32,14 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@rsbuild/core": "^2.3.5",
+    "@rsbuild/plugin-react": "^2.1.1",
+    "@rsbuild/plugin-tailwindcss": "^2.0.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
     "orval": "^8.51.0",
     "oxlint": "^1.96.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "typescript": "^7.0.2"
   }
 }
