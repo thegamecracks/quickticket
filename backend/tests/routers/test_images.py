@@ -22,7 +22,7 @@ from sqlalchemy.orm import selectinload
 from starlette.routing import get_route_path
 
 from quickticket.dependencies.auth import OptionalUserDep
-from quickticket.dependencies.images import MIN_FILESIZE, ImageService
+from quickticket.dependencies.images import ImageService
 from quickticket.dependencies.ratelimits import get_ratelimit_rules, get_request_limits
 from quickticket.dependencies.store import Store
 from quickticket.models import (
@@ -746,7 +746,7 @@ async def test_set_image_filesize_too_small(
     response = await put_image(client, seeded.entity, "banner", tiny_image)
     assert response.status_code == 400
     assert response.json() == {
-        "detail": f"File size too small: {tiny_image.size:,d}B < {MIN_FILESIZE:,d}B",
+        "detail": f"File size too small: {tiny_image.size:,d}B < 1,000B",
     }
 
     async with make_session.begin() as session:
