@@ -150,7 +150,7 @@ function VenueEdit({
 
   if (isPending) {
     return (
-      <PageLayout title="Edit Venue" back={{ to: `/venue/${venueId}` }}>
+      <PageLayout title="Edit Venue" back={{ to: venuePath({ id: venueId }) }}>
         <SkeletonText lines={2} />
       </PageLayout>
     );
@@ -158,7 +158,7 @@ function VenueEdit({
 
   if (isError || !venue) {
     return (
-      <PageLayout title="Edit Venue" back={{ to: `/venue/${venueId}` }}>
+      <PageLayout title="Edit Venue" back={{ to: venuePath({ id: venueId }) }}>
         <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
           <p className="text-base-content/70">Unable to load this venue.</p>
           <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>

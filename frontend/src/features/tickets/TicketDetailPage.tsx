@@ -1,13 +1,14 @@
 import axios from 'axios';
-import { Navigate, useParams } from 'react-router';
+import { Navigate } from 'react-router';
 import { useGetTicket } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { formatDateLongAndTimeShort } from '../../lib/general';
+import { useEntityId } from '../../lib/useEntityId';
 
 export default function TicketDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useEntityId();
   // The route is /myTickets/:id, so this only redirects on a malformed URL.
   if (!id) {
     return <Navigate to="/myTickets" replace />;

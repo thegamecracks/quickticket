@@ -1,7 +1,10 @@
-// pair of ID and display name
-type NamedEntity = {
+import { toShortId } from './shortId';
+
+// An entity reference: the ID is required, the display name only when the
+// caller knows it (a loaded entity) rather than a bare ID (e.g. an order).
+type EntityRef = {
   id: string;
-  display_name: string;
+  display_name?: string;
 };
 
 /** convert a display name to lowercase without special chars in kebab-case */
@@ -15,12 +18,22 @@ export function slugify(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-function entityPath(collection: 'events' | 'venue' | 'organization', entity: NamedEntity): string {
-  const slug = slugify(entity.display_name);
-  const base = `/${collection}/${entity.id}`;
+function entityPath(collection: 'events' | 'venue' | 'organization', entity: EntityRef): string {
+  const slug = slugify(entity.display_name ?? '');
+  const base = `/${collection}/${toShortId(entity.id)}`;
   return slug ? `${base}/${slug}` : base;
 }
 
-export const eventPath = (entity: NamedEntity) => entityPath('events', entity);
-export const venuePath = (entity: NamedEntity) => entityPath('venue', entity);
-export const organizationPath = (entity: NamedEntity) => entityPath('organization', entity);
+function editPath(collection: 'events' | 'venue' | 'organization', entity: EntityRef): string {
+  return `/${collection}/${toShortId(entity.id)}/edit`;
+}
+
+export const eventPath = (entity: EntityRef) => entityPath('events', entity);
+export const venuePath = (entity: EntityRef) => entityPath('venue', entity);
+export const organizationPath = (entity: EntityRef) => entityPath('organization', entity);
+
+export const eventEditPath = (entity: EntityRef) => editPath('events', entity);
+export const venueEditPath = (entity: EntityRef) => editPath('venue', entity);
+export const organizationEditPath = (entity: EntityRef) => editPath('organization', entity);
+
+export const ticketPath = (ticketId: string) => `/myTickets/${toShortId(ticketId)}`;

@@ -4,6 +4,7 @@ import { useGetPurchaseOrder } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import { apiErrorStatus } from '../../lib/apiErrors';
+import { eventPath } from '../../lib/entityPaths';
 import { formatMoney } from '../../lib/general';
 
 const POLL_INTERVAL_MS = 2000;
@@ -96,7 +97,7 @@ function OrderConfirmationView({ eventId, orderId }: { eventId: string; orderId:
                 <Link to="/myTickets" className="btn btn-primary">
                   View my tickets
                 </Link>
-                <Link to={`/events/${order.event_id}`} className="btn">
+                <Link to={eventPath({ id: order.event_id })} className="btn">
                   Back to event
                 </Link>
               </div>

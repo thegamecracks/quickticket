@@ -22,5 +22,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests run under bun, whose `bun:test` types the app build does not load.
+  "exclude": ["src/**/*.test.ts"]
 }

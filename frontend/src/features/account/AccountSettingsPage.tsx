@@ -6,7 +6,7 @@ import type { OrganizationRead, ProfileOrganizationMember } from '../../api/mode
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { organizationPath } from '../../lib/entityPaths';
+import { organizationEditPath, organizationPath } from '../../lib/entityPaths';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
 import SavedLocationsCard from './SavedLocationsCard';
@@ -18,9 +18,8 @@ function organizationMemberPath(
   isOrganizer: boolean,
 ) {
   const id = organization ? organization.id : member.organization_id;
-  if (isOrganizer) return `organization/${id}/edit`;
-  if (!organization) return `organization/${id}`;
-  return organizationPath(organization);
+  if (isOrganizer) return organizationEditPath({ id });
+  return organizationPath(organization ?? { id });
 }
 
 export default function AccountSettingsPage() {
