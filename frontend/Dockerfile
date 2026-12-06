@@ -1,6 +1,6 @@
 # QuickTicket web — Rsbuild SPA served by nginx.
 # Built with bun (bun.lock); output dist/ copied into a tiny nginx image.
-# API calls are same-origin (PUBLIC_API_URL unset at build = ""), routed by
+# API calls are same-origin (PUBLIC_API_URL unset at build = "/api"), routed by
 # Traefik: /api/* -> api service, everything else -> this container.
 FROM oven/bun:1-alpine AS build
 
