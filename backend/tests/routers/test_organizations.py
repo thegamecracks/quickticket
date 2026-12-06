@@ -82,7 +82,7 @@ async def test_create_organization(
     data = response.json()
     assert response.headers.get_list("location") == [f"https://test/api/organizations/{data['id']}"]
 
-    assert len(data) == 5
+    assert set(data) == ORGANIZATION_KEYS
     assert data["id"] is not None
     assert data["created_at"] is not None
     assert data["display_name"] == "Test Organization"
