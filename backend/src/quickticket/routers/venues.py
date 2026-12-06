@@ -11,7 +11,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
-from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
+from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.models import (
@@ -64,7 +64,6 @@ class PartialVenue(BaseModel):
 
 @router.get("", response_model=KeysetPagedResponse[PartialVenue, DateTimeSortKey])
 async def get_venues(
-    user: OptionalUserDep,
     session: AsyncSessionDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
@@ -134,7 +133,7 @@ def _create_options_for_get_venue() -> tuple[ORMOption, ...]:
 
 
 @router.get("/{venue_id}", response_model=VenueRead)
-async def get_venue(user: OptionalUserDep, session: AsyncSessionDep, venue_id: VenueID) -> Venue:
+async def get_venue(session: AsyncSessionDep, venue_id: VenueID) -> Venue:
     """Get a venue by ID."""
     venue = await session.get(Venue, venue_id, options=_create_options_for_get_venue())
     if venue is None:

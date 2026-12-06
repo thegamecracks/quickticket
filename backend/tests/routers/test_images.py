@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 from starlette.routing import get_route_path
 
-from quickticket.dependencies.auth import OptionalUserDep
 from quickticket.dependencies.images import ImageService
 from quickticket.dependencies.ratelimits import get_ratelimit_rules, get_request_limits
 from quickticket.dependencies.store import Store
@@ -215,15 +214,12 @@ def override_image_limits(
     """Replace image mutation limits with a tiny limit for a test."""
 
     def install(method: str, limit: str) -> None:
-        async def override(
-            request: Request,
-            user: OptionalUserDep,
-        ) -> Sequence[RateLimitItem]:
+        async def override(request: Request) -> Sequence[RateLimitItem]:
             path = get_route_path(request.scope)
             if request.method == method and path.endswith(("/banner", "/thumbnail")):
                 return [parse(limit)]
             rules = await get_ratelimit_rules()
-            return await get_request_limits(request, user, rules)
+            return await get_request_limits(request, rules)
 
         monkeypatch.setitem(app.dependency_overrides, get_request_limits, override)
 

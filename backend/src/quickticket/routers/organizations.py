@@ -13,7 +13,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
-from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
+from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.models import (
@@ -23,7 +23,6 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMember,
     OrganizationMemberPermissions,
-    User,
     UserID,
     Venue,
     VenueID,
@@ -112,7 +111,7 @@ class OrganizationRead(BaseModel):
     members: list[PartialOrganizationMember]
 
 
-def _create_options_for_get_organization(user: User | None) -> tuple[ORMOption, ...]:
+def _create_options_for_get_organization() -> tuple[ORMOption, ...]:
     return (
         # Organization => Venues => Events
         selectinload(Organization.venues)
@@ -141,7 +140,6 @@ def _create_options_for_get_organization(user: User | None) -> tuple[ORMOption, 
 
 @router.get("/{organization_id}", response_model=OrganizationRead)
 async def get_organization(
-    user: OptionalUserDep,
     session: AsyncSessionDep,
     organization_id: OrganizationID,
 ) -> Organization:
@@ -149,7 +147,7 @@ async def get_organization(
     organization = await session.get(
         Organization,
         organization_id,
-        options=_create_options_for_get_organization(user),
+        options=_create_options_for_get_organization(),
     )
     if organization is None:
         raise HTTPException(404, "Not found")
@@ -245,7 +243,7 @@ async def edit_organization(
     organization = await session.get(
         Organization,
         organization_id,
-        options=_create_options_for_get_organization(user),
+        options=_create_options_for_get_organization(),
     )
     if organization is None:
         raise HTTPException(404, "Not found")

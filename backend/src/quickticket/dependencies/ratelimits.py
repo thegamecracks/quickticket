@@ -128,11 +128,7 @@ async def get_request_identifier(request: Request, user: OptionalUserDep) -> tup
     return (address.host,)
 
 
-async def get_request_limits(
-    request: Request,
-    user: OptionalUserDep,
-    rules: RateLimitRulesDep,
-) -> Sequence[RateLimitItem]:
+async def get_request_limits(request: Request, rules: RateLimitRulesDep) -> Sequence[RateLimitItem]:
     """Return every rate limit whose rule matches the current request.
 
     Paths are matched relative to the app's root path, and rules accumulate in
