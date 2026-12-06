@@ -7,9 +7,10 @@ search-only key. This router hands both out without exposing the master key.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter
 from pydantic import BaseModel, HttpUrl, PlainSerializer
 
+from quickticket.dependencies.http_cache import CacheControlDep
 from quickticket.dependencies.search import SearchKeyDep, SearchSettingsDep
 
 router = APIRouter(tags=["Search"])
@@ -30,8 +31,8 @@ class SearchConfigResponse(BaseModel):
 async def get_search_config(
     search: SearchSettingsDep,
     api_key: SearchKeyDep,
-    response: Response,
+    cache: CacheControlDep,
 ) -> SearchConfigResponse:
     """Get the Meilisearch configuration for clients."""
-    response.headers["Cache-Control"] = "no-store"
+    cache.no_store()
     return SearchConfigResponse(url=search.public_url, api_key=api_key)
