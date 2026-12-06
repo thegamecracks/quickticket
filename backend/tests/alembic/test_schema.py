@@ -1,6 +1,7 @@
 """Tests that migrations and models describe the same schema."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from alembic import command
@@ -41,8 +42,8 @@ def test_owner_unique_index_survives_migrations(
     """
     command.upgrade(alembic_config, "head")
 
-    with sqlite3.connect(migration_db_path) as connection:
-        row = connection.execute(
+    with closing(sqlite3.connect(migration_db_path)) as conn:
+        row = conn.execute(
             "SELECT \"unique\", partial FROM pragma_index_list('organization_member')"
             " WHERE name = ?",
             ("uq_organization_member_user_id_owner",),

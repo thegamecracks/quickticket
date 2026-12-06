@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from alembic import command
@@ -17,8 +18,8 @@ def test_upgrade_populated_address_table(
     command.upgrade(alembic_config, "2376a3c64583")
 
     address_id = "0123456789abcdef0123456789abcdef"
-    with sqlite3.connect(migration_db_path) as connection:
-        connection.execute(
+    with closing(sqlite3.connect(migration_db_path)) as conn, conn:
+        conn.execute(
             "INSERT INTO address"
             " (address_id, user_id, line_1, line_2, city, province, postal_code)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -35,12 +36,12 @@ def test_upgrade_populated_address_table(
 
     command.upgrade(alembic_config, "baca18ee95bf")
 
-    with sqlite3.connect(migration_db_path) as connection:
-        row = connection.execute(
+    with closing(sqlite3.connect(migration_db_path)) as conn:
+        row = conn.execute(
             "SELECT display_name, location_coords FROM address WHERE address_id = ?",
             (address_id,),
         ).fetchone()
-        not_null = connection.execute(
+        not_null = conn.execute(
             "SELECT \"notnull\" FROM pragma_table_info('address') WHERE name = 'location_coords'",
         ).fetchone()
 
