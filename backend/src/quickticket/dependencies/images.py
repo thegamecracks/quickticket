@@ -70,6 +70,13 @@ MAX_DIMENSIONS = (6684, 6684)
 MIN_FILESIZE = 1000
 MAX_FILESIZE = 2**20 * 10
 
+PRESIGNED_URL_EXPIRY = timedelta(minutes=10)
+"""How long a signed image URL stays usable.
+
+Cache freshness for these URLs must stay under this, or a client would follow
+an expired redirect. See ``http_cache.IMAGE_TTL``.
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -146,7 +153,7 @@ class ImageService:
             self.store,
             "GET",
             obj.object_key,
-            expires_in=timedelta(minutes=10),
+            expires_in=PRESIGNED_URL_EXPIRY,
         )
 
     async def upload_banner(

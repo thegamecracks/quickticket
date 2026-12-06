@@ -13,6 +13,7 @@ from sqlalchemy.orm.interfaces import ORMOption
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import IMAGE_TTL, CacheControlDep
 from quickticket.dependencies.images import ImageServiceDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.dependencies.store import ObjectStoreDep
@@ -87,14 +88,19 @@ def create_banner_routes[T: BannerEntity](
     async def get_banner(
         session: AsyncSessionDep,
         images: ImageServiceDep,
+        cache: CacheControlDep,
         entity_id: UUID,
     ) -> RedirectResponse | None:
         """Get this entity's banner."""
+        # Both 404 branches below are heuristically cacheable, so deny storage
+        # until there is an image whose redirect is worth reusing.
+        cache.no_store()
         entity = await session.get(entity_cls, entity_id, options=[*options, load_banner])
         if entity is None:
             raise ORMEntityNotFound(entity_cls, entity_id)
         if entity.banner is None:
             return None
+        cache.cache_for(IMAGE_TTL)
         return RedirectResponse(await images.get_url(entity.banner), 307)
 
     @router.put(
@@ -186,14 +192,19 @@ def create_thumbnail_routes[T: ThumbnailEntity](
     async def get_thumbnail(
         session: AsyncSessionDep,
         images: ImageServiceDep,
+        cache: CacheControlDep,
         entity_id: UUID,
     ) -> RedirectResponse | None:
         """Get this entity's thumbnail."""
+        # Both 404 branches below are heuristically cacheable, so deny storage
+        # until there is an image whose redirect is worth reusing.
+        cache.no_store()
         entity = await session.get(entity_cls, entity_id, options=[*options, load_thumbnail])
         if entity is None:
             raise ORMEntityNotFound(entity_cls, entity_id)
         if entity.thumbnail is None:
             return None
+        cache.cache_for(IMAGE_TTL)
         return RedirectResponse(await images.get_url(entity.thumbnail), 307)
 
     @router.put(

@@ -12,11 +12,13 @@ import pytest
 from fastapi import Response
 
 from quickticket.dependencies.http_cache import (
+    IMAGE_TTL,
     CacheControl,
     MaxAge,
     NoStore,
     get_cache_control,
 )
+from quickticket.dependencies.images import PRESIGNED_URL_EXPIRY
 
 
 async def run_dependency(
@@ -43,6 +45,12 @@ def test_max_age_directive() -> None:
 
 def test_max_age_without_stale_while_revalidate() -> None:
     assert str(MaxAge(seconds=300)) == "private, max-age=300"
+
+
+def test_image_freshness_stays_under_the_presigned_url_lifetime() -> None:
+    # A client that reuses a cached redirect must not follow it after the URL it
+    # points at has expired.
+    assert PRESIGNED_URL_EXPIRY.total_seconds() > IMAGE_TTL
 
 
 async def test_undeclared_policy_sends_no_header() -> None:

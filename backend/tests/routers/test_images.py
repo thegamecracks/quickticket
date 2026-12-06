@@ -345,6 +345,7 @@ async def test_get_image(
     response = await client.get(entity_image_url(seeded.entity, kind))
     assert response.status_code == 307
     assert response.headers["location"] == "https://example.com/image.jpeg"
+    assert response.headers.get_list("cache-control") == ["private, max-age=300"]
 
     assert get_url_mock.await_args is not None
     (stored,) = get_url_mock.await_args.args
@@ -364,6 +365,7 @@ async def test_get_image_not_set(
 
     response = await client.get(entity_image_url(seeded.entity, kind))
     assert response.status_code == 404
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() is None
 
 
@@ -480,6 +482,7 @@ async def test_delete_image(
 
     response = await client.get(entity_image_url(seeded.entity, kind))
     assert response.status_code == 404
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() is None
 
     response = await client.delete(entity_image_url(seeded.entity, kind))
