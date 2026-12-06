@@ -69,6 +69,7 @@ async def test_get_search_config_missing_key(
     response = await client.get("/api/search/config")
 
     assert response.status_code == 503
+    assert response.json() == {"detail": "Search is unavailable"}
 
 
 async def test_get_search_config_caches_failure(

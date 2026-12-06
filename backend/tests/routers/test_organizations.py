@@ -118,7 +118,12 @@ async def test_create_organization_rejects_blank_display_name(
     client: AsyncClient,
 ) -> None:
     response = await client.post("/api/organizations", json={"display_name": ""})
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "display_name"),
+        error_type="too_short",
+        msg_contains="Value should have at least 3 items after validation",
+    )
 
 
 async def test_create_organization_rejects_overlong_display_name(
@@ -126,7 +131,12 @@ async def test_create_organization_rejects_overlong_display_name(
     client: AsyncClient,
 ) -> None:
     response = await client.post("/api/organizations", json={"display_name": "x" * 129})
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "display_name"),
+        error_type="too_long",
+        msg_contains="Value should have at most 128 items after validation",
+    )
 
 
 async def test_create_organization_rejects_whitespace_only_display_name(
@@ -134,7 +144,12 @@ async def test_create_organization_rejects_whitespace_only_display_name(
     client: AsyncClient,
 ) -> None:
     response = await client.post("/api/organizations", json={"display_name": "   \t\n"})
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "display_name"),
+        error_type="too_short",
+        msg_contains="Value should have at least 3 items after validation",
+    )
 
 
 async def test_create_organization_rejects_too_short_display_name(
@@ -143,7 +158,12 @@ async def test_create_organization_rejects_too_short_display_name(
 ) -> None:
     # 2 characters after whitespace stripping.
     response = await client.post("/api/organizations", json={"display_name": " ab "})
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "display_name"),
+        error_type="too_short",
+        msg_contains="Value should have at least 3 items after validation",
+    )
 
 
 async def test_create_organization_rejects_non_printable_display_name(
@@ -152,7 +172,12 @@ async def test_create_organization_rejects_non_printable_display_name(
 ) -> None:
     # Control characters are removed, leaving fewer than 3 characters.
     response = await client.post("/api/organizations", json={"display_name": "\x00\x1b a"})
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "display_name"),
+        error_type="too_short",
+        msg_contains="Value should have at least 3 items after validation",
+    )
 
 
 async def test_create_organization_strips_whitespace_and_filters_non_printable_characters(

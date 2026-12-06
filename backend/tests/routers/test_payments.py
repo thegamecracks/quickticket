@@ -259,6 +259,7 @@ async def test_get_purchase_order_not_found(
         f"/api/events/{NONEXISTENT_UUID}/purchase-orders/{NONEXISTENT_UUID}",
     )
     assert response.status_code == 404
+    assert response.json() == {"detail": f"PurchaseOrder not found: {NONEXISTENT_UUID}"}
 
 
 async def test_get_purchase_order_wrong_event(

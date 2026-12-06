@@ -866,7 +866,12 @@ async def test_create_event_rejects_max_attendees_below_minimum(
         "/api/events",
         json=_create_event_payload(max_attendees=-1),
     )
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "max_attendees"),
+        error_type="greater_than_equal",
+        msg_contains="Input should be greater than or equal to 0",
+    )
 
 
 async def test_create_event_rejects_max_attendees_above_maximum(
@@ -876,7 +881,12 @@ async def test_create_event_rejects_max_attendees_above_maximum(
         "/api/events",
         json=_create_event_payload(max_attendees=10001),
     )
-    assert response.status_code == 422
+    assert_validation_error(
+        response,
+        loc=("body", "max_attendees"),
+        error_type="less_than_equal",
+        msg_contains="Input should be less than or equal to 10000",
+    )
 
 
 async def test_create_event_rejects_naive_datetimes(
