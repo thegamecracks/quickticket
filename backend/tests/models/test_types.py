@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import JSON, TypeDecorator
-from sqlalchemy.dialects import mysql, postgresql
+from sqlalchemy.dialects import mysql, postgresql, sqlite
 
 from quickticket.models import MoneySerializer, PointSerializer
 from quickticket.models.types import MimeType, MimeTypeSerializer, TZDateTime
@@ -118,5 +118,7 @@ def test_type_decorator_json_dialects(cls: type[TypeDecorator]) -> None:
     impl = serializer.load_dialect_impl(postgresql.dialect())
     assert isinstance(impl, postgresql.JSONB)
 
-    # impl = serializer.load_dialect_impl(sqlite.dialect())
-    # assert isinstance(impl, sqlite.JSONB)
+    # SQLite, the dialect the suite runs on, falls back to generic JSON.
+    impl = serializer.load_dialect_impl(sqlite.dialect())
+    assert isinstance(impl, JSON)
+    assert not isinstance(impl, postgresql.JSONB)
