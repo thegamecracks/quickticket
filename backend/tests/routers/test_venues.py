@@ -18,7 +18,6 @@ from quickticket.models import (
     Venue,
     VenueID,
 )
-from quickticket.routers.venues import VENUE_LIMIT
 from tests.dataset import Dataset
 from tests.fixtures.assertions import assert_validation_error
 from tests.fixtures.auth import AuthController
@@ -499,7 +498,7 @@ async def test_create_venue_reached_limit(
         )
         session.add_all([organization, member])
 
-    for i in range(VENUE_LIMIT):
+    for i in range(5):
         allowed = await client.post(
             "/api/venues",
             json=_create_venue_payload(
@@ -519,7 +518,7 @@ async def test_create_venue_reached_limit(
         ),
     )
     assert response.status_code == 409
-    assert response.json() == {"detail": f"Reached maximum venue limit: {VENUE_LIMIT}"}
+    assert response.json() == {"detail": "Reached maximum venue limit: 5"}
 
 
 async def test_create_venue_rejects_unknown_field(client: AsyncClient) -> None:
