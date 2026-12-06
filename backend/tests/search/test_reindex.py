@@ -36,6 +36,8 @@ async def test_reindex_events_rebuilds_index_from_database(
     await dataset_loader.load()
     events = sorted(dataset_loader.dataset.events, key=lambda event: event.id)
     async with make_session.begin() as session:
+        # The wire format is pinned in tests/search/test_documents.py; the shared
+        # loader here only says which documents reindexing has to write.
         expected_documents: list[dict[str, Any]] = []
         for event in events:
             loaded = await load_event_for_document(session, event.id)

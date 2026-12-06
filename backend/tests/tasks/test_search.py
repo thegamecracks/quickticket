@@ -65,6 +65,8 @@ async def test_sync_event_indexes_event(
 
     await run_sync(event.id)
 
+    # The wire format is pinned in tests/search/test_documents.py; comparing
+    # against the shared loader here asserts which document the task sends.
     document = await read_document(make_session, event.id)
     assert fake.calls[0] == ("get_index", EVENTS_INDEX_UID)
     assert fake.calls[1] == ("add_documents", EVENTS_INDEX_UID, [document])
