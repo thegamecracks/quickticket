@@ -30,3 +30,5 @@ logs/
 
 #Graphify
 graphify-out/
+
+!.env.example
