@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../lib/general';
+import { eventPath } from '../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import SkeletonImage from './SkeletonImage';
 
@@ -25,7 +26,7 @@ export default function EventCard({ event, editHref }: EventCardProps) {
   const navigate = useNavigate();
 
   const handleViewEvent = () => {
-    navigate(`/events/${event.id}`);
+    navigate(eventPath(event));
   };
 
   return (

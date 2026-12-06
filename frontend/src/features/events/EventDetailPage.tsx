@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { useCreateCheckout, useGetEvent, useGetEventTicketsSold } from '../../api';
 import GoogleMap from '../../components/GoogleMap';
 import Markdown from '../../components/Markdown';
@@ -8,15 +8,17 @@ import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
+import { eventEditPath, eventPath, venuePath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
+import { useEntityId } from '../../lib/useEntityId';
 
 // Mirrors MAX_TICKETS_PER_ORDER in backend/src/quickticket/routers/payments.py;
 // the backend enforces the authoritative limit.
 const MAX_TICKETS_PER_ORDER = 99;
 
 export default function EventDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useEntityId();
   // The route is /events/:id, so this only redirects on a malformed URL.
   if (!id) {
     return <Navigate to="/events" replace />;
@@ -93,7 +95,7 @@ function EventDetailView({ id }: { id: string }) {
       back={{ to: '/events' }}
       actions={
         canEdit ? (
-          <Link to={`/events/${event.id}/edit`} className="btn btn-primary">
+          <Link to={eventEditPath(event)} className="btn btn-primary">
             Edit Event
           </Link>
         ) : undefined
@@ -144,7 +146,7 @@ function EventDetailView({ id }: { id: string }) {
               <h3 className="font-semibold text-xl">
                 <span className="text-2xl font-semibold block">
                   Location{' '}
-                  <Link className="link link-primary" to={`/venue/${event.venue.id}`}>
+                  <Link className="link link-primary" to={venuePath(event.venue)}>
                     {event.venue.location_name}
                   </Link>
                 </span>
@@ -185,7 +187,7 @@ function EventDetailView({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => login(`${window.location.origin}/events/${event.id}`)}
+                    onClick={() => login(`${window.location.origin}${eventPath(event)}`)}
                   >
                     Sign in to purchase tickets
                   </button>

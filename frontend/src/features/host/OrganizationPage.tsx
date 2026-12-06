@@ -1,13 +1,15 @@
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { useGetOrganization } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
+import { organizationEditPath, venuePath } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
+import { useEntityId } from '../../lib/useEntityId';
 
 export default function OrganizationPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useEntityId();
 
   if (!id) {
     return <Navigate to="/events" replace />;
@@ -49,7 +51,7 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
       back
       actions={
         canEdit ? (
-          <Link to={`/organization/${org.id}/edit`} className="btn btn-primary">
+          <Link to={organizationEditPath(org)} className="btn btn-primary">
             Edit Organization
           </Link>
         ) : undefined
@@ -69,7 +71,7 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
             <button
               type="button"
               className="btn btn-outline btn-primary max-sm:col-start-2! max-sm:row-start-2! self-start sm:self-center sm:justify-self-end"
-              onClick={() => navigate(`/venue/${venue.id}`)}
+              onClick={() => navigate(venuePath(venue))}
             >
               View
             </button>

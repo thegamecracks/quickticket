@@ -51,12 +51,14 @@ quickticket = "quickticket.cli:main"
 dev = [
     "coverage>=7.17.0",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.1",
     "time-machine>=3.6.0",
     "ty>=0.0.95",
 ]
 
 [tool.coverage.run]
+branch = true
 source = ["src/"]
 omit = ["src/quickticket/alembic/*"]
 
@@ -64,6 +66,7 @@ omit = ["src/quickticket/alembic/*"]
 entrypoint = "quickticket.app:app"
 
 [tool.pytest]
+addopts = ["--cov", "--cov-report="]
 anyio_mode = "auto"
 injectable_autouse_cleanup = false
 

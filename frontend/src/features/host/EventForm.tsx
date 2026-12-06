@@ -13,6 +13,7 @@ import {
 } from '../../api';
 import type { EventRead } from '../../api/model';
 import { formatApiError } from '../../lib/apiErrors';
+import { eventPath } from '../../lib/entityPaths';
 import { bannerUrl as eventBannerUrl, thumbnailUrl as eventThumbnailUrl } from '../../lib/images';
 
 const categories = ['Music', 'Comedy', 'Art', 'Food', 'Technology', 'Sports', 'Community', 'Other'];
@@ -190,7 +191,9 @@ export default function EventForm({
         }
       }
 
-      navigate(`/events/${eventId}`, { state: uploadFailed.length ? { uploadFailed } : null });
+      navigate(eventPath({ id: eventId, display_name: payload.display_name }), {
+        state: uploadFailed.length ? { uploadFailed } : null,
+      });
     } catch {
       // The global mutation cache already toasted the backend's reason;
       // keep a persistent fallback banner for when the toast is missed.

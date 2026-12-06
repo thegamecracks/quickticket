@@ -9,9 +9,10 @@ import PageLayout from '../../components/PageLayout';
 import SkeletonImage from '../../components/SkeletonImage';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
+import { useEntityId } from '../../lib/useEntityId';
 
 export default function TicketDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = useEntityId();
   // The route is /myTickets/:id, so this only redirects on a malformed URL.
   if (!id) {
     return <Navigate to="/myTickets" replace />;

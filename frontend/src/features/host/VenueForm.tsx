@@ -18,6 +18,7 @@ import PageLayout from '../../components/PageLayout';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonText } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
+import { venuePath } from '../../lib/entityPaths';
 import { isAdministrator } from '../../lib/organizations';
 import type { Point } from '../../lib/types';
 
@@ -149,7 +150,7 @@ function VenueEdit({
 
   if (isPending) {
     return (
-      <PageLayout title="Edit Venue" back={{ to: `/venue/${venueId}` }}>
+      <PageLayout title="Edit Venue" back={{ to: venuePath({ id: venueId }) }}>
         <SkeletonText lines={2} />
       </PageLayout>
     );
@@ -157,7 +158,7 @@ function VenueEdit({
 
   if (isError || !venue) {
     return (
-      <PageLayout title="Edit Venue" back={{ to: `/venue/${venueId}` }}>
+      <PageLayout title="Edit Venue" back={{ to: venuePath({ id: venueId }) }}>
         <div className="rounded-xl border border-base-300 bg-base-200 p-8 text-center">
           <p className="text-base-content/70">Unable to load this venue.</p>
           <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
@@ -345,7 +346,7 @@ function VenueFormBody({
       if (onCreated) {
         onCreated(created);
       } else {
-        navigate(`/venue/${created.id}`);
+        navigate(venuePath(created));
       }
     } catch {
       // The global mutation cache already toasted the backend's reason.
@@ -558,7 +559,7 @@ function VenueFormBody({
                   type="button"
                   className="btn btn-ghost"
                   disabled={saving}
-                  onClick={() => navigate(`/venue/${venue?.id}`)}
+                  onClick={() => venue && navigate(venuePath(venue))}
                 >
                   Cancel
                 </button>
@@ -593,7 +594,7 @@ function VenueFormBody({
   return (
     <PageLayout
       title={isEdit ? 'Edit Venue' : 'Create Venue'}
-      back={isEdit && venue ? { to: `/venue/${venue.id}` } : undefined}
+      back={isEdit && venue ? { to: venuePath(venue) } : undefined}
     >
       {content}
     </PageLayout>

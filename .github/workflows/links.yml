@@ -36,6 +36,9 @@ on:
 
 permissions: {}
 
+env:
+  FORCE_COLOR: "1"
+
 jobs:
   lychee:
     runs-on: ubuntu-latest

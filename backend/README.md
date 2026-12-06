@@ -177,7 +177,7 @@ If this fails, you can delete the database and regenerate it with
 ```sh
 /backend $ uv run pytest
 # Measure code coverage:
-/backend $ uv run coverage run -m pytest
+/backend $ uv run pytest
 /backend $ uv run coverage report
 /backend $ uv run coverage html  # produces htmlcov/index.html
 ```
@@ -224,6 +224,7 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 |              [pydantic-settings](https://pydantic.dev/docs/validation/latest/concepts/pydantic_settings/) | Settings management               |
 | [pyinstrument](https://pyinstrument.readthedocs.io/en/latest/guide.html#profile-a-web-request-in-fastapi) | Sampling profiler                 |
 |                                                              [pytest](https://docs.pytest.org/en/stable/) | Test framework                    |
+|                                                [pytest-cov](https://pytest-cov.readthedocs.io/en/latest/) | Pytest coverage plugin            |
 |                                           [redis](https://redis.io/docs/latest/develop/clients/redis-py/) | Redis client                      |
 |                                                            [rich](https://rich.readthedocs.io/en/stable/) | Rich text formatting              |
 |                                                                      [ruff](https://docs.astral.sh/ruff/) | Lint and format                   |

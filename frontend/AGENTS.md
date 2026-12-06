@@ -9,6 +9,7 @@ run it again at the end: the gate is exit code 0 with no new warnings.
 
 ```sh
 bun run lint    # oxlint: exit 0, warnings reported
+bun run test    # bun test: pure modules only
 bun run build   # tsc -b && vite build; must be green
 ```
 
@@ -16,8 +17,9 @@ Build errors naming missing modules (`TS2307`, or implicit-`any` on imported
 callbacks) mean a stale `node_modules`: run `bun install --frozen-lockfile`
 before diagnosing.
 
-No test runner is configured; `build` is the type check, and behaviour is
-verified in the browser (`bun run dev`).
+`bun test` covers pure modules; `*.test.ts` is excluded from the app tsconfig
+because its `bun:test` types are not part of the build. Behaviour is verified
+in the browser (`bun run dev`).
 
 ## Layout
 
