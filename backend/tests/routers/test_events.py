@@ -293,7 +293,7 @@ async def test_get_event(
 
     assert set(data) == EVENT_KEYS
     assert data["id"] == str(event.id)
-    assert data["created_at"] is not None
+    assert datetime.fromisoformat(data["created_at"]) == event.created_at
     assert data["display_name"] == event.display_name
     assert data["description"] == event.description
     assert data["category"] == event.category
@@ -314,7 +314,7 @@ async def test_get_event(
         "organization",
     }
     assert data["venue"]["id"] == str(venue.id)
-    assert data["venue"]["created_at"] is not None
+    assert datetime.fromisoformat(data["venue"]["created_at"]) == venue.created_at
     assert data["venue"]["display_name"] == venue.display_name
     assert data["venue"]["description"] == venue.description
     assert data["venue"]["category"] == venue.category
@@ -323,7 +323,10 @@ async def test_get_event(
 
     assert set(data["venue"]["organization"]) == {"id", "created_at", "display_name"}
     assert data["venue"]["organization"]["id"] == str(organization.id)
-    assert data["venue"]["organization"]["created_at"] is not None
+    assert (
+        datetime.fromisoformat(data["venue"]["organization"]["created_at"])
+        == organization.created_at
+    )
     assert data["venue"]["organization"]["display_name"] == organization.display_name
 
 
