@@ -4,6 +4,7 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
+import { venuePath } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
 export default function OrganizationPage() {
@@ -69,7 +70,7 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
             <button
               type="button"
               className="btn btn-outline btn-primary max-sm:col-start-2! max-sm:row-start-2! self-start sm:self-center sm:justify-self-end"
-              onClick={() => navigate(`/venue/${venue.id}`)}
+              onClick={() => navigate(venuePath(venue))}
             >
               View
             </button>
