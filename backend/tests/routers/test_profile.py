@@ -26,9 +26,9 @@ from tests.fixtures.time import isoformat
 USER_A_ID = UserID(UUID("11111111-1111-4111-8111-111111111111"))
 USER_B_ID = UserID(UUID("22222222-2222-4222-8222-222222222222"))
 
-LOCATION_A1_ID = LocationID(UUID("00000000-0000-4000-8000-000000000001"))
-LOCATION_A2_ID = LocationID(UUID("00000000-0000-4000-8000-000000000002"))
-LOCATION_B1_ID = LocationID(UUID("00000000-0000-4000-8000-000000000003"))
+HOME_LOCATION_ID = LocationID(UUID("00000000-0000-4000-8000-000000000001"))
+WORK_LOCATION_ID = LocationID(UUID("00000000-0000-4000-8000-000000000002"))
+OTHER_LOCATION_ID = LocationID(UUID("00000000-0000-4000-8000-000000000003"))
 MISSING_LOCATION_ID = LocationID(UUID("00000000-0000-0000-0000-000000000000"))
 
 ORGANIZATION_A_ID = OrganizationID(UUID("00000000-0000-4000-8000-000000000011"))
@@ -113,12 +113,13 @@ async def seed_locations(
     """Seed two locations for the user and one for the other user.
 
     The locations are returned in the order the route should return them:
-    ``created_at`` ascending. The insertion and ID orders deliberately disagree
-    with that order, so a result without ordering cannot satisfy the assertion.
+    ``created_at`` ascending, which is work before home. The insertion and ID
+    orders deliberately disagree with that order, so a result without ordering
+    cannot satisfy the assertion.
 
     """
-    location_a2 = Location(
-        id=LOCATION_A2_ID,
+    work = Location(
+        id=WORK_LOCATION_ID,
         user_id=user.id,
         display_name="Work",
         location_coords=Point(lat=45.5, lng=-75.7),
@@ -127,8 +128,8 @@ async def seed_locations(
     )
     # One location keeps a blank formatted address, since locations saved
     # before the column existed have a blank one.
-    location_a1 = Location(
-        id=LOCATION_A1_ID,
+    home = Location(
+        id=HOME_LOCATION_ID,
         user_id=user.id,
         display_name="Home",
         location_coords=Point(lat=45.4, lng=-75.6),
@@ -136,7 +137,7 @@ async def seed_locations(
         created_at=datetime(2026, 1, 2, tzinfo=UTC),
     )
     other_location = Location(
-        id=LOCATION_B1_ID,
+        id=OTHER_LOCATION_ID,
         user_id=other_user.id,
         display_name="Other Place",
         location_coords=Point(lat=46.8, lng=-71.2),
@@ -144,8 +145,8 @@ async def seed_locations(
         created_at=datetime(2026, 1, 3, tzinfo=UTC),
     )
     async with make_session.begin() as session:
-        session.add_all([location_a1, location_a2, other_location])
-    return location_a2, location_a1, other_location
+        session.add_all([home, work, other_location])
+    return work, home, other_location
 
 
 async def seed_organization_members(
@@ -275,11 +276,11 @@ async def test_profile_locations_returns_only_current_user_in_created_order(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a2, location_a1, _ = await seed_locations(make_session, user, other_user)
+    work, home, _ = await seed_locations(make_session, user, other_user)
 
     response = await client.get("/api/profile/@me/locations")
     assert response.status_code == 200
-    assert response.json() == [location_payload(location_a2), location_payload(location_a1)]
+    assert response.json() == [location_payload(work), location_payload(home)]
 
 
 async def test_profile_organization_members_returns_only_current_user(
@@ -307,9 +308,13 @@ async def test_profile_organization_members_returns_only_current_user(
     ("method", "path", "json"),
     [
         ("POST", "/api/profile/@me/locations", new_location_payload()),
-        ("GET", f"/api/profile/@me/locations/{LOCATION_A1_ID}", None),
-        ("PATCH", f"/api/profile/@me/locations/{LOCATION_A1_ID}", {"display_name": "Other Place"}),
-        ("DELETE", f"/api/profile/@me/locations/{LOCATION_A1_ID}", None),
+        ("GET", f"/api/profile/@me/locations/{HOME_LOCATION_ID}", None),
+        (
+            "PATCH",
+            f"/api/profile/@me/locations/{HOME_LOCATION_ID}",
+            {"display_name": "Other Place"},
+        ),
+        ("DELETE", f"/api/profile/@me/locations/{HOME_LOCATION_ID}", None),
     ],
 )
 async def test_profile_location_routes_unauthenticated(
@@ -523,12 +528,12 @@ async def test_get_profile_location(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a1, _, _ = await seed_locations(make_session, user, other_user)
+    work, _, _ = await seed_locations(make_session, user, other_user)
 
-    response = await client.get(f"/api/profile/@me/locations/{location_a1.id}")
+    response = await client.get(f"/api/profile/@me/locations/{work.id}")
 
     assert response.status_code == 200
-    assert response.json() == location_payload(location_a1)
+    assert response.json() == location_payload(work)
 
 
 async def test_get_profile_location_not_found(client: AsyncClient) -> None:
@@ -558,21 +563,21 @@ async def test_edit_profile_location(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a1, _, _ = await seed_locations(make_session, user, other_user)
+    work, _, _ = await seed_locations(make_session, user, other_user)
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{work.id}",
         json={"display_name": "New Name"},
     )
 
     assert response.status_code == 200
-    assert response.json() == {**location_payload(location_a1), "display_name": "New Name"}
+    assert response.json() == {**location_payload(work), "display_name": "New Name"}
 
     async with make_session.begin() as session:
-        updated = await session.get(Location, location_a1.id)
+        updated = await session.get(Location, work.id)
         assert updated is not None
         assert updated.display_name == "New Name"
-        assert updated.location_coords == location_a1.location_coords
+        assert updated.location_coords == work.location_coords
 
 
 async def test_edit_profile_location_updates_coords(
@@ -581,10 +586,10 @@ async def test_edit_profile_location_updates_coords(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a1, _, _ = await seed_locations(make_session, user, other_user)
+    work, _, _ = await seed_locations(make_session, user, other_user)
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{work.id}",
         json={"location_coords": {"lat": 40.0, "lng": -80.0}},
     )
 
@@ -592,7 +597,7 @@ async def test_edit_profile_location_updates_coords(
     assert response.json()["location_coords"] == {"lat": 40.0, "lng": -80.0}
 
     async with make_session.begin() as session:
-        updated = await session.get(Location, location_a1.id)
+        updated = await session.get(Location, work.id)
         assert updated is not None
         assert updated.location_coords == Point(lat=40.0, lng=-80.0)
 
@@ -603,11 +608,11 @@ async def test_edit_profile_location_sets_and_clears_formatted_address(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    _, location_a1, _ = await seed_locations(make_session, user, other_user)
-    assert location_a1.formatted_address == ""
+    _, home, _ = await seed_locations(make_session, user, other_user)
+    assert home.formatted_address == ""
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{home.id}",
         json={"formatted_address": "9 New Road, Testville, ON K1A 0C3, Canada"},
     )
 
@@ -615,7 +620,7 @@ async def test_edit_profile_location_sets_and_clears_formatted_address(
     assert response.json()["formatted_address"] == "9 New Road, Testville, ON K1A 0C3, Canada"
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{home.id}",
         json={"formatted_address": ""},
     )
 
@@ -629,10 +634,10 @@ async def test_edit_profile_location_requires_change(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a1, _, _ = await seed_locations(make_session, user, other_user)
+    work, _, _ = await seed_locations(make_session, user, other_user)
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{work.id}",
         json={},
     )
 
@@ -678,10 +683,10 @@ async def test_edit_profile_location_rejects_user_id(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a1, _, _ = await seed_locations(make_session, user, other_user)
+    work, _, _ = await seed_locations(make_session, user, other_user)
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{work.id}",
         json={"user_id": str(other_user.id)},
     )
 
@@ -699,10 +704,10 @@ async def test_edit_profile_location_rejects_blank_field(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a1, _, _ = await seed_locations(make_session, user, other_user)
+    work, _, _ = await seed_locations(make_session, user, other_user)
 
     response = await client.patch(
-        f"/api/profile/@me/locations/{location_a1.id}",
+        f"/api/profile/@me/locations/{work.id}",
         json={"display_name": "   "},
     )
 
@@ -720,21 +725,21 @@ async def test_delete_profile_location(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    location_a2, location_a1, _ = await seed_locations(make_session, user, other_user)
+    work, home, _ = await seed_locations(make_session, user, other_user)
 
-    response = await client.delete(f"/api/profile/@me/locations/{location_a1.id}")
+    response = await client.delete(f"/api/profile/@me/locations/{home.id}")
 
     assert response.status_code == 204
     assert response.content == b""
 
     listed = await client.get("/api/profile/@me/locations")
     assert listed.status_code == 200
-    assert listed.json() == [location_payload(location_a2)]
+    assert listed.json() == [location_payload(work)]
 
     async with make_session.begin() as session:
-        assert (await session.get(Location, location_a1.id)) is None
+        assert (await session.get(Location, home.id)) is None
 
-    repeated = await client.delete(f"/api/profile/@me/locations/{location_a1.id}")
+    repeated = await client.delete(f"/api/profile/@me/locations/{home.id}")
     assert repeated.status_code == 404
     assert repeated.json() == {"detail": "Not found"}
 
