@@ -1,6 +1,6 @@
-# QuickTicket web — Vite SPA served by nginx.
+# QuickTicket web — Rsbuild SPA served by nginx.
 # Built with bun (bun.lock); output dist/ copied into a tiny nginx image.
-# API calls are same-origin (VITE_API_URL unset at build = ""), routed by
+# API calls are same-origin (PUBLIC_API_URL unset at build = "/api"), routed by
 # Traefik: /api/* -> api service, everything else -> this container.
 FROM oven/bun:1-alpine AS build
 
@@ -13,10 +13,10 @@ COPY . .
 
 # same-origin API prefix: backend mounts routes under /api, Traefik splits
 # /api -> api service, everything else -> this nginx
-ARG VITE_API_URL=${VITE_API_URL:-/api}
+ARG PUBLIC_API_URL=${PUBLIC_API_URL:-/api}
 
-ARG VITE_GOOGLE_MAPS_API_KEY=""
-ARG VITE_GOOGLE_MAPS_MAP_ID=""
+ARG PUBLIC_GOOGLE_MAPS_API_KEY=""
+ARG PUBLIC_GOOGLE_MAPS_MAP_ID=""
 RUN bun run build
 
 FROM nginx:1.29-alpine
