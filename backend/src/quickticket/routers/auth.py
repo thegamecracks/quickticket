@@ -24,6 +24,7 @@ from quickticket.dependencies.cookies import (
     OAuthNonceCookie,
     OAuthStateCookie,
 )
+from quickticket.dependencies.http_cache import CacheControlDep
 from quickticket.dependencies.session import CookieSessionDep
 from quickticket.dependencies.state import SettingsDep
 from quickticket.oauth import RPLogoutUnsupported
@@ -161,8 +162,10 @@ async def oauth_post_login(
 async def oauth_validate(
     settings: SettingsDep,
     identity_tokens: OptionalIdentityAndTokensDep,
+    cache: CacheControlDep,
 ) -> Any:
     """Verify authentication and return the decoded access token."""
+    cache.no_store()
     if not settings.frontend.builtin:
         raise HTTPException(404)
 

@@ -141,6 +141,7 @@ async def test_get_tickets(
 
     response = await client.get("/api/tickets", params={"user_id": str(USER_ID)})
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     data = response.json()
 
     assert set(data) == {"items", "next", "total"}
@@ -843,6 +844,7 @@ async def test_get_ticket(
     auth.user = next(user for user in dataset.users if user.id == ticket.user_id)
     response = await client.get(f"/api/tickets/{ticket.id}")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     data = response.json()
 
     assert set(data) == TICKET_KEYS

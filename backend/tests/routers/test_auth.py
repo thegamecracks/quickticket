@@ -569,6 +569,7 @@ async def test_validate_returns_access_token(
 
     response = await client.get("/api/auth/validate")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     data = response.json()
     assert set(data) == {"access_token"}
     assert data["access_token"]["raw"] == "access-token"
