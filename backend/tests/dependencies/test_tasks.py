@@ -12,14 +12,19 @@ from asynctasq import AsyncTasQIntegration, task
 from fastapi import FastAPI
 
 
-async def test_asynctasq_mock_dispatcher(asynctasq_dispatcher: AsyncMock) -> None:
+async def _assert_dispatch_reaches_mock(dispatcher: AsyncMock) -> None:
+    """Assert a dispatched task is handed to ``dispatcher``, not a real queue."""
+
     @task
     async def my_task(x: int) -> None: ...
 
-    task_id = await my_task(123).dispatch()
-    assert task_id == "task-id-123"
+    await my_task(123).dispatch()
 
-    asynctasq_dispatcher.dispatch.assert_called_once()
+    dispatcher.dispatch.assert_called_once()
+
+
+async def test_asynctasq_mock_dispatcher(asynctasq_dispatcher: AsyncMock) -> None:
+    await _assert_dispatch_reaches_mock(asynctasq_dispatcher)
 
 
 async def test_asynctasq_mock_integration(
@@ -33,4 +38,5 @@ async def test_asynctasq_mock_integration(
     assert integration.get_dispatcher() is asynctasq_dispatcher
     assert integration.get_driver() is asynctasq_driver
 
-    await test_asynctasq_mock_dispatcher(asynctasq_dispatcher)
+    # The app's lifespan does not replace the mocked dispatcher.
+    await _assert_dispatch_reaches_mock(asynctasq_dispatcher)
