@@ -1,10 +1,14 @@
 import axios from 'axios';
+import { QRCodeSVG } from 'qrcode.react';
+import type { ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useGetTicket } from '../../api';
+import type { TicketRead } from '../../api/model';
+import NavigateBackBtn from '../../components/NavigateBack';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
-import { formatDateLongAndTimeShort } from '../../lib/general';
+import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
+import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 
 export default function TicketDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -20,9 +24,9 @@ function TicketDetailView({ ticketId }: { ticketId: string }) {
 
   if (isPending) {
     return (
-      <PageLayout title="Ticket" back={{ to: '/myTickets' }}>
-        <SkeletonText lines={4} />
-      </PageLayout>
+      <TicketShell>
+        <TicketSkeleton />
+      </TicketShell>
     );
   }
 
@@ -45,35 +49,83 @@ function TicketDetailView({ ticketId }: { ticketId: string }) {
   }
 
   return (
-    <PageLayout title="Ticket" back={{ to: '/myTickets' }} className="h-full">
-      <div className="flex h-100">
-        <div className="mx-auto card card-border rounded-2xl bg-primary/20 shadow-md" key={ticket.id}>
-          <figure className="px-10 pt-10">
-            <SkeletonImage
-              sources={[
-                'https://api.qrserver.com/v1/create-qr-code/?data=https://www.youtube.com/watch?v=j5a0jTc9S10&size=150x150',
-              ]}
-              alt="Ticket"
-              className="w-32 h-32 object-cover"
-            />
-          </figure>
-          <div className="card-body items-center text-center">
-            <h2 className="card-title text-xl">Ticket</h2>
-            <h3 className="card-title text-lg mb-2">{ticket.event.display_name}</h3>
-            <ul className="leading-8">
-              <li>
-                <span className="text-md font-bold">{formatDateLongAndTimeShort(ticket.event.starts_at)}</span>
-              </li>
-              <li>
-                <span className="badge badge-success">
-                  ${ticket.paid_cost.amount} {ticket.paid_cost.currency}
-                </span>
-              </li>
-            </ul>
-            <div className="card-actions"></div>
-          </div>
+    <TicketShell>
+      <TicketCard ticket={ticket} />
+    </TicketShell>
+  );
+}
+
+/** The header stays above the ticket object so both share one centered column. */
+function TicketShell({ children }: { children: ReactNode }) {
+  return (
+    <PageLayout>
+      <div className="mx-auto w-full max-w-md">
+        <div className="mb-4 flex min-w-0 items-center gap-1">
+          <NavigateBackBtn to="/myTickets" />
+          <h1 className="truncate text-3xl font-bold">Ticket</h1>
         </div>
+        {children}
       </div>
     </PageLayout>
+  );
+}
+
+/** The admission ticket itself: poster, event details, and a scannable stub. */
+function TicketCard({ ticket }: { ticket: TicketRead }) {
+  // The QR links to this ticket page (#46); rolling codes may replace it later
+  // (#152), but the payload stays a link the door can open.
+  const ticketUrl = `${window.location.origin}/myTickets/${ticket.id}`;
+
+  return (
+    <div className="w-full overflow-hidden rounded-box border border-base-300 bg-base-200 shadow-sm">
+      <figure>
+        <SkeletonImage
+          sources={[thumbnailUrl('events', ticket.event.id), EVENT_PLACEHOLDER]}
+          alt={ticket.event.display_name}
+          className="h-36 w-full object-cover"
+        />
+      </figure>
+
+      <div className="space-y-1 p-6">
+        <h2 className="text-xl font-bold">{ticket.event.display_name}</h2>
+        <p>{formatDateLong(ticket.event.starts_at)}</p>
+        <p>{calcTimeMediumRange(ticket.event.starts_at, ticket.event.ends_at)}</p>
+      </div>
+
+      <div className="flex flex-col items-center gap-3 border-t border-base-content/10 p-6">
+        {/* A white tile keeps the code scannable in every theme. */}
+        <div className="rounded-lg bg-white p-3">
+          <QRCodeSVG value={ticketUrl} size={152} title={`QR code linking to ticket ${ticket.id}`} />
+        </div>
+        <p className="text-sm text-muted">Show this at the door</p>
+        <p className="flex items-baseline gap-2">
+          <span className="text-sm text-muted">Paid</span>
+          <span className="text-xl font-semibold tabular-nums">{formatMoney(ticket.paid_cost)}</span>
+        </p>
+      </div>
+
+      <p className="px-6 pb-5 text-center text-xs text-muted break-all">
+        Ticket <span className="font-mono">{ticket.id}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Mirrors the ticket card's shape so the page does not jump when it loads. */
+function TicketSkeleton() {
+  return (
+    <div className="w-full overflow-hidden rounded-box border border-base-300 bg-base-200" aria-hidden="true">
+      <div className="skeleton h-36 w-full" />
+      <div className="space-y-3 p-6">
+        <div className="skeleton h-6 w-3/4" />
+        <div className="skeleton h-4 w-1/2" />
+        <div className="skeleton h-4 w-2/5" />
+      </div>
+      <div className="flex flex-col items-center gap-3 border-t border-base-content/10 p-6">
+        <div className="skeleton size-40 rounded-lg" />
+        <div className="skeleton h-4 w-36" />
+        <div className="skeleton h-6 w-24" />
+      </div>
+    </div>
   );
 }
