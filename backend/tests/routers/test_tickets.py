@@ -1,11 +1,12 @@
 """Tests for ticket routes."""
 
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 import pytest
+import time_machine
 from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -22,7 +23,7 @@ from tests.fixtures.auth import AuthController
 from tests.fixtures.dataset import DatasetLoader
 from tests.fixtures.time import isoformat
 
-TICKET_KEYS = frozenset({"created_at", "event", "id", "paid_cost", "user"})
+TICKET_KEYS = frozenset({"checked_in_at", "created_at", "event", "id", "paid_cost", "user"})
 """The keys served by :class:`quickticket.routers.tickets.TicketRead`."""
 
 EVENT_KEYS = frozenset({"category", "display_name", "ends_at", "id", "starts_at", "venue"})
@@ -44,6 +45,9 @@ OTHER_USER_ID = UUID("aba1901e-ae2e-4515-9402-b25b84dcb482")  # holds tickets in
 CALEB_ID = UUID("cf43748d-f2fa-4763-8d7a-82c93b45c23f")  # holds tickets in several orgs
 DOWNGRADED_MEMBER_ID = UUID("7ca2be93-1698-419a-9d8e-066dc81deb7c")
 DOWNGRADED_ORGANIZATION_ID = UUID("f729f07d-833d-48e3-97e3-61d360b18e2e")
+
+CHECK_IN_TIME = datetime(2026, 10, 17, 12, tzinfo=UTC)
+"""A time during :data:`EVENT_ID`, which runs from Oct 17 to Oct 18, 2026."""
 
 
 def ordered_tickets(dataset: Dataset) -> list[Ticket]:
@@ -97,6 +101,9 @@ def ticket_payload(dataset: Dataset, ticket: Ticket) -> dict[str, Any]:
         "id": str(ticket.id),
         "paid_cost": ticket.paid_cost.model_dump(),
         "created_at": isoformat(ticket.created_at),
+        "checked_in_at": (
+            None if ticket.checked_in_at is None else isoformat(ticket.checked_in_at)
+        ),
         "event": event_payload(dataset, ticket),
         "user": {"id": str(ticket.user_id)},
     }
@@ -127,6 +134,15 @@ def assert_page(data: dict[str, Any], expected: Sequence[Ticket]) -> None:
     next_key = isoformat(page[-1].created_at) if len(page) == 10 else None
     assert data["next"] == next_key
     assert data["total"] == len(expected)
+
+
+def ticket_to_check_in(dataset: Dataset) -> Ticket:
+    """Return a ticket for the check-in tests, held by someone other than the owner."""
+    return next(
+        ticket
+        for ticket in dataset.tickets
+        if ticket.event_id == EVENT_ID and ticket.user_id != ORG_OWNER_ID
+    )
 
 
 async def test_get_tickets(
@@ -871,6 +887,177 @@ async def test_get_ticket_not_found(
 
 async def test_get_ticket_rejects_malformed_id(client: AsyncClient) -> None:
     response = await client.get("/api/tickets/nope")
+
+    assert_validation_error(
+        response,
+        loc=("path", "ticket_id"),
+        error_type="uuid_parsing",
+        msg_contains="Input should be a valid UUID",
+    )
+
+
+@time_machine.travel(CHECK_IN_TIME, tick=False)
+async def test_check_in_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = ticket_to_check_in(dataset)
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert set(data) == TICKET_KEYS
+    assert data == {
+        **ticket_payload(dataset, ticket),
+        "checked_in_at": isoformat(CHECK_IN_TIME),
+    }
+
+    async with make_session.begin() as session:
+        stored = await session.get(Ticket, ticket.id)
+        assert stored is not None
+        assert stored.checked_in_at == CHECK_IN_TIME
+
+
+@time_machine.travel(CHECK_IN_TIME, tick=False)
+async def test_check_in_ticket_rejects_repeated_check_in(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = ticket_to_check_in(dataset)
+
+    first = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert first.status_code == 200
+
+    repeated = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert repeated.status_code == 409
+    assert repeated.json() == {"detail": "Ticket already checked in"}
+
+
+@time_machine.travel(datetime(2026, 10, 16, 23, 59, tzinfo=UTC), tick=False)
+async def test_check_in_ticket_before_event_start(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = ticket_to_check_in(dataset)
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Event has not started"}
+
+    async with make_session.begin() as session:
+        stored = await session.get(Ticket, ticket.id)
+        assert stored is not None
+        assert stored.checked_in_at is None
+
+
+@time_machine.travel(datetime(2026, 10, 18, 0, 1, tzinfo=UTC), tick=False)
+async def test_check_in_ticket_after_event_end(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    auth.user = organization_owner(dataset)
+    ticket = ticket_to_check_in(dataset)
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Event has already ended"}
+
+    async with make_session.begin() as session:
+        stored = await session.get(Ticket, ticket.id)
+        assert stored is not None
+        assert stored.checked_in_at is None
+
+
+async def test_check_in_ticket_attendee_is_forbidden(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    ticket = ticket_to_check_in(dataset)
+    auth.user = next(user for user in dataset.users if user.id == ticket.user_id)
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert response.status_code == 403
+    assert response.json() == {
+        "detail": (f"User ({auth.user.id}) is not a member of organization ({ORGANIZATION_ID})"),
+    }
+
+
+async def test_check_in_ticket_other_org_is_forbidden(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    other_owner = next(
+        member
+        for member in dataset.organization_members
+        if member.organization_id != ORGANIZATION_ID
+        and member.permissions & OrganizationMemberPermissions.OWNER
+    )
+    auth.user = next(user for user in dataset.users if user.id == other_owner.user_id)
+    ticket = ticket_to_check_in(dataset)
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert response.status_code == 403
+    assert response.json() == {
+        "detail": (f"User ({auth.user.id}) is not a member of organization ({ORGANIZATION_ID})"),
+    }
+
+
+async def test_check_in_ticket_unauthenticated(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    auth.user = None
+    ticket = ticket_to_check_in(dataset_loader.dataset)
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+async def test_check_in_ticket_not_found(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    auth.user = organization_owner(dataset_loader.dataset)
+
+    response = await client.post(f"/api/tickets/{NONEXISTENT_ID}/check-in")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+async def test_check_in_ticket_rejects_malformed_id(client: AsyncClient) -> None:
+    response = await client.post("/api/tickets/nope/check-in")
 
     assert_validation_error(
         response,

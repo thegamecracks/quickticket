@@ -1,6 +1,7 @@
 """Routes for reading and managing tickets."""
 
 import logging
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
@@ -9,11 +10,12 @@ from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
-from starlette.status import HTTP_400_BAD_REQUEST
+from starlette.status import HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.http_cache import CacheControlDep
+from quickticket.dependencies.models import get_organization_controller
 from quickticket.models import (
     Event,
     EventID,
@@ -62,6 +64,7 @@ class TicketRead(BaseModel):
     id: TicketID
     paid_cost: Money
     created_at: AwareDatetime
+    checked_in_at: AwareDatetime | None = None
 
     event: PartialEvent
     user: PartialUser
@@ -165,7 +168,7 @@ def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
             Event.starts_at,
             Event.ends_at,
         ),
-        joinedload(Ticket.event, Event.venue).load_only(Venue.id),
+        joinedload(Ticket.event, Event.venue).load_only(Venue.id, Venue.organization_id),
         joinedload(Ticket.user).load_only(User.id),
     )
 
@@ -187,4 +190,45 @@ async def get_ticket(
     if ticket is None:
         raise HTTPException(404, "Not found")
 
+    return ticket
+
+
+@router.post(
+    "/{ticket_id}/check-in",
+    response_model=TicketRead,
+    responses={
+        HTTP_409_CONFLICT: {
+            "description": "The ticket is already checked in, or its event is not running.",
+        },
+    },
+)
+async def check_in_ticket(
+    user: RequiredUserDep,
+    session: AsyncSessionDep,
+    ticket_id: TicketID,
+) -> Ticket:
+    """Check a ticket in to its event."""
+    ticket = await session.scalar(
+        select(Ticket).where(Ticket.id == ticket_id).options(*_create_options_for_get_ticket()),
+    )
+    if ticket is None:
+        raise HTTPException(404, "Not found")
+
+    controller = await get_organization_controller(
+        session,
+        user,
+        ticket.event.venue.organization_id,
+    )
+    controller.assert_permissions(OrganizationMemberPermissions.OWNER)
+
+    if ticket.checked_in_at is not None:
+        raise HTTPException(409, "Ticket already checked in")
+
+    now = datetime.now(UTC)
+    if now < ticket.event.starts_at:
+        raise HTTPException(409, "Event has not started")
+    if now > ticket.event.ends_at:
+        raise HTTPException(409, "Event has already ended")
+
+    ticket.checked_in_at = now
     return ticket
