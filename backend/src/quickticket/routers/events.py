@@ -22,6 +22,7 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import COUNTER_TTL, LIST_SWR, LIST_TTL, CacheControlDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.dependencies.search import SearchIndexerDep
 from quickticket.errors import ORMEntityNotFound
@@ -93,6 +94,7 @@ class EventRead(BaseModel):
 @router.get("", response_model=KeysetPagedResponse[EventRead, DateTimeSortKey])
 async def get_events(
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
     organization_id: Annotated[
@@ -105,6 +107,7 @@ async def get_events(
     ] = None,
 ) -> Any:
     """Get a list of events."""
+    cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     # TODO: sort by most tickets?
     query = select(Event).options(undefer(Event.tickets_sold))
 
@@ -155,8 +158,13 @@ def _create_options_for_get_event() -> tuple[ORMOption, ...]:
 
 
 @router.get("/{event_id}", response_model=EventRead)
-async def get_event(session: AsyncSessionDep, event_id: EventID) -> Event:
+async def get_event(
+    session: AsyncSessionDep,
+    cache: CacheControlDep,
+    event_id: EventID,
+) -> Event:
     """Get an event by ID."""
+    cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     event = await session.get(Event, event_id, options=_create_options_for_get_event())
     if event is None:
         raise HTTPException(404, "Not found")
@@ -169,8 +177,13 @@ class EventTicketsSold(BaseModel):
 
 
 @router.get("/{event_id}/tickets-sold", response_model=EventTicketsSold)
-async def get_event_tickets_sold(session: AsyncSessionDep, event_id: EventID) -> Event:
+async def get_event_tickets_sold(
+    session: AsyncSessionDep,
+    cache: CacheControlDep,
+    event_id: EventID,
+) -> Event:
     """Get the number of tickets sold for an event."""
+    cache.cache_for(COUNTER_TTL)
     options = [undefer(Event.tickets_sold), load_only(Event.id)]
     event = await session.get(Event, event_id, options=options)
     if event is None:

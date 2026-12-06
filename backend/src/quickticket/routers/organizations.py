@@ -15,6 +15,7 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CO
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import LIST_SWR, LIST_TTL, CacheControlDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.models import (
     Event,
@@ -48,10 +49,12 @@ class PartialOrganization(BaseModel):
 @router.get("", response_model=KeysetPagedResponse[PartialOrganization, DateTimeSortKey])
 async def get_organizations(
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
 ) -> Any:
     """Get a list of organizations."""
+    cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     query = select(Organization)
 
     # Insert filter conditions between here and paged_query
@@ -141,9 +144,11 @@ def _create_options_for_get_organization() -> tuple[ORMOption, ...]:
 @router.get("/{organization_id}", response_model=OrganizationRead)
 async def get_organization(
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     organization_id: OrganizationID,
 ) -> Organization:
     """Get an organization by ID."""
+    cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     organization = await session.get(
         Organization,
         organization_id,
