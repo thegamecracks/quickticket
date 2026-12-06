@@ -11,7 +11,7 @@ vocabulary lives in the [glossary](../../GLOSSARY.md) under _purchase order_.
 
 ## Configuration
 
-Make a [`.env`](../example.env) file containing a test mode API key and a
+Make a [`.env`](../.env.example) file containing a test mode API key and a
 webhook signing secret:
 
 ```ini

@@ -3,7 +3,7 @@ x-backend-common: &backend-common
   build:
     context: .
   restart: always
-  env_file: .env # copy from example.env
+  env_file: .env # copy from .env.example
   environment:
     # Point the backend to our cache and database containers, taking precedence over .env.
     BACKEND__CACHE__URL: "redis://default:CachePassword@cache:6379" # 'sqlite:///data/quickticket-cache.db'
@@ -138,7 +138,7 @@ services:
     build:
       context: .
     command: ["sh", "-c", "quickticket search init-key && quickticket search init-indexes"]
-    env_file: .env # copy from example.env
+    env_file: .env # copy from .env.example
     environment:
       BACKEND__SEARCH__URL: "http://search:7700"
       BACKEND__SEARCH__PUBLIC_URL: "http://127.0.0.1:7700"
