@@ -14,6 +14,7 @@ import {
 import type { EventRead } from '../../api/model';
 import { formatApiError } from '../../lib/apiErrors';
 import { eventPath } from '../../lib/entityPaths';
+import { eventPhase } from '../../lib/events';
 import { bannerUrl as eventBannerUrl, thumbnailUrl as eventThumbnailUrl } from '../../lib/images';
 
 const categories = ['Music', 'Comedy', 'Art', 'Food', 'Technology', 'Sports', 'Community', 'Other'];
@@ -52,6 +53,9 @@ export default function EventForm({
   embedded?: boolean;
 }) {
   const isEdit = Boolean(initialEvent);
+  const phase = initialEvent ? eventPhase(initialEvent) : 'upcoming';
+  const datesLocked = phase !== 'upcoming';
+  const editingLocked = phase === 'ended';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -204,6 +208,21 @@ export default function EventForm({
     }
   };
 
+  if (editingLocked) {
+    return (
+      <div className="space-y-4">
+        <div role="status" className="alert alert-warning">
+          <span>This event has ended and can no longer be edited.</span>
+        </div>
+        {!embedded && (
+          <button type="button" className="btn btn-ghost" onClick={() => navigate(-1)}>
+            Back
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {shownVenue && !embedded && (
@@ -307,6 +326,12 @@ export default function EventForm({
           <p className="mt-1 text-sm text-base-content/70">Choose when the event begins and ends.</p>
         </div>
 
+        {datesLocked && (
+          <div role="status" className="mb-4 alert alert-warning">
+            <span>This event has started. Its start and end times can no longer be changed.</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div>
             <label htmlFor="startsAt" className="mb-2 block text-sm font-medium">
@@ -318,6 +343,7 @@ export default function EventForm({
               className="input input-bordered w-full"
               value={startsAt}
               onChange={(e) => setStartsAt(e.target.value)}
+              disabled={datesLocked}
               required
             />
           </div>
@@ -332,6 +358,7 @@ export default function EventForm({
               className="input input-bordered w-full"
               value={endsAt}
               onChange={(e) => setEndsAt(e.target.value)}
+              disabled={datesLocked}
               required
             />
           </div>

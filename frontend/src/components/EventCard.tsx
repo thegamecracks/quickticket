@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
 import { eventPath } from '../lib/entityPaths';
+import { eventPhase } from '../lib/events';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import { isEventPast } from '../lib/isEventPast';
@@ -62,7 +63,7 @@ export default function EventCard({ event, editHref }: EventCardProps) {
             <span className="badge badge-primary">{formatMoney(event.ticket_price)}</span>
           </div>
           <div className="card-actions justify-end">
-            {editHref && (
+            {editHref && eventPhase(event) !== 'ended' && (
               <Link to={editHref} className="btn btn-outline btn-primary">
                 Edit
               </Link>
