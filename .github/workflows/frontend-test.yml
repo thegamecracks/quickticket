@@ -9,24 +9,24 @@ on:
       - "frontend/src/**"
       - "frontend/public/**"
       - "frontend/.oxlintrc.json"
-      - "frontend/biome.json"
       - "frontend/bun.lock"
       - "frontend/index.html"
       - "frontend/package.json"
       - "frontend/tsconfig*.json"
       - "frontend/rsbuild.config.ts"
+      - "biome.json"
   pull_request:
     paths:
       - ".github/workflows/frontend-test.yml"
       - "frontend/src/**"
       - "frontend/public/**"
       - "frontend/.oxlintrc.json"
-      - "frontend/biome.json"
       - "frontend/bun.lock"
       - "frontend/index.html"
       - "frontend/package.json"
       - "frontend/tsconfig*.json"
       - "frontend/rsbuild.config.ts"
+      - "biome.json"
 
 permissions: {}
 
