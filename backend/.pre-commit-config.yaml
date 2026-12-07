@@ -24,7 +24,7 @@ repos:
 
   - repo: local
     hooks:
-      - id: ruff-check
+      - id: backend-ruff-check
         name: ruff check
         entry: uv run ruff check --fix
         language: system
@@ -32,7 +32,7 @@ repos:
         files: ^(?:src|tests)/|^(?:pyproject\.toml|uv\.lock)$
         pass_filenames: false
 
-      - id: ruff-format
+      - id: backend-ruff-format
         name: ruff format
         entry: uv run ruff format
         language: system
@@ -41,7 +41,7 @@ repos:
         files: ^(?:src|tests)/|^(?:pyproject\.toml|uv\.lock)$|\.md$
         pass_filenames: false
 
-      - id: ty
+      - id: backend-ty-check
         name: ty check
         entry: uv run ty check
         language: system

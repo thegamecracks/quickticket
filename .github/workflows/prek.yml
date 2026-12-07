@@ -1,0 +1,31 @@
+name: Prek checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  prek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+        env:
+          # Skip checks that other workflows already run for us
+          # (usually they're configured to output in github format)
+          PREK_SKIP: "backend-ruff-check,backend-ruff-format,backend-ty-check,frontend-check,frontend-lint"
+        with:
+          prek-version: "0.6.1"
+          show-verbose-logs: false
+        timeout-minutes: 2

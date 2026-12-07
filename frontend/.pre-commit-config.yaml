@@ -2,12 +2,12 @@
 repos:
   - repo: local
     hooks:
-      - id: check
+      - id: frontend-check
         name: check
         entry: bun run check
         language: system
 
-      - id: lint
+      - id: frontend-lint
         name: lint
         entry: bun run lint
         language: system
