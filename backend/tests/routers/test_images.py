@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 from starlette.routing import get_route_path
 
-from quickticket.dependencies.auth import OptionalUserDep
 from quickticket.dependencies.images import ImageService
 from quickticket.dependencies.ratelimits import get_ratelimit_rules, get_request_limits
 from quickticket.dependencies.store import Store
@@ -215,15 +214,12 @@ def override_image_limits(
     """Replace image mutation limits with a tiny limit for a test."""
 
     def install(method: str, limit: str) -> None:
-        async def override(
-            request: Request,
-            user: OptionalUserDep,
-        ) -> Sequence[RateLimitItem]:
+        async def override(request: Request) -> Sequence[RateLimitItem]:
             path = get_route_path(request.scope)
             if request.method == method and path.endswith(("/banner", "/thumbnail")):
                 return [parse(limit)]
             rules = await get_ratelimit_rules()
-            return await get_request_limits(request, user, rules)
+            return await get_request_limits(request, rules)
 
         monkeypatch.setitem(app.dependency_overrides, get_request_limits, override)
 
@@ -293,10 +289,14 @@ async def test_set_image(
     assert data["created_at"] is not None
 
     object_key = f"{kind}s/{seeded.entity.id}/{data['filename']}"
-    stored_bytes = bytes((await store.get_async(object_key)).bytes())
+    stored_object = await store.get_async(object_key)
+    stored_bytes = bytes(stored_object.bytes())
     with Image.open(BytesIO(stored_bytes)) as processed:
         assert processed.format == "JPEG"
         assert processed.size == EXPECTED_SIZES[kind]
+
+    # Keys are content-addressed, so the bytes behind a key never change.
+    assert stored_object.attributes["Cache-Control"] == ("public, max-age=31536000, immutable")
 
     stored = await get_stored_image(make_session, entity_cls, seeded.entity.id, kind)
     assert stored is not None
@@ -349,6 +349,7 @@ async def test_get_image(
     response = await client.get(entity_image_url(seeded.entity, kind))
     assert response.status_code == 307
     assert response.headers["location"] == "https://example.com/image.jpeg"
+    assert response.headers.get_list("cache-control") == ["private, max-age=300"]
 
     assert get_url_mock.await_args is not None
     (stored,) = get_url_mock.await_args.args
@@ -368,6 +369,7 @@ async def test_get_image_not_set(
 
     response = await client.get(entity_image_url(seeded.entity, kind))
     assert response.status_code == 404
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() is None
 
 
@@ -484,6 +486,7 @@ async def test_delete_image(
 
     response = await client.get(entity_image_url(seeded.entity, kind))
     assert response.status_code == 404
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() is None
 
     response = await client.delete(entity_image_url(seeded.entity, kind))

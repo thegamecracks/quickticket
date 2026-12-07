@@ -70,6 +70,21 @@ MAX_DIMENSIONS = (6684, 6684)
 MIN_FILESIZE = 1000
 MAX_FILESIZE = 2**20 * 10
 
+PRESIGNED_URL_EXPIRY = timedelta(minutes=10)
+"""How long a signed image URL stays usable.
+
+Cache freshness for these URLs must stay under this, or a client would follow
+an expired redirect. See ``http_cache.IMAGE_TTL``.
+"""
+
+IMAGE_OBJECT_CACHE_CONTROL = "public, max-age=31536000, immutable"
+"""Cache policy stored alongside each image object.
+
+Object keys are content-addressed, so the bytes behind a key never change and
+clients may keep them forever. This is the one ``public`` policy in the API:
+images are served by the object store, not by a route that hands out cookies.
+"""
+
 log = logging.getLogger(__name__)
 
 
@@ -146,7 +161,7 @@ class ImageService:
             self.store,
             "GET",
             obj.object_key,
-            expires_in=timedelta(minutes=10),
+            expires_in=PRESIGNED_URL_EXPIRY,
         )
 
     async def upload_banner(
@@ -188,7 +203,11 @@ class ImageService:
         filename = self._calculate_filename(image_bytes, mime_type)
         key = f"{base_key}/{filename}"
 
-        _ = await self.store.put_async(key, image_bytes)
+        _ = await self.store.put_async(
+            key,
+            image_bytes,
+            attributes={"Cache-Control": IMAGE_OBJECT_CACHE_CONTROL},
+        )
 
         # Intentionally use a separate session to commit early
         # and avoid rolling back if an exception is raised downstream.

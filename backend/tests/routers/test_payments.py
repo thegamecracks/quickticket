@@ -241,6 +241,7 @@ async def test_get_purchase_order(
 
     response = await client.get(f"/api/events/{event.id}/purchase-orders/{order_id}")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     data = response.json()
     assert set(data) == PURCHASE_ORDER_KEYS
     assert data["id"] == str(order_id)

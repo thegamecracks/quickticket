@@ -11,6 +11,7 @@ from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CO
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import CacheControlDep
 from quickticket.models import (
     Location,
     LocationID,
@@ -54,14 +55,20 @@ class Profile(BaseModel):
 
 
 @router.get("/@me", response_model=Profile)
-async def profile_me(user: RequiredUserDep) -> User:
+async def profile_me(user: RequiredUserDep, cache: CacheControlDep) -> User:
     """Retrieve the current user."""
+    cache.no_store()
     return user
 
 
 @router.get("/@me/locations", response_model=list[ProfileLocation])
-async def profile_locations(session: AsyncSessionDep, user: RequiredUserDep) -> list[Location]:
+async def profile_locations(
+    session: AsyncSessionDep,
+    user: RequiredUserDep,
+    cache: CacheControlDep,
+) -> list[Location]:
     """Retrieve the user's locations."""
+    cache.no_store()
     await session.refresh(user, ["locations"])
     return user.locations
 
@@ -133,9 +140,11 @@ async def create_profile_location(
 async def get_profile_location(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     location_id: LocationID,
 ) -> Location:
     """Get one of the current user's locations."""
+    cache.no_store()
     return await _get_location_from_user(session, user, location_id)
 
 
@@ -187,7 +196,9 @@ async def delete_profile_location(
 async def profile_organization_members(
     session: AsyncSessionDep,
     user: RequiredUserDep,
+    cache: CacheControlDep,
 ) -> list[OrganizationMember]:
     """Retrieve the user's organization members."""
+    cache.no_store()
     await session.refresh(user, ["organization_members"])
     return user.organization_members

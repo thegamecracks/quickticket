@@ -60,7 +60,6 @@ async def get_limits(
 ) -> list[RateLimitItem]:
     limits = await get_request_limits(
         make_request(method, path, root_path=root_path),
-        user=None,
         rules=rules,
     )
     return list(limits)

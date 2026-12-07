@@ -13,6 +13,7 @@ from starlette.status import HTTP_400_BAD_REQUEST
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import CacheControlDep
 from quickticket.models import (
     Event,
     EventID,
@@ -95,6 +96,7 @@ def _visible_tickets(user: User) -> ColumnElement[bool]:
 async def get_tickets(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
     user_id: Annotated[UserID | None, Query()] = None,
@@ -112,6 +114,8 @@ async def get_tickets(
     """
     if user_id is None and event_id is None and venue_id is None and organization_id is None:
         raise HTTPException(400, "Must supply at least one filter")
+
+    cache.no_store()
 
     query = select(Ticket)
 
@@ -170,9 +174,11 @@ def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
 async def get_ticket(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     ticket_id: TicketID,
 ) -> Ticket:
     """Get a ticket by ID."""
+    cache.no_store()
     ticket = await session.scalar(
         select(Ticket)
         .where(Ticket.id == ticket_id, _visible_tickets(user))

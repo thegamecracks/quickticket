@@ -14,6 +14,7 @@ from starlette.status import HTTP_201_CREATED
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.auth.redirects import RedirectUriDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import CacheControlDep
 from quickticket.dependencies.stripe import StripeServiceDep
 from quickticket.errors import ORMEntityNotFound
 from quickticket.models import (
@@ -146,6 +147,7 @@ async def create_checkout(
 async def get_purchase_order(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     event_id: EventID,
     order_id: UUID,
 ) -> PurchaseOrder:
@@ -157,6 +159,7 @@ async def get_purchase_order(
     whether a purchase order exists; an order paired with the wrong event in
     the path is likewise a plain 404.
     """
+    cache.no_store()
     order = await session.get(PurchaseOrder, order_id)
     if order is None:
         raise ORMEntityNotFound(PurchaseOrder, order_id)

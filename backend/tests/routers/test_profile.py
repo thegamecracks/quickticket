@@ -235,6 +235,7 @@ async def test_profile_me_omits_related_collections(
 
     response = await client.get("/api/profile/@me")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == {
         "id": str(user.id),
         "created_at": isoformat(user.created_at),
@@ -267,6 +268,7 @@ async def test_profile_collection_routes_empty(
 ) -> None:
     response = await client.get(path)
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == []
 
 
@@ -280,6 +282,7 @@ async def test_profile_locations_returns_only_current_user_in_created_order(
 
     response = await client.get("/api/profile/@me/locations")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == [location_payload(work), location_payload(home)]
 
 
@@ -297,6 +300,7 @@ async def test_profile_organization_members_returns_only_current_user(
 
     response = await client.get("/api/profile/@me/organizations/members")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == [
         membership_payload(membership_b),
         membership_payload(membership_c),
@@ -533,6 +537,7 @@ async def test_get_profile_location(
     response = await client.get(f"/api/profile/@me/locations/{work.id}")
 
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.json() == location_payload(work)
 
 

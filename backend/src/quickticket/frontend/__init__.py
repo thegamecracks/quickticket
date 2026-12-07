@@ -18,6 +18,7 @@ from quickticket.dependencies.auth import (
     OptionalIdentityAndTokensDep,
     OptionalUserDep,
 )
+from quickticket.dependencies.http_cache import CacheControl
 from quickticket.dependencies.state import SettingsDep
 from quickticket.routers.profile import profile_me
 
@@ -52,12 +53,12 @@ async def frontend_root(
         "cors_origins": settings.frontend.origins,
         "default_redirect_uri": redirect_uri,
         # Database
-        "profile": user and await profile_me(user),
+        "profile": user and await profile_me(user, CacheControl()),
     }
     return templates.TemplateResponse(request, "index.html.j2", context)
 
 
 @router.get("/events")
 async def frontend_events(request: Request, user: OptionalUserDep) -> HTMLResponse:
-    context = {"profile": user and await profile_me(user)}
+    context = {"profile": user and await profile_me(user, CacheControl())}
     return templates.TemplateResponse(request, "events.html.j2", context)

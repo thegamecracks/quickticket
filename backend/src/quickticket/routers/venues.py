@@ -11,8 +11,9 @@ from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
-from quickticket.dependencies.auth import OptionalUserDep, RequiredUserDep
+from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.http_cache import LIST_SWR, LIST_TTL, CacheControlDep
 from quickticket.dependencies.models import get_organization_controller
 from quickticket.models import (
     Event,
@@ -64,12 +65,13 @@ class PartialVenue(BaseModel):
 
 @router.get("", response_model=KeysetPagedResponse[PartialVenue, DateTimeSortKey])
 async def get_venues(
-    user: OptionalUserDep,
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     page: Annotated[KeysetPageParams[DateTimeSortKey], Query()],
     dt_filter: Annotated[DateTimeFilterParams, Query()],
 ) -> Any:
     """Get a list of venues."""
+    cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     query = select(Venue)
 
     # Insert filter conditions between here and paged_query
@@ -134,8 +136,13 @@ def _create_options_for_get_venue() -> tuple[ORMOption, ...]:
 
 
 @router.get("/{venue_id}", response_model=VenueRead)
-async def get_venue(user: OptionalUserDep, session: AsyncSessionDep, venue_id: VenueID) -> Venue:
+async def get_venue(
+    session: AsyncSessionDep,
+    cache: CacheControlDep,
+    venue_id: VenueID,
+) -> Venue:
     """Get a venue by ID."""
+    cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
     venue = await session.get(Venue, venue_id, options=_create_options_for_get_venue())
     if venue is None:
         raise HTTPException(404, "Not found")
