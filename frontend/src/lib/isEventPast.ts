@@ -1,7 +1,12 @@
+import type { EventRead } from '../api/model';
+import { eventPhase } from './events';
+
 /**
- * True once the event's end time has passed, so the event is over.
+ * True once the event has ended, i.e. from its end instant onwards.
  *
- * The single definition of "past" for events: tickets, venue pages, and event
- * cards all key off `ends_at`, so an event running right now is not past yet.
+ * A view of `eventPhase`, not a second definition: the boundary lives in
+ * `events.ts`, so tickets, venue pages, and event cards cannot disagree about
+ * whether an event is over.
  */
-export const isEventPast = (event: { ends_at: string }) => new Date(event.ends_at).getTime() < Date.now();
+export const isEventPast = (event: Pick<EventRead, 'starts_at' | 'ends_at'>, now: Date = new Date()) =>
+  eventPhase(event, now) === 'ended';

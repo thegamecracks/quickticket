@@ -38,7 +38,7 @@ function VenuePageView({ id }: { id: string }) {
   // The API returns venue events unordered. Upcoming reads soonest-first, past
   // reads most-recently-ended-first; both key off one definition of "past".
   const upcoming = venue?.events.filter((event) => !isEventPast(event)).sort(byStartsAtAsc) ?? [];
-  const past = venue?.events.filter(isEventPast).sort(byEndsAtDesc) ?? [];
+  const past = venue?.events.filter((event) => isEventPast(event)).sort(byEndsAtDesc) ?? [];
 
   if (isPending) {
     return (
