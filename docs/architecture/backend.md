@@ -24,17 +24,16 @@ The ASGI lifespan creates the shared `AsyncExitStack` and the asynctasq
 integration. Long-lived resources are created lazily by dependencies, cached on
 `app.state`, and closed by pushing cleanup onto that stack:
 
-| State             | Created by               | Lifetime                          |
-| ----------------- | ------------------------ | --------------------------------- |
-| `settings`        | `get_settings`           | App process                       |
-| `engine`          | `AsyncEngineFactory`     | App process, disposed on shutdown |
-| `make_session`    | `get_async_sessionmaker` | App process                       |
-| `cache`           | `get_cache`              | App process                       |
-| `store`           | `get_object_store`       | App process                       |
-| `limits_storage`  | `get_limits_storage`     | App process                       |
-| `limits_strategy` | `get_limits_strategy`    | App process                       |
-| `stripe_service`  | `get_stripe_service`     | App process, lazily on first use  |
-| `stack`           | `lifespan`               | App process                       |
+| State             | Created by            | Lifetime                          |
+| ----------------- | --------------------- | --------------------------------- |
+| `settings`        | `get_settings`        | App process                       |
+| `engine`          | `AsyncEngineFactory`  | App process, disposed on shutdown |
+| `cache`           | `get_cache`           | App process                       |
+| `store`           | `get_object_store`    | App process                       |
+| `limits_storage`  | `get_limits_storage`  | App process                       |
+| `limits_strategy` | `get_limits_strategy` | App process                       |
+| `stripe_service`  | `get_stripe_service`  | App process, lazily on first use  |
+| `stack`           | `lifespan`            | App process                       |
 
 This is why dependencies first check `app.state` before constructing anything:
 several dependencies are resolved on every request, but their backends must not
@@ -116,13 +115,14 @@ SQLite it installs a connection factory that enables foreign keys and WAL mode.
 enables autocommit to run it, then restores the previous autocommit setting.
 This is what makes SQLite enforce the same `ON DELETE` behavior as PostgreSQL.
 
-`get_async_sessionmaker` uses:
-
-- `expire_on_commit=False`, so ORM objects remain readable after the session
-  commits and can be serialized by the response model.
-- `join_transaction_mode="create_savepoint"`, so a second session on the same
-  connection (notably `ImageService` and the test suite) nests via a savepoint
-  instead of starting a conflicting transaction.
+`get_async_sessionmaker` yields a per-request sessionmaker with
+`expire_on_commit=False`. On SQLite it binds the sessionmaker to a request-scoped
+connection with `join_transaction_mode="create_savepoint"`, so nested sessions
+(notably `ImageService` and the test suite) nest via a savepoint instead of
+opening a second writer. Concurrent requests still open separate connections and
+can contend for SQLite's single writer. On other dialects the sessionmaker binds
+to the engine, so nested sessions receive independent connections and
+transactions.
 
 `get_async_session` wraps the request in `make_session.begin()`. A normal exit
 commits; an exception rolls back. `ForcedResponse` is the exception: it commits
@@ -130,22 +130,21 @@ before re-raising, because a dependency that redirects has usually already
 written state (for example, registration tokens) and the redirect is the
 intended successful outcome. A plain `HTTPException` still rolls back.
 
-This creates three deliberate early-commit points:
+This creates two deliberate early-commit points:
 
-- `RegistrationController.register` commits token changes before the login
-  redirect.
-- `get_or_refresh_identity` commits cleared tokens when a refresh fails, because
-  the resulting 401 would otherwise roll the clearing back. The commit also
-  commits anything else pending in the request session. A separate session was
-  rejected because the test suite shares one SQLite connection and nests
-  sessions with savepoints.
+- `RegistrationController.persist_tokens` writes an identity's token fields in a
+  separate session after a successful refresh or a failed-refresh token clear.
+  Refreshes may rotate the refresh token, and a later request failure must not
+  roll the new tokens back. On SQLite the separate session reuses the request
+  connection with a savepoint; on other dialects it gets its own connection.
 - `ImageService` opens its own session to commit the `StorageObject` row before
   the request finishes, so a later route failure does not remove the database
   record for an object already written to storage.
 
-The savepoint arrangement is also why "use a second session to isolate this
-write" is not a general answer in this codebase: in tests, sessions share one
-connection and commit through nested savepoints.
+On SQLite, "use a second session" still shares the request connection, so its
+commit is a savepoint release and remains tied to the request transaction. On
+PostgreSQL, the second session gets its own connection and commits
+independently.
 
 ## Caching external resources
 
@@ -480,6 +479,13 @@ follow-up work:
   only work in-process; a queue or scheduled refresher would be needed for
   multiple web servers, at the cost of coupling authentication to a worker.
 - Rate-limit counters are process-local, as described above.
+- On SQLite, every session in a request shares one connection so nested sessions
+  use savepoints instead of deadlocking. A nested commit is a savepoint release
+  tied to the request transaction. Concurrent requests still open separate
+  connections and can contend for SQLite's single writer, and the worker/CLI
+  resolve the sessionmaker once and hold one connection for their process
+  lifetime. This is accepted for local development; PostgreSQL uses independent
+  connections.
 - The per-owner row-count limits (`LOCATION_LIMIT` in `routers/profile.py`,
   `VENUE_LIMIT` in `routers/venues.py`) read `count(*)` and then insert, so two
   concurrent creates can both pass the check and leave the owner one row over

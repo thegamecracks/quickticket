@@ -15,7 +15,7 @@ from quickticket.dependencies.auth.provider import OAuth2ClientDep
 from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidatorDep
 from quickticket.dependencies.cache import SettingsDep
 from quickticket.dependencies.cookies import OAuthCookieControllerDep
-from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.db import AsyncSessionDep, AsyncSessionMakerDep
 from quickticket.dependencies.session import CookieSessionDep
 from quickticket.models import OpenIDIdentity, User
 from quickticket.settings import OpenIDSettings
@@ -47,6 +47,7 @@ class RegistrationController:
     cookies: OAuthCookieControllerDep
     cookie_session: CookieSessionDep
     session: AsyncSessionDep
+    make_session: AsyncSessionMakerDep
     settings: SettingsDep
 
     @property
@@ -78,7 +79,6 @@ class RegistrationController:
         identity.refresh_token = refresh_token
         identity.refresh_token_expiry = now + timedelta(seconds=refresh_expires_in)
         identity.id_token = id_token.raw
-        await self.session.commit()
 
         self.cookie_session.user_id = user.id
         self.cookie_session.login_at = now
@@ -93,6 +93,45 @@ class RegistrationController:
         # return self.cookies.force_redirect(redirect_uri, status_code)
 
         return user, identity
+
+    async def persist_tokens(self, identity: OpenIDIdentity) -> None:
+        """Persist an identity's token fields outside the request transaction.
+
+        This ensures tokens get saved even when the route fails downstream.
+        This can also be used with ``clear_tokens()`` to flush out outdated
+        tokens after a failed refresh.
+
+        The request-session identity is refreshed to avoid issuing a duplicate
+        ``UPDATE``. This means an extra ``SELECT`` for data that we already know,
+        but it's an accepted tradeoff over expunging and re-adding the identity.
+        """
+        access_token = identity.access_token
+        access_token_expiry = identity.access_token_expiry
+        refresh_token = identity.refresh_token
+        refresh_token_expiry = identity.refresh_token_expiry
+        id_token = identity.id_token
+
+        async with self.make_session.begin() as session:
+            persisted = await session.get(OpenIDIdentity, (identity.issuer, identity.sub))
+            if persisted is None:
+                log.warning("OpenID identity disappeared before tokens could be persisted")
+                self.session.expunge(identity)
+                return
+
+            persisted.access_token = access_token
+            persisted.access_token_expiry = access_token_expiry
+            persisted.refresh_token = refresh_token
+            persisted.refresh_token_expiry = refresh_token_expiry
+            persisted.id_token = id_token
+
+        attrs = [
+            "access_token",
+            "access_token_expiry",
+            "refresh_token",
+            "refresh_token_expiry",
+            "id_token",
+        ]
+        await self.session.refresh(identity, attrs)
 
     async def select_user_by_token(
         self,
@@ -285,13 +324,9 @@ async def get_or_refresh_identity(
     tokens = await _refresh_tokens(validator, client, registration, identity)
     if tokens is None:
         registration.clear_tokens(identity)
-        # If an exception is raised downstream, our token clearing will get
-        # rolled back unless we commit early. Keep in mind this may unintentionally
-        # commit entities from upstream dependencies too.
-        #
-        # Alternative solution would be using a second session, but nested sessions
-        # don't work in unit tests due to in-memory SQLite with savepoints.
-        await session.commit()
+        # Persist the cleared tokens independently so a downstream exception
+        # does not roll them back and cause dead tokens to be retried.
+        await registration.persist_tokens(identity)
         return None, None
 
     return identity, tokens
@@ -332,6 +367,7 @@ async def _refresh_tokens(
         refresh_expires_in=tokens.refresh_expires_in,
         id_token=id_token,
     )
+    await registration.persist_tokens(identity)
     return OpenIDTokens.from_identity(identity, validator=validator)
 
 

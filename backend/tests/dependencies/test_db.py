@@ -1,16 +1,21 @@
 """Tests for database engine and session dependencies."""
 
 from contextlib import AsyncExitStack, asynccontextmanager
+from pathlib import Path
 
 import pytest
-from fastapi import Response
+from fastapi import FastAPI, Response
 from fastapi.datastructures import State
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from httpx2 import AsyncClient
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.functions import count
 
+from quickticket.dependencies.auth import get_user
 from quickticket.dependencies.db import (
     AsyncEngineFactory,
+    AsyncSessionMakerDep,
+    engine_factory,
     get_async_session,
     get_async_sessionmaker,
 )
@@ -32,13 +37,57 @@ async def test_engine_factory_reuses_engine(stack: AsyncExitStack, state: State)
     assert engine_1 is engine_2
 
 
-async def test_get_async_sessionmaker_reuses_sessionmaker(
+async def test_nested_sessions_share_a_file_sqlite_connection(
+    client: AsyncClient,
+    app: FastAPI,
+    stack: AsyncExitStack,
     state: State,
-    engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    make_session_1 = await get_async_sessionmaker(state, engine)
-    make_session_2 = await get_async_sessionmaker(state, engine)
-    assert make_session_1 is make_session_2
+    """Nested sessions must not open a second write connection on SQLite.
+
+    File-backed SQLite permits only one writer at a time. An engine-bound
+    sessionmaker opens a second connection for the inner session, so the inner
+    write blocks on the outer write and fails with ``database is locked``.
+    The request-scoped SQLite sessionmaker must instead share one connection
+    and use savepoints for nested sessions.
+    """
+    settings = Settings(
+        _env_file=None,
+        db=DatabaseSettings(url=f"sqlite+aiosqlite:///{tmp_path / 'quickticket.db'}"),
+    )
+    file_engine = await AsyncEngineFactory()(settings=settings, stack=stack, state=state)
+    async with file_engine.begin() as conn:
+        await conn.execute(text("CREATE TABLE probe_nested (id INTEGER PRIMARY KEY, value TEXT)"))
+
+    # Use the real per-request sessionmaker instead of the in-memory fixture.
+    monkeypatch.delitem(app.dependency_overrides, get_async_sessionmaker)
+    monkeypatch.setitem(app.dependency_overrides, engine_factory, lambda: file_engine)
+    # The probe route needs no authenticated user, and the file database has no users table.
+    monkeypatch.setitem(app.dependency_overrides, get_user, lambda: None)
+
+    async def nested_write(make_session: AsyncSessionMakerDep) -> dict[str, list[str]]:
+        async with make_session.begin() as outer:
+            await outer.execute(text("INSERT INTO probe_nested (value) VALUES ('outer')"))
+            async with make_session.begin() as inner:
+                await inner.execute(text("INSERT INTO probe_nested (value) VALUES ('inner')"))
+
+        async with make_session.begin() as session:
+            result = await session.execute(text("SELECT value FROM probe_nested ORDER BY id"))
+        return {"values": list(result.scalars())}
+
+    app.add_api_route("/probe/nested-write", nested_write, methods=["GET"])
+    try:
+        response = await client.get("/probe/nested-write")
+        assert response.status_code == 200
+        assert response.json() == {"values": ["outer", "inner"]}
+    finally:
+        app.router.routes = [
+            route
+            for route in app.router.routes
+            if getattr(route, "path", None) != "/probe/nested-write"
+        ]
 
 
 enter_get_async_session = asynccontextmanager(get_async_session)

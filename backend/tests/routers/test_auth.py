@@ -2,6 +2,7 @@
 
 import hashlib
 from base64 import urlsafe_b64encode
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from typing import Any
@@ -13,12 +14,14 @@ from fastapi import FastAPI
 from httpx2 import AsyncClient, Response as HTTPResponse
 from joserfc.errors import ExpiredTokenError
 from pydantic import HttpUrl
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from quickticket.dependencies.auth import OptionalUserDep
 from quickticket.dependencies.auth.provider import get_openid_provider
 from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidator
 from quickticket.dependencies.auth.users import get_user
+from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.state import get_settings
 from quickticket.models import OpenIDIdentity, User
 from quickticket.oauth import OAuth2Client, OpenIDProvider, TokenExchangeResponse
@@ -392,6 +395,34 @@ def expire_stored_tokens(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture
+def auth_query_route(app: FastAPI) -> Iterator[None]:
+    """Add an authenticated route that queries the database after resolving the user.
+
+    This lets a test trigger a token refresh and then execute a query in the
+    same request. That reproduces #224, where the refresh's ``commit()`` closed
+    the request transaction and the next statement failed with
+    ``InvalidRequestError``.
+    """
+
+    async def probe_auth_query(
+        user: OptionalUserDep,
+        session: AsyncSessionDep,
+    ) -> dict[str, bool]:
+        await session.execute(text("SELECT 1"))
+        return {"authenticated": user is not None}
+
+    app.add_api_route("/probe/auth-query", probe_auth_query, methods=["GET"])
+    try:
+        yield
+    finally:
+        app.router.routes = [
+            route
+            for route in app.router.routes
+            if getattr(route, "path", None) != "/probe/auth-query"
+        ]
+
+
 async def test_failed_refresh_clears_tokens(
     client: AsyncClient,
     app: FastAPI,
@@ -399,6 +430,7 @@ async def test_failed_refresh_clears_tokens(
     openid_provider: OpenIDProvider,
     auth_settings: Settings,
     make_session: async_sessionmaker[AsyncSession],
+    auth_query_route: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await complete_login_with_real_auth(client, app, monkeypatch, auth)
@@ -414,9 +446,14 @@ async def test_failed_refresh_clears_tokens(
 
     monkeypatch.setattr(OAuth2Client, "refresh_token", refresh_token)
 
-    response = await client.get("/api/profile/@me")
-    assert response.status_code == 401
+    # The failed refresh commits its token clearing before the route queries.
+    response = await client.get("/probe/auth-query")
+    assert response.status_code == 200
+    assert response.json() == {"authenticated": False}
     assert refreshed == ["refresh-token"]
+
+    # The session must be de-authenticated for subsequent requests.
+    assert (await client.get("/api/profile/@me")).status_code == 401
 
     # The dead tokens must not be retried on every request.
     async with make_session.begin() as session:
@@ -436,6 +473,7 @@ async def test_expired_tokens_are_refreshed(
     openid_provider: OpenIDProvider,
     auth_settings: Settings,
     make_session: async_sessionmaker[AsyncSession],
+    auth_query_route: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await complete_login_with_real_auth(client, app, monkeypatch, auth)
@@ -459,13 +497,16 @@ async def test_expired_tokens_are_refreshed(
 
     monkeypatch.setattr(OAuth2Client, "refresh_token", refresh_token)
 
-    response = await client.get("/api/profile/@me")
+    # The successful refresh commits its rotated tokens before the route queries.
+    response = await client.get("/probe/auth-query")
     assert response.status_code == 200
-    assert response.json()["display_name"] == "testuser"
+    assert response.json() == {"authenticated": True}
     assert refreshed == ["refresh-token"]
 
     # The refreshed tokens replace the expired ones and are reused afterwards.
-    assert (await client.get("/api/profile/@me")).status_code == 200
+    profile = await client.get("/api/profile/@me")
+    assert profile.status_code == 200
+    assert profile.json()["display_name"] == "testuser"
     assert refreshed == ["refresh-token"]
 
     async with make_session.begin() as session:

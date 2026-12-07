@@ -75,30 +75,29 @@ class AsyncEngineFactory:
 
 
 async def get_async_sessionmaker(
-    state: StateDep,
     engine: AsyncEngineDep,
-) -> async_sessionmaker[AsyncSession]:
-    """Return the app-wide session factory.
+) -> AsyncGenerator[async_sessionmaker[AsyncSession]]:
+    """Yield the session factory for one request.
 
-    ``join_transaction_mode="create_savepoint"`` is used so nested sessions can
-    use nested transactions, as a workaround for the engine being a single
-    in-memory SQLite connection. Even if SQLite's shared cache mode was used
-    (``file:memdb1?mode=memory&cache=shared``), they would still be subject
-    to SQLite's write lock.
+    On SQLite, the factory is bound to a request-scoped connection so nested
+    sessions use savepoints instead of opening a second writer, which would
+    deadlock on a file-backed database. Every session in the request shares that
+    connection, so a nested commit is a savepoint release tied to the request
+    transaction. Concurrent requests still open separate connections and can
+    contend for SQLite's single writer; this is the accepted dev-only tradeoff.
+
+    On other dialects, the factory is bound to the engine so nested sessions
+    receive independent connections and transactions.
     """
-    make_session = cast(
-        async_sessionmaker[AsyncSession] | None,
-        getattr(state, "make_session", None),
-    )
-    if make_session is not None:
-        return make_session
-
-    state.make_session = async_sessionmaker(
-        engine,
-        expire_on_commit=False,
-        join_transaction_mode="create_savepoint",
-    )
-    return state.make_session
+    if engine.dialect.name == "sqlite":
+        async with engine.connect() as connection:
+            yield async_sessionmaker(
+                connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+    else:
+        yield async_sessionmaker(engine, expire_on_commit=False)
 
 
 async def get_async_session(
