@@ -247,11 +247,9 @@ async def check_in_ticket(
         update(Ticket)
         .where(Ticket.id == ticket_id, Ticket.checked_in_at.is_(None))
         .values(checked_in_at=now)
-        .returning(Ticket.id)
-        .execution_options(synchronize_session=False),
+        .returning(Ticket.id),
     )
     if updated_id is None:
         raise HTTPException(409, "Ticket already checked in")
 
-    await session.refresh(ticket, ["checked_in_at"])
     return ticket
