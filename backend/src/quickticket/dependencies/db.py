@@ -115,8 +115,7 @@ async def get_async_session(
         try:
             yield session
         except ForcedResponse:
-            # Response is being sent, assume the caller wants us to commit
-            await session.commit()
+            await session.commit()  # begin() would otherwise roll back
             raise
 
 

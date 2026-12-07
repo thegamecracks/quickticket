@@ -7,6 +7,13 @@ repos:
         args: ['# noqa.*?ANN401\s*$']
         files: \.py$
 
+      # deny-pattern has no lookaround, so this approximates "no inline
+      # comment": a line with the call and no '#' fails the hook.
+      - id: deny-pattern
+        name: require explanations for explicit commit/rollback
+        args: ['^[^#]*\.(?:commit|rollback)\(\)[^#]*$']
+        files: ^src/quickticket/.*\.py$
+
   - repo: local
     hooks:
       - id: ruff-check

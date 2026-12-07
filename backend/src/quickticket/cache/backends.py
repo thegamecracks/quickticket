@@ -141,7 +141,7 @@ class SQLiteCache(Cache):
             "DELETE FROM kv_cache WHERE expires_at <= ?1",
             (datetime.now(UTC).timestamp(),),
         )
-        await self.client.commit()
+        await self.client.commit()  # aiosqlite does not autocommit
 
     async def get(self, key: str) -> bytes | str | None:
         log.debug("cache.get(%r)", key)
@@ -174,13 +174,13 @@ class SQLiteCache(Cache):
             "ON CONFLICT DO UPDATE SET value = ?2, expires_at = ?3",
             (key, value, expires_at),
         )
-        await self.client.commit()
+        await self.client.commit()  # aiosqlite does not autocommit
 
     async def delete(self, key: str) -> bool:
         log.debug("cache.delete(%r)", key)
 
         c = await self.client.execute("DELETE FROM kv_cache WHERE key = ?1", (key,))
-        await self.client.commit()
+        await self.client.commit()  # aiosqlite does not autocommit
         return c.rowcount > 0
 
     async def pop(self, key: str) -> bytes | str | None:
@@ -191,7 +191,7 @@ class SQLiteCache(Cache):
             (key,),
         )
         row = await c.fetchone()
-        await self.client.commit()
+        await self.client.commit()  # aiosqlite does not autocommit
 
         if row is not None:
             return row[0]
