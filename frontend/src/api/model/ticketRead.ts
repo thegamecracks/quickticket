@@ -12,6 +12,7 @@ export interface TicketRead {
   id: string;
   paid_cost: Money;
   created_at: string;
+  checked_in_at: string | null;
   event: QuickticketRoutersTicketsPartialEvent;
   user: PartialUser;
 }

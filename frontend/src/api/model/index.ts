@@ -10,6 +10,7 @@ export * from './bodySetEventBannerApiEventsEntityIdBannerPut';
 export * from './bodySetEventThumbnailApiEventsEntityIdThumbnailPut';
 export * from './bodySetVenueBannerApiVenuesEntityIdBannerPut';
 export * from './bodySetVenueThumbnailApiVenuesEntityIdThumbnailPut';
+export * from './checkInTicketPathParameters';
 export * from './checkoutCreate';
 export * from './checkoutCreated';
 export * from './createCheckoutParams';
