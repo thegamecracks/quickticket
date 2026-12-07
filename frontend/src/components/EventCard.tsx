@@ -1,8 +1,9 @@
 import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
-import { calcTimeMediumRange, formatDateLong, formatMoney } from '../lib/general';
 import { eventPath } from '../lib/entityPaths';
+import { calcTimeMediumRange, formatDateLong, formatMoney } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
+import { isEventPast } from '../lib/isEventPast';
 import SkeletonImage from './SkeletonImage';
 
 /**
@@ -46,7 +47,10 @@ export default function EventCard({ event, editHref }: EventCardProps) {
 
         <ul className="space-y-1">
           {/* Event information */}
-          <li>{formatDateLong(event.starts_at)}</li>
+          <li className="flex items-center gap-2">
+            {formatDateLong(event.starts_at)}
+            {isEventPast(event) && <span className="badge badge-neutral">Ended</span>}
+          </li>
           <li>{calcTimeMediumRange(event.starts_at, event.ends_at)}</li>
           <li className="line-clamp-1">{event.venue.display_name}</li>
         </ul>
