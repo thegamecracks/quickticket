@@ -64,7 +64,7 @@ class TicketRead(BaseModel):
     id: TicketID
     paid_cost: Money
     created_at: AwareDatetime
-    checked_in_at: AwareDatetime | None = None
+    checked_in_at: AwareDatetime | None
 
     event: PartialEvent
     user: PartialUser
