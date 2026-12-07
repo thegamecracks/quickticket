@@ -13,6 +13,12 @@ on:
 
 permissions: {}
 
+# Allow only one cleanup at a time. Don't cancel-in-progress this workflow,
+# since deleting multi-arch images is not atomic. Asking for a dry run
+# shouldn't interrupt an in-progress cleanup either.
+concurrency:
+  group: ${{ github.workflow }}
+
 env:
   FORCE_COLOR: "1"
 
