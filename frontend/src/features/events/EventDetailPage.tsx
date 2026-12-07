@@ -8,7 +8,7 @@ import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
-import { eventEditPath, eventPath, venuePath } from '../../lib/entityPaths';
+import { eventEditPath, eventPath, organizationPath, venuePath } from '../../lib/entityPaths';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
@@ -145,18 +145,22 @@ function EventDetailView({ id }: { id: string }) {
               <Markdown content={event.description} />
             </div>
             <div className="flex-1 space-y-4">
+              <p className="text-base-content/70">
+                Organized by{' '}
+                <Link className="link link-primary" to={organizationPath(event.venue.organization)}>
+                  {event.venue.organization.display_name}
+                </Link>
+              </p>
               <h3 className="font-semibold text-xl">
                 <span className="text-2xl font-semibold block">
                   Location{' '}
                   <Link className="link link-primary" to={venuePath(event.venue)}>
-                    {event.venue.location_name}
+                    {event.venue.location_name || 'Virtual venue'}
                   </Link>
                 </span>
               </h3>
-              {event.venue.location_coords ? (
+              {event.venue.location_coords && (
                 <GoogleMap latitude={event.venue.location_coords?.lat} longitude={event.venue.location_coords?.lng} />
-              ) : (
-                <p>not valid location</p>
               )}
             </div>
           </div>

@@ -95,12 +95,11 @@ function VenuePageView({ id }: { id: string }) {
             </div>
             <div className="flex-1">
               <h3 className="font-semibold text-xl">
-                <span className="text-secondary">Location:</span> {venue.location_name}
+                <span className="text-secondary">Location:</span>{' '}
+                {venue.location_coords || venue.location_name ? venue.location_name : 'Virtual venue'}
               </h3>
-              {venue.location_coords ? (
+              {venue.location_coords && (
                 <GoogleMap latitude={venue.location_coords.lat} longitude={venue.location_coords.lng} />
-              ) : (
-                <p>not valid location</p>
               )}
             </div>
           </div>
