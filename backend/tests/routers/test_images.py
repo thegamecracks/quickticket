@@ -431,7 +431,7 @@ async def test_replace_image_identical_bytes(
 
 
 @IMAGE_KINDS
-async def test_replace_image_keeps_old_on_cleanup_failure(
+async def test_replace_image_keeps_old_row_on_cleanup_failure(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
     store: Store,
