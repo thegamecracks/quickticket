@@ -6,8 +6,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, or_, select, update
 from sqlalchemy.orm import joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
@@ -235,5 +236,17 @@ async def check_in_ticket(
     if now > ticket.event.ends_at:
         raise HTTPException(409, "Event has already ended")
 
-    ticket.checked_in_at = now
+    # The read above may be stale: only the request that finds the row still
+    # unchecked may write, so concurrent check-ins cannot overwrite each other.
+    updated_id = await session.scalar(
+        update(Ticket)
+        .where(Ticket.id == ticket_id, Ticket.checked_in_at.is_(None))
+        .values(checked_in_at=now)
+        .returning(Ticket.id)
+        .execution_options(synchronize_session=False),
+    )
+    if updated_id is None:
+        raise HTTPException(409, "Ticket already checked in")
+
+    set_committed_value(ticket, "checked_in_at", now)
     return ticket

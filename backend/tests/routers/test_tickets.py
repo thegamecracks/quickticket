@@ -9,14 +9,18 @@ import pytest
 import time_machine
 from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm.attributes import set_committed_value
 
+from quickticket.dependencies.models import OrganizationController
 from quickticket.models import (
     Currency,
     Money,
+    OrganizationID,
     OrganizationMemberPermissions,
     Ticket,
     User,
 )
+from quickticket.routers import tickets as tickets_router
 from tests.dataset import Dataset
 from tests.fixtures.assertions import assert_keyset_walk, assert_validation_error
 from tests.fixtures.auth import AuthController
@@ -941,6 +945,52 @@ async def test_check_in_ticket_rejects_repeated_check_in(
     repeated = await client.post(f"/api/tickets/{ticket.id}/check-in")
     assert repeated.status_code == 409
     assert repeated.json() == {"detail": "Ticket already checked in"}
+
+
+@time_machine.travel(CHECK_IN_TIME, tick=False)
+async def test_check_in_ticket_does_not_overwrite_a_concurrent_check_in(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+    make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dataset = dataset_loader.dataset
+    ticket = ticket_to_check_in(dataset)
+    concurrent_time = CHECK_IN_TIME - timedelta(minutes=5)
+    ticket.checked_in_at = concurrent_time
+    await dataset_loader.load()
+    auth.user = organization_owner(dataset)
+
+    real_get_controller = tickets_router.get_organization_controller
+
+    async def get_controller_after_stale_read(
+        session: AsyncSession,
+        user: User,
+        organization_id: OrganizationID,
+    ) -> OrganizationController:
+        controller = await real_get_controller(session, user, organization_id)
+        loaded = await session.get(Ticket, ticket.id)
+        assert loaded is not None
+        # Simulate reading the ticket before the concurrent check-in commits:
+        # the row is checked in, but this request's copy is stale.
+        set_committed_value(loaded, "checked_in_at", None)
+        return controller
+
+    monkeypatch.setattr(
+        tickets_router,
+        "get_organization_controller",
+        get_controller_after_stale_read,
+    )
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Ticket already checked in"}
+    async with make_session.begin() as session:
+        stored = await session.get(Ticket, ticket.id)
+        assert stored is not None
+        assert stored.checked_in_at == concurrent_time
 
 
 @time_machine.travel(datetime(2026, 10, 16, 23, 59, tzinfo=UTC), tick=False)
