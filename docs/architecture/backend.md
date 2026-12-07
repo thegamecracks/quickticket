@@ -256,18 +256,24 @@ bitwise result to a value, as in
 `permissions.bitwise_and(OWNER) == OWNER`. Passing the integer result directly
 to a boolean expression works on SQLite but is rejected by PostgreSQL.
 
-Ticket routes are private. Both list and detail require authentication, and
-`_visible_tickets` restricts results to:
+Ticket routes are private. The list, detail, and check-in routes require
+authentication, and `_visible_tickets` restricts results to:
 
 - tickets owned by the caller, anywhere; or
 - tickets for events in an organization where the caller has the OWNER
   permission.
 
 The list endpoint also requires at least one entity ID filter, so every query
-has a scope to authorize. The detail endpoint applies the same visibility
-predicate and returns 404 for tickets outside the caller's reach, rather than
-403, so it does not reveal whether a ticket exists. Any new ticket filter must
-be combined with `_visible_tickets`, not replace it.
+has a scope to authorize. The detail and check-in endpoints apply the same
+visibility predicate and return 404 for tickets outside the caller's reach,
+rather than 403, so they do not reveal whether a ticket exists. Check-in then
+requires the OWNER permission on the organization hosting the ticket's event,
+so a non-owner member who can see their own ticket still receives 403. It
+returns 409 if the ticket is already checked in or the event is not running
+(before `starts_at` or after `ends_at`), and guards the write with a conditional
+update so a concurrent check-in also receives 409 instead of overwriting the
+arrival time. Any new ticket filter must be combined with `_visible_tickets`,
+not replace it.
 
 ## Payments and purchase orders
 
