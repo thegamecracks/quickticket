@@ -47,15 +47,17 @@ export default function EventCard({ event, editHref }: EventCardProps) {
 
         <ul className="space-y-1">
           {/* Event information */}
-          <li>{formatDateLong(event.starts_at)}</li>
+          <li className="flex items-center gap-2">
+            {formatDateLong(event.starts_at)}
+            {isEventPast(event) && <span className="badge badge-neutral">Ended</span>}
+          </li>
           <li>{calcTimeMediumRange(event.starts_at, event.ends_at)}</li>
           <li className="line-clamp-1">{event.venue.display_name}</li>
         </ul>
 
         {/* Price and availability — pinned to the bottom of the card */}
         <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-          <div className="flex items-center gap-2">
-            {isEventPast(event) && <span className="badge badge-neutral">Ended</span>}
+          <div className="">
             {/* TODO: show sold-out once EventRead carries tickets_sold */}
             <span className="badge badge-primary">{formatMoney(event.ticket_price)}</span>
           </div>
