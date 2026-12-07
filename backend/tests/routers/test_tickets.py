@@ -1052,6 +1052,38 @@ async def test_check_in_ticket_member_without_owner_is_not_found(
     assert response.json() == {"detail": "Not found"}
 
 
+async def test_check_in_ticket_member_without_owner_is_forbidden(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    dataset = dataset_loader.dataset
+    member = next(
+        member
+        for member in dataset.organization_members
+        if member.organization_id == DOWNGRADED_ORGANIZATION_ID
+        and member.user_id == DOWNGRADED_MEMBER_ID
+    )
+    member.permissions = OrganizationMemberPermissions(0)
+    await dataset_loader.load()
+    auth.user = next(user for user in dataset.users if user.id == DOWNGRADED_MEMBER_ID)
+    ticket = next(
+        ticket
+        for ticket in dataset.tickets
+        if ticket_organization(dataset, ticket) == DOWNGRADED_ORGANIZATION_ID
+        and ticket.user_id == DOWNGRADED_MEMBER_ID
+    )
+
+    response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+    assert response.status_code == 403
+    assert response.json() == {
+        "detail": (
+            f"Organization member ({DOWNGRADED_ORGANIZATION_ID}, {DOWNGRADED_MEMBER_ID}) "
+            "missing permissions: OWNER"
+        ),
+    }
+
+
 async def test_check_in_ticket_unauthenticated(
     client: AsyncClient,
     auth: AuthController,
