@@ -10,8 +10,15 @@ import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
 import { organizationPath, venueEditPath } from '../../lib/entityPaths';
 import { bannerUrl, thumbnailUrl, VENUE_PLACEHOLDER } from '../../lib/images';
+import { isEventPast } from '../../lib/isEventPast';
 import { useEntityId } from '../../lib/useEntityId';
 import { usePageTitle } from '../../lib/usePageTitle';
+
+const byStartsAtAsc = (a: VenueReadEvent, b: VenueReadEvent) =>
+  new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();
+
+const byEndsAtDesc = (a: VenueReadEvent, b: VenueReadEvent) =>
+  new Date(b.ends_at).getTime() - new Date(a.ends_at).getTime();
 
 export default function VenuePage() {
   const id = useEntityId();
@@ -27,6 +34,11 @@ function VenuePageView({ id }: { id: string }) {
   usePageTitle(venue?.display_name ?? 'Venue');
   const { isOrganizationAdministrator } = useAuth();
   const canEdit = venue ? isOrganizationAdministrator(venue.organization.id) : false;
+
+  // The API returns venue events unordered. Upcoming reads soonest-first, past
+  // reads most-recently-ended-first; both key off one definition of "past".
+  const upcoming = venue?.events.filter((event) => !isEventPast(event)).sort(byStartsAtAsc) ?? [];
+  const past = venue?.events.filter(isEventPast).sort(byEndsAtDesc) ?? [];
 
   if (isPending) {
     return (
@@ -93,19 +105,31 @@ function VenuePageView({ id }: { id: string }) {
             </div>
           </div>
 
-          <h3 className="mt-8 font-semibold text-xl text-secondary">Upcoming Events</h3>
-          {venue.events.length > 0 ? (
-            <div>
-              <p className="text-base-content/70">{venue.events.length} event(s) at this venue.</p>
-
-              <ul className="list">
-                {venue.events.map((event: VenueReadEvent) => (
-                  <EventListItem key={event.id} event={event} />
-                ))}
-              </ul>
-            </div>
+          {venue.events.length === 0 ? (
+            <p className="mt-8 text-base-content/70">No events at this venue.</p>
           ) : (
-            <p className="text-base-content/70">No upcoming events.</p>
+            <div>
+              {upcoming.length > 0 && (
+                <div className="mt-8">
+                  <h3 className="font-semibold text-xl text-secondary">Upcoming Events ({upcoming.length})</h3>
+                  <ul className="list">
+                    {upcoming.map((event: VenueReadEvent) => (
+                      <EventListItem key={event.id} event={event} />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {past.length > 0 && (
+                <div className="mt-8">
+                  <h3 className="font-semibold text-xl text-secondary">Past Events ({past.length})</h3>
+                  <ul className="list">
+                    {past.map((event: VenueReadEvent) => (
+                      <EventListItem key={event.id} event={event} />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
