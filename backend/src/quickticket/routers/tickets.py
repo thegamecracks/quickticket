@@ -214,10 +214,10 @@ async def check_in_ticket(
     ticket's event. Tickets outside the caller's visibility return 404, and a
     visible ticket whose organization the caller does not own returns 403.
 
-    Returns 409 if the ticket is already checked in, or if the current time is
-    before the event starts or after it ends. The write is conditional on the
-    ticket still being unchecked, so a concurrent check-in cannot overwrite the
-    arrival time.
+    Returns 409 if the current time is before the event starts or after it ends,
+    or if the ticket is already checked in. The event state is reported first,
+    and the write is conditional on the ticket still being unchecked, so a
+    concurrent check-in cannot overwrite the arrival time.
 
     """
     cache.no_store()
@@ -236,17 +236,13 @@ async def check_in_ticket(
     controller = await get_organization_controller(session, user, organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
-    if ticket.checked_in_at is not None:
-        raise HTTPException(409, "Ticket already checked in")
-
     now = datetime.now(UTC)
     if now < ticket.event.starts_at:
         raise HTTPException(409, "Event has not started")
     if now > ticket.event.ends_at:
         raise HTTPException(409, "Event has already ended")
 
-    # The read above may be stale: only the request that finds the row still
-    # unchecked may write, so concurrent check-ins cannot overwrite each other.
+    # Mitigate concurrent check-ins with UPDATE ... WHERE checked_in_at IS NULL.
     updated_id = await session.scalar(
         update(Ticket)
         .where(Ticket.id == ticket_id, Ticket.checked_in_at.is_(None))
