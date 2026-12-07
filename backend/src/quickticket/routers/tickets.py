@@ -210,7 +210,7 @@ async def check_in_ticket(
     """Check a ticket in to its event."""
     ticket = await session.scalar(
         select(Ticket)
-        .where(Ticket.id == ticket_id)
+        .where(Ticket.id == ticket_id, _visible_tickets(user))
         .options(
             *_create_options_for_get_ticket(),
             joinedload(Ticket.event, Event.venue, Venue.organization).load_only(Organization.id),
