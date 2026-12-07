@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import load_only, selectinload, undefer
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
-from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST
+from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
@@ -296,6 +296,7 @@ async def create_event(
     response_model=EventRead,
     responses={
         HTTP_400_BAD_REQUEST: {"description": "At least one field must be specified."},
+        HTTP_409_CONFLICT: {"description": "The event's dates are locked or the event has ended."},
     },
 )
 async def edit_event(
