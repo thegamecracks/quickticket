@@ -232,11 +232,8 @@ async def check_in_ticket(
     if ticket is None:
         raise HTTPException(404, "Not found")
 
-    controller = await get_organization_controller(
-        session,
-        user,
-        ticket.event.venue.organization.id,
-    )
+    organization_id = ticket.event.venue.organization.id
+    controller = await get_organization_controller(session, user, organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
     if ticket.checked_in_at is not None:
