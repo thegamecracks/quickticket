@@ -8,7 +8,6 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import ColumnElement, or_, select, update
 from sqlalchemy.orm import joinedload
-from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
@@ -261,5 +260,6 @@ async def check_in_ticket(
     if updated_id is None:
         raise HTTPException(409, "Ticket already checked in")
 
-    set_committed_value(ticket, "checked_in_at", now)
+    # Reload the column so the response carries what the database stored.
+    await session.refresh(ticket, ["checked_in_at"])
     return ticket
