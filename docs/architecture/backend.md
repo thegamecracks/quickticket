@@ -269,11 +269,11 @@ visibility predicate and return 404 for tickets outside the caller's reach,
 rather than 403, so they do not reveal whether a ticket exists. Check-in then
 requires the OWNER permission on the organization hosting the ticket's event,
 so a non-owner member who can see their own ticket still receives 403. It
-returns 409 if the ticket is already checked in or the event is not running
-(before `starts_at` or after `ends_at`), and guards the write with a conditional
-update so a concurrent check-in also receives 409 instead of overwriting the
-arrival time. Any new ticket filter must be combined with `_visible_tickets`,
-not replace it.
+returns 409 when the event is not running (before `starts_at` or after
+`ends_at`), and reports that ahead of the already-checked-in conflict, which
+also returns 409. The write is guarded by a conditional update so a concurrent
+check-in also receives 409 instead of overwriting the arrival time. Any new
+ticket filter must be combined with `_visible_tickets`, not replace it.
 
 ## Payments and purchase orders
 
