@@ -994,6 +994,53 @@ async def test_check_in_ticket_does_not_overwrite_a_concurrent_check_in(
         assert stored.checked_in_at == concurrent_time
 
 
+@pytest.mark.parametrize(
+    ("now", "detail"),
+    [
+        pytest.param(
+            datetime(2026, 10, 16, 23, 59, tzinfo=UTC),
+            "Event has not started",
+            id="before-start",
+        ),
+        pytest.param(
+            datetime(2026, 10, 18, 0, 1, tzinfo=UTC),
+            "Event has already ended",
+            id="after-end",
+        ),
+    ],
+)
+async def test_check_in_ticket_already_checked_in_reports_event_not_running(
+    now: datetime,
+    detail: str,
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    """A checked-in ticket reports why its event is not running.
+
+    The event state is reported ahead of the already-checked-in conflict, so a
+    caller learns why check-in is closed even for a ticket that was checked in
+    earlier.
+
+    """
+    dataset = dataset_loader.dataset
+    ticket = ticket_to_check_in(dataset)
+    checked_in_at = CHECK_IN_TIME - timedelta(minutes=5)
+    ticket.checked_in_at = checked_in_at
+    await dataset_loader.load()
+    auth.user = organization_owner(dataset)
+
+    with time_machine.travel(now, tick=False):
+        response = await client.post(f"/api/tickets/{ticket.id}/check-in")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": detail}
+
+    stored = await client.get(f"/api/tickets/{ticket.id}")
+    assert stored.status_code == 200
+    assert stored.json()["checked_in_at"] == isoformat(checked_in_at)
+
+
 @time_machine.travel(datetime(2026, 10, 16, 23, 59, tzinfo=UTC), tick=False)
 async def test_check_in_ticket_before_event_start(
     client: AsyncClient,
