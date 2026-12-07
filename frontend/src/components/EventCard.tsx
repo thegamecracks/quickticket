@@ -62,7 +62,7 @@ export default function EventCard({ event, editHref }: EventCardProps) {
             <span className="badge badge-primary">{formatMoney(event.ticket_price)}</span>
           </div>
           <div className="card-actions justify-end">
-            {editHref && (
+            {editHref && !isEventPast(event) && (
               <Link to={editHref} className="btn btn-outline btn-primary">
                 Edit
               </Link>

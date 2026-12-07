@@ -14,7 +14,9 @@ import {
 import type { EventRead } from '../../api/model';
 import { formatApiError } from '../../lib/apiErrors';
 import { eventPath } from '../../lib/entityPaths';
+import { eventPhase } from '../../lib/events';
 import { bannerUrl as eventBannerUrl, thumbnailUrl as eventThumbnailUrl } from '../../lib/images';
+import { buildEventPayload, buildEventUpdate, type EventFormValues } from './eventFormPayload';
 
 const categories = ['Music', 'Comedy', 'Art', 'Food', 'Technology', 'Sports', 'Community', 'Other'];
 
@@ -52,6 +54,9 @@ export default function EventForm({
   embedded?: boolean;
 }) {
   const isEdit = Boolean(initialEvent);
+  const phase = initialEvent ? eventPhase(initialEvent) : 'upcoming';
+  const datesLocked = phase !== 'upcoming';
+  const editingLocked = phase === 'ended';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -130,11 +135,13 @@ export default function EventForm({
       return;
     }
 
-    const duration = new Date(endsAt).getTime() - new Date(startsAt).getTime();
-    if (duration < MIN_EVENT_DURATION || duration > MAX_EVENT_DURATION) {
-      setIsError(true);
-      setMessage('Events must last between 1 hour and 7 days.');
-      return;
+    if (!datesLocked) {
+      const duration = new Date(endsAt).getTime() - new Date(startsAt).getTime();
+      if (duration < MIN_EVENT_DURATION || duration > MAX_EVENT_DURATION) {
+        setIsError(true);
+        setMessage('Events must last between 1 hour and 7 days.');
+        return;
+      }
     }
 
     if (Number(maxAttendees) > 10000) {
@@ -143,17 +150,16 @@ export default function EventForm({
       return;
     }
 
-    const payload = {
-      display_name: displayName.trim(),
+    const values: EventFormValues = {
+      displayName,
       description,
-      category: category === 'Other' ? otherCategory.trim() : category,
-      starts_at: new Date(startsAt).toISOString(),
-      ends_at: new Date(endsAt).toISOString(),
-      ticket_price: {
-        amount: isFree ? 0 : Math.round(Number(ticketPrice) * 100),
-        currency: 'CAD' as const,
-      },
-      max_attendees: Number(maxAttendees),
+      category,
+      otherCategory,
+      startsAt,
+      endsAt,
+      ticketPrice,
+      isFree,
+      maxAttendees,
     };
 
     setBusy(true);
@@ -163,7 +169,10 @@ export default function EventForm({
 
       if (initialEvent) {
         eventId = initialEvent.id;
-        await editEvent.mutateAsync({ pathParams: { eventId }, data: payload });
+        await editEvent.mutateAsync({
+          pathParams: { eventId },
+          data: buildEventUpdate(values, datesLocked),
+        });
       } else {
         if (!shownVenue) {
           setIsError(true);
@@ -171,7 +180,9 @@ export default function EventForm({
           return;
         }
 
-        const created = await createEvent.mutateAsync({ data: { ...payload, venue_id: shownVenue.id } });
+        const created = await createEvent.mutateAsync({
+          data: { ...buildEventPayload(values), venue_id: shownVenue.id },
+        });
         eventId = created.id;
       }
 
@@ -191,7 +202,7 @@ export default function EventForm({
         }
       }
 
-      navigate(eventPath({ id: eventId, display_name: payload.display_name }), {
+      navigate(eventPath({ id: eventId, display_name: displayName.trim() }), {
         state: uploadFailed.length ? { uploadFailed } : null,
       });
     } catch {
@@ -203,6 +214,21 @@ export default function EventForm({
       setBusy(false);
     }
   };
+
+  if (editingLocked) {
+    return (
+      <div className="space-y-4">
+        <div role="status" className="alert alert-warning">
+          <span>This event has ended and can no longer be edited.</span>
+        </div>
+        {!embedded && (
+          <button type="button" className="btn btn-ghost" onClick={() => navigate(-1)}>
+            Back
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -307,6 +333,12 @@ export default function EventForm({
           <p className="mt-1 text-sm text-base-content/70">Choose when the event begins and ends.</p>
         </div>
 
+        {datesLocked && (
+          <div role="status" className="mb-4 alert alert-warning">
+            <span>This event has started. Its start and end times can no longer be changed.</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div>
             <label htmlFor="startsAt" className="mb-2 block text-sm font-medium">
@@ -318,6 +350,7 @@ export default function EventForm({
               className="input input-bordered w-full"
               value={startsAt}
               onChange={(e) => setStartsAt(e.target.value)}
+              disabled={datesLocked}
               required
             />
           </div>
@@ -332,6 +365,7 @@ export default function EventForm({
               className="input input-bordered w-full"
               value={endsAt}
               onChange={(e) => setEndsAt(e.target.value)}
+              disabled={datesLocked}
               required
             />
           </div>

@@ -1094,19 +1094,17 @@ async def test_edit_event(
     auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
 
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     venue = next(item for item in dataset.venues if item.id == event.venue_id)
     organization = next(item for item in dataset.organizations if item.id == venue.organization_id)
     member = next(
         item for item in dataset.organization_members if item.organization_id == organization.id
     )
     auth.user = next(user for user in dataset.users if user.id == member.user_id)
-
-    # Editing an event that has already started must still succeed.
-    assert event.ends_at < datetime.now(UTC)
 
     response = await client.patch(
         f"/api/events/{event.id}",
@@ -1148,9 +1146,10 @@ async def test_edit_event_dispatches_search_sync(
     use_search: UseSearch,
     asynctasq_dispatcher: AsyncMock,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
     use_search(search_settings)
 
@@ -1186,17 +1185,31 @@ def _owner_of_event(dataset: Dataset, event: Event) -> User:
     return next(user for user in dataset.users if user.id == member.user_id)
 
 
+def _make_event_upcoming(event: Event) -> None:
+    """Move the seeded event into the future, before the dataset is loaded."""
+    event.starts_at = datetime.now(UTC) + timedelta(days=1)
+    event.ends_at = event.starts_at + timedelta(hours=4)
+
+
+def _make_event_ongoing(event: Event) -> None:
+    """Move the seeded event around now, before the dataset is loaded."""
+    now = datetime.now(UTC)
+    event.starts_at = now - timedelta(hours=1)
+    event.ends_at = now + timedelta(hours=1)
+
+
 async def test_edit_event_dates(
     client: AsyncClient,
     auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
 
-    starts_at = datetime.now(UTC) + timedelta(days=1)
+    starts_at = datetime.now(UTC) + timedelta(days=2)
     ends_at = starts_at + timedelta(hours=4)
     response = await client.patch(
         f"/api/events/{event.id}",
@@ -1210,6 +1223,70 @@ async def test_edit_event_dates(
     fetched = await client.get(f"/api/events/{event.id}")
     assert fetched.status_code == 200
     assert fetched.json() == data
+
+
+async def test_edit_event_started_blocks_date_changes(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    dataset = dataset_loader.dataset
+    event = dataset.events[0]
+    _make_event_ongoing(event)
+    await dataset_loader.load()
+    auth.user = _owner_of_event(dataset, event)
+
+    starts_at = datetime.now(UTC) + timedelta(days=1)
+    ends_at = starts_at + timedelta(hours=4)
+    response = await client.patch(
+        f"/api/events/{event.id}",
+        json={"starts_at": isoformat(starts_at), "ends_at": isoformat(ends_at)},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Event has started and its dates can no longer be changed",
+    }
+
+
+async def test_edit_event_started_allows_other_fields(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    dataset = dataset_loader.dataset
+    event = dataset.events[0]
+    _make_event_ongoing(event)
+    await dataset_loader.load()
+    auth.user = _owner_of_event(dataset, event)
+
+    response = await client.patch(
+        f"/api/events/{event.id}",
+        json={"display_name": "Edited Event"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["display_name"] == "Edited Event"
+
+
+async def test_edit_event_ended_is_locked(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    event = dataset.events[0]
+    assert event.ends_at < datetime.now(UTC)
+    auth.user = _owner_of_event(dataset, event)
+
+    response = await client.patch(
+        f"/api/events/{event.id}",
+        json={"display_name": "Edited Event"},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Event has ended and can no longer be edited"}
 
 
 async def test_edit_event_unauthenticated(
@@ -1311,9 +1388,28 @@ async def test_edit_event_no_fields(
     auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
+    dataset = dataset_loader.dataset
+    event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
+    auth.user = _owner_of_event(dataset, event)
+
+    response = await client.patch(f"/api/events/{event.id}", json={})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "No fields to update"}
+
+
+async def test_edit_event_no_fields_on_ended_event(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    """An empty payload is a client error even when the event is locked."""
     await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    assert event.ends_at < datetime.now(UTC)
     auth.user = _owner_of_event(dataset, event)
 
     response = await client.patch(f"/api/events/{event.id}", json={})
@@ -1419,12 +1515,13 @@ async def test_edit_event_accepts_duration_boundaries(
     dataset_loader: DatasetLoader,
     duration: timedelta,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
 
-    starts_at = datetime.now(UTC) + timedelta(days=1)
+    starts_at = datetime.now(UTC) + timedelta(days=2)
     ends_at = starts_at + duration
     response = await client.patch(
         f"/api/events/{event.id}",
@@ -1442,9 +1539,10 @@ async def test_edit_event_preserves_multiline_description(
     auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
 
     response = await client.patch(
@@ -1468,9 +1566,10 @@ async def test_edit_event_accepts_max_attendees_boundaries(
     dataset_loader: DatasetLoader,
     max_attendees: int,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
 
     response = await client.patch(
@@ -1629,9 +1728,10 @@ async def test_edit_event_accepts_zero_ticket_price(
     auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
 
     priced = await client.patch(
@@ -1658,9 +1758,10 @@ async def test_edit_event_rejects_negative_ticket_price(
     auth: AuthController,
     dataset_loader: DatasetLoader,
 ) -> None:
-    await dataset_loader.load()
     dataset = dataset_loader.dataset
     event = dataset.events[0]
+    _make_event_upcoming(event)
+    await dataset_loader.load()
     auth.user = _owner_of_event(dataset, event)
 
     priced = await client.patch(

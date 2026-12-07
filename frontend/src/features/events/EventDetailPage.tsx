@@ -9,6 +9,7 @@ import SkeletonImage from '../../components/SkeletonImage';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
 import { eventEditPath, eventPath, organizationPath, venuePath } from '../../lib/entityPaths';
+import { eventPhase } from '../../lib/events';
 import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
@@ -41,7 +42,9 @@ function EventDetailView({ id }: { id: string }) {
   const uploadFailed = (location.state as { uploadFailed?: string[] } | null)?.uploadFailed;
   // Set by Stripe's cancel redirect when the buyer backs out of checkout.
   const checkoutCanceled = new URLSearchParams(location.search).get('checkout') === 'canceled';
-  const canEdit = event ? isOrganizationAdministrator(event.venue.organization.id) : false;
+  const canEdit = event
+    ? eventPhase(event) !== 'ended' && isOrganizationAdministrator(event.venue.organization.id)
+    : false;
 
   const isFree = event !== undefined && event.ticket_price.amount <= 0;
   // The backend enforces availability (pending orders reserve capacity) and
