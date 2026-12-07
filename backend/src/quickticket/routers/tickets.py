@@ -260,6 +260,5 @@ async def check_in_ticket(
     if updated_id is None:
         raise HTTPException(409, "Ticket already checked in")
 
-    # Reload the column so the response carries what the database stored.
     await session.refresh(ticket, ["checked_in_at"])
     return ticket
