@@ -16,6 +16,7 @@ import { formatApiError } from '../../lib/apiErrors';
 import { eventPath } from '../../lib/entityPaths';
 import { eventPhase } from '../../lib/events';
 import { bannerUrl as eventBannerUrl, thumbnailUrl as eventThumbnailUrl } from '../../lib/images';
+import { buildEventPayload, buildEventUpdate, type EventFormValues } from './eventFormPayload';
 
 const categories = ['Music', 'Comedy', 'Art', 'Food', 'Technology', 'Sports', 'Community', 'Other'];
 
@@ -134,11 +135,13 @@ export default function EventForm({
       return;
     }
 
-    const duration = new Date(endsAt).getTime() - new Date(startsAt).getTime();
-    if (duration < MIN_EVENT_DURATION || duration > MAX_EVENT_DURATION) {
-      setIsError(true);
-      setMessage('Events must last between 1 hour and 7 days.');
-      return;
+    if (!datesLocked) {
+      const duration = new Date(endsAt).getTime() - new Date(startsAt).getTime();
+      if (duration < MIN_EVENT_DURATION || duration > MAX_EVENT_DURATION) {
+        setIsError(true);
+        setMessage('Events must last between 1 hour and 7 days.');
+        return;
+      }
     }
 
     if (Number(maxAttendees) > 10000) {
@@ -147,17 +150,16 @@ export default function EventForm({
       return;
     }
 
-    const payload = {
-      display_name: displayName.trim(),
+    const values: EventFormValues = {
+      displayName,
       description,
-      category: category === 'Other' ? otherCategory.trim() : category,
-      starts_at: new Date(startsAt).toISOString(),
-      ends_at: new Date(endsAt).toISOString(),
-      ticket_price: {
-        amount: isFree ? 0 : Math.round(Number(ticketPrice) * 100),
-        currency: 'CAD' as const,
-      },
-      max_attendees: Number(maxAttendees),
+      category,
+      otherCategory,
+      startsAt,
+      endsAt,
+      ticketPrice,
+      isFree,
+      maxAttendees,
     };
 
     setBusy(true);
@@ -167,7 +169,10 @@ export default function EventForm({
 
       if (initialEvent) {
         eventId = initialEvent.id;
-        await editEvent.mutateAsync({ pathParams: { eventId }, data: payload });
+        await editEvent.mutateAsync({
+          pathParams: { eventId },
+          data: buildEventUpdate(values, datesLocked),
+        });
       } else {
         if (!shownVenue) {
           setIsError(true);
@@ -175,7 +180,9 @@ export default function EventForm({
           return;
         }
 
-        const created = await createEvent.mutateAsync({ data: { ...payload, venue_id: shownVenue.id } });
+        const created = await createEvent.mutateAsync({
+          data: { ...buildEventPayload(values), venue_id: shownVenue.id },
+        });
         eventId = created.id;
       }
 
@@ -195,7 +202,7 @@ export default function EventForm({
         }
       }
 
-      navigate(eventPath({ id: eventId, display_name: payload.display_name }), {
+      navigate(eventPath({ id: eventId, display_name: displayName.trim() }), {
         state: uploadFailed.length ? { uploadFailed } : null,
       });
     } catch {
