@@ -7,7 +7,7 @@ repos:
       # If it really is a necessity, noqa it and explain the reasoning inline.
       - id: deny-pattern
         name: require inline comment for Any types
-        args: ['# noqa.*?ANN401\s*$']
+        args: ["--ignore-case", '# noqa.*?ANN401\s*$']
         files: \.py$
 
       # Explicit commits and rollbacks are code smells as most transaction
@@ -19,7 +19,7 @@ repos:
       # to explain it, e.g. "# aiosqlite does not autocommit".
       - id: deny-pattern
         name: require inline comment for explicit commit/rollback
-        args: ['^[^#]*\.(?:commit|rollback)\(\)[^#]*$']
+        args: ["--ignore-case", '^[^#]*\.(?:commit|rollback)\(\)[^#]*$']
         files: ^src/quickticket/.*\.py$
 
   - repo: local
