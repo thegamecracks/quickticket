@@ -93,7 +93,7 @@ async def create_checkout(
         raise ORMEntityNotFound(Event, event_id)
 
     now = datetime.now(UTC)
-    if event.ends_at <= now:
+    if now >= event.ends_at:
         raise HTTPException(409, "Event has already ended")
 
     tickets = await count_event_tickets(session, event.id)
