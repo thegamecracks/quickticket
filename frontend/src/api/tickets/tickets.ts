@@ -11,18 +11,22 @@ import type {
   DefinedUseInfiniteQueryResult,
   DefinedUseQueryResult,
   InfiniteData,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
   UseInfiniteQueryOptions,
   UseInfiniteQueryResult,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult,
 } from '@tanstack/react-query';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { specApi } from '../../lib/api';
 import type {
+  CheckInTicketPathParameters,
   GetTicketPathParameters,
   GetTicketsParams,
   HTTPValidationError,
@@ -417,3 +421,80 @@ export function useGetTicket<TData = Awaited<ReturnType<typeof getTicket>>, TErr
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+/**
+ * Check a ticket in to its event.
+ *
+ * The caller must have the OWNER permission in the organization hosting the
+ * ticket's event. Tickets outside the caller's visibility return 404, and a
+ * visible ticket whose organization the caller does not own returns 403.
+ *
+ * Returns 409 if the ticket is already checked in, or if the current time is
+ * before the event starts or after it ends. The write is conditional on the
+ * ticket still being unchecked, so a concurrent check-in cannot overwrite the
+ * arrival time.
+ * @summary Check In Ticket
+ */
+export const checkInTicket = ({ ticketId }: CheckInTicketPathParameters, signal?: AbortSignal) => {
+  return specApi<TicketRead>({ url: `/api/tickets/${ticketId}/check-in`, method: 'POST', signal });
+};
+
+export const getCheckInTicketMutationKey = () => ['checkInTicket'] as const;
+
+export const getCheckInTicketMutationOptions = <TError = void | HTTPValidationError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkInTicket>>,
+    TError,
+    CheckInTicketMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<Awaited<ReturnType<typeof checkInTicket>>, TError, CheckInTicketMutationVariables, TContext> => {
+  const mutationKey = getCheckInTicketMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkInTicket>>, CheckInTicketMutationVariables> = (
+    props,
+  ) => {
+    const { pathParams } = props ?? {};
+
+    return checkInTicket(pathParams);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CheckInTicketMutationResult = NonNullable<Awaited<ReturnType<typeof checkInTicket>>>;
+
+export type CheckInTicketMutationError = void | HTTPValidationError;
+export type CheckInTicketMutationVariables = { pathParams: CheckInTicketPathParameters };
+
+/**
+ * Check a ticket in to its event.
+ *
+ * The caller must have the OWNER permission in the organization hosting the
+ * ticket's event. Tickets outside the caller's visibility return 404, and a
+ * visible ticket whose organization the caller does not own returns 403.
+ *
+ * Returns 409 if the ticket is already checked in, or if the current time is
+ * before the event starts or after it ends. The write is conditional on the
+ * ticket still being unchecked, so a concurrent check-in cannot overwrite the
+ * arrival time.
+ * @summary Check In Ticket
+ */
+export const useCheckInTicket = <TError = void | HTTPValidationError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof checkInTicket>>,
+      TError,
+      CheckInTicketMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof checkInTicket>>, TError, CheckInTicketMutationVariables, TContext> => {
+  return useMutation(getCheckInTicketMutationOptions(options), queryClient);
+};

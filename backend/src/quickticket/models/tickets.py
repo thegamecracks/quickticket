@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import uuid7
 
@@ -54,6 +55,7 @@ class Ticket(Base, kw_only=True, repr=False):
         index=True,
     )
     created_at: Mapped[current_timestamp] = mapped_column(default=None, index=True)
+    checked_in_at: Mapped[datetime | None] = mapped_column(default=None)
 
     # Relationships
     event: Mapped[Event] = relationship(

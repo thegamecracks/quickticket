@@ -62,6 +62,12 @@ One person's admission to one event. An attendee may hold several tickets to
 the same event and pass them to people without a QuickTicket account.
 _Avoid_: Registration, RSVP, booking, order, pass
 
+**Check-in**:
+The act of an **Organizer** scanning a **Ticket** and confirming that the
+**Attendee** holding it has arrived at the **Event**. A ticket is checked in at
+most once, and a check-in cannot be undone.
+_Avoid_: Scan, redemption, ticket validation, admission
+
 **Ticket price**:
 The price of one ticket to an event.
 _Avoid_: Admission fee, cost

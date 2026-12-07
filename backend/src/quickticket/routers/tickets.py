@@ -1,19 +1,21 @@
 """Routes for reading and managing tickets."""
 
 import logging
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, or_, select, update
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
-from starlette.status import HTTP_400_BAD_REQUEST
+from starlette.status import HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
 from quickticket.dependencies.auth import RequiredUserDep
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.http_cache import CacheControlDep
+from quickticket.dependencies.models import get_organization_controller
 from quickticket.models import (
     Event,
     EventID,
@@ -62,6 +64,7 @@ class TicketRead(BaseModel):
     id: TicketID
     paid_cost: Money
     created_at: AwareDatetime
+    checked_in_at: AwareDatetime | None
 
     event: PartialEvent
     user: PartialUser
@@ -186,5 +189,67 @@ async def get_ticket(
     )
     if ticket is None:
         raise HTTPException(404, "Not found")
+
+    return ticket
+
+
+@router.post(
+    "/{ticket_id}/check-in",
+    response_model=TicketRead,
+    responses={
+        HTTP_409_CONFLICT: {
+            "description": "The ticket is already checked in, or its event is not running.",
+        },
+    },
+)
+async def check_in_ticket(
+    user: RequiredUserDep,
+    session: AsyncSessionDep,
+    cache: CacheControlDep,
+    ticket_id: TicketID,
+) -> Ticket:
+    """Check a ticket in to its event.
+
+    The caller must have the OWNER permission in the organization hosting the
+    ticket's event. Tickets outside the caller's visibility return 404, and a
+    visible ticket whose organization the caller does not own returns 403.
+
+    Returns 409 if the current time is before the event starts or after it ends,
+    or if the ticket is already checked in. The event state is reported first,
+    and the write is conditional on the ticket still being unchecked, so a
+    concurrent check-in cannot overwrite the arrival time.
+
+    """
+    cache.no_store()
+    ticket = await session.scalar(
+        select(Ticket)
+        .where(Ticket.id == ticket_id, _visible_tickets(user))
+        .options(
+            *_create_options_for_get_ticket(),
+            joinedload(Ticket.event, Event.venue, Venue.organization).load_only(Organization.id),
+        ),
+    )
+    if ticket is None:
+        raise HTTPException(404, "Not found")
+
+    organization_id = ticket.event.venue.organization.id
+    controller = await get_organization_controller(session, user, organization_id)
+    controller.assert_permissions(OrganizationMemberPermissions.OWNER)
+
+    now = datetime.now(UTC)
+    if now < ticket.event.starts_at:
+        raise HTTPException(409, "Event has not started")
+    if now > ticket.event.ends_at:
+        raise HTTPException(409, "Event has already ended")
+
+    # Mitigate concurrent check-ins with UPDATE ... WHERE checked_in_at IS NULL.
+    updated_id = await session.scalar(
+        update(Ticket)
+        .where(Ticket.id == ticket_id, Ticket.checked_in_at.is_(None))
+        .values(checked_in_at=now)
+        .returning(Ticket.id),
+    )
+    if updated_id is None:
+        raise HTTPException(409, "Ticket already checked in")
 
     return ticket
