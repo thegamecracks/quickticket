@@ -233,7 +233,7 @@ class ImageService:
         # and avoid rolling back if an exception is raised downstream.
         async with self.make_session.begin() as session:
             provider = await self._get_storage_provider(session)
-            stmt = _build_storage_object_upsert(
+            query = _build_storage_object_upsert(
                 session.get_bind().dialect.name,
                 {
                     "id": StorageObjectID(uuid7()),
@@ -245,7 +245,7 @@ class ImageService:
                     "user_id": user.id,
                 },
             )
-            await session.execute(stmt)
+            await session.execute(query)
 
             obj = await session.scalar(
                 select(StorageObject)

@@ -5,8 +5,9 @@ from typing import Any
 from uuid import UUID
 
 from httpx2 import AsyncClient, Response
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.sql.functions import count
 
 from quickticket.models import (
     Event,
@@ -62,16 +63,11 @@ async def _post_webhook(
     return await client.post("/api/webhooks/stripe", content=payload, headers=headers)
 
 
-async def _count_tickets(
-    make_session: async_sessionmaker[AsyncSession],
-    event_id: UUID,
-) -> int:
+async def _count_tickets(make_session: async_sessionmaker[AsyncSession], event_id: UUID) -> int:
     async with make_session.begin() as session:
-        return (
-            await session.execute(
-                select(func.count()).select_from(Ticket).where(Ticket.event_id == event_id),
-            )
-        ).scalar_one()
+        query = select(count()).select_from(Ticket).where(Ticket.event_id == event_id)
+        result = await session.execute(query)
+        return result.scalar_one()
 
 
 async def test_webhook_completes_paid_order(

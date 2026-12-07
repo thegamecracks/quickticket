@@ -53,20 +53,15 @@ async def get_event_for_checkout(session: AsyncSession, event_id: EventID) -> Ev
     The lock is honored on PostgreSQL (the primary database) and is a no-op on
     SQLite, which serializes writers anyway.
     """
-    return (
-        await session.execute(
-            select(Event).where(Event.id == event_id).with_for_update(),
-        )
-    ).scalar_one_or_none()
+    query = select(Event).where(Event.id == event_id).with_for_update()
+    return await session.scalar(query)
 
 
 async def count_event_tickets(session: AsyncSession, event_id: EventID) -> int:
     """Count the tickets already issued for an event."""
-    return (
-        await session.execute(
-            select(func.count()).select_from(Ticket).where(Ticket.event_id == event_id),
-        )
-    ).scalar_one()
+    query = select(func.count()).select_from(Ticket).where(Ticket.event_id == event_id)
+    result = await session.execute(query)
+    return result.scalar_one()
 
 
 async def sum_pending_quantities(session: AsyncSession, event_id: EventID, *, now: datetime) -> int:
@@ -78,13 +73,12 @@ async def sum_pending_quantities(session: AsyncSession, event_id: EventID, *, no
     webhook was never delivered, so a lost webhook cannot permanently
     shrink the event's availability.
     """
-    stmt = (
-        select(func.coalesce(func.sum(PurchaseOrder.quantity), 0))
-        .where(PurchaseOrder.event_id == event_id)
-        .where(PurchaseOrder.status == PurchaseOrderStatus.PENDING)
-        .where(PurchaseOrder.created_at > now - timedelta(seconds=CHECKOUT_SESSION_EXPIRY))
+    query = select(func.coalesce(func.sum(PurchaseOrder.quantity), 0)).where(
+        PurchaseOrder.event_id == event_id,
+        PurchaseOrder.status == PurchaseOrderStatus.PENDING,
+        PurchaseOrder.created_at > now - timedelta(seconds=CHECKOUT_SESSION_EXPIRY),
     )
-    return (await session.execute(stmt)).scalar_one()
+    return (await session.execute(query)).scalar_one()
 
 
 def build_checkout_session_params(
@@ -275,13 +269,12 @@ async def _get_order_by_session_id(
     session: AsyncSession,
     stripe_session_id: str,
 ) -> PurchaseOrder | None:
-    return (
-        await session.execute(
-            select(PurchaseOrder)
-            .where(PurchaseOrder.stripe_session_id == stripe_session_id)
-            .with_for_update(),
-        )
-    ).scalar_one_or_none()
+    query = (
+        select(PurchaseOrder)
+        .where(PurchaseOrder.stripe_session_id == stripe_session_id)
+        .with_for_update()
+    )
+    return await session.scalar(query)
 
 
 async def _fail_and_refund(

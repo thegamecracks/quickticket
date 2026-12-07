@@ -225,7 +225,7 @@ def test_storage_object_upsert_unsupported_dialect() -> None:
 
 def test_storage_object_upsert_supports_postgresql() -> None:
     """The Postgres branch is production-only; SQLite-backed tests never reach it."""
-    stmt = _build_storage_object_upsert(
+    query = _build_storage_object_upsert(
         "postgresql",
         {
             "id": uuid7(),
@@ -237,7 +237,7 @@ def test_storage_object_upsert_supports_postgresql() -> None:
         },
     )
 
-    compiled = str(stmt.compile(dialect=postgresql.dialect()))
+    compiled = str(query.compile(dialect=postgresql.dialect()))
     assert "ON CONFLICT (storage_provider_id, object_key) DO NOTHING" in compiled
 
 
