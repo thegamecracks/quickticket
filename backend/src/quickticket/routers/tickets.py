@@ -206,9 +206,11 @@ async def get_ticket(
 async def check_in_ticket(
     user: RequiredUserDep,
     session: AsyncSessionDep,
+    cache: CacheControlDep,
     ticket_id: TicketID,
 ) -> Ticket:
     """Check a ticket in to its event."""
+    cache.no_store()
     ticket = await session.scalar(
         select(Ticket)
         .where(Ticket.id == ticket_id, _visible_tickets(user))

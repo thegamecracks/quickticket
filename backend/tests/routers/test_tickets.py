@@ -914,6 +914,7 @@ async def test_check_in_ticket(
 
     response = await client.post(f"/api/tickets/{ticket.id}/check-in")
     assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
     data = response.json()
 
     assert set(data) == TICKET_KEYS
