@@ -343,8 +343,10 @@ Uploads are not atomic across storage and the database. The object is written
 first, then a separate session commits the `StorageObject` row. A database
 failure leaves an orphaned object; a storage deletion failure leaves a row
 pointing at an object that still exists; a database deletion failure after a
-successful storage delete leaves a dangling row. There is no cleanup job for
-these cases.
+successful storage delete leaves a dangling row. Replacing an image deletes the
+superseded row and blob after the entity pointer commits, best-effort: a failed
+deletion is logged and not retried, and nothing cleans up the other failure
+paths above.
 
 Image GET routes return 307 redirects to a signed URL valid for ten minutes.
 Signing requires an S3, GCS, or Azure store; memory and file stores can accept
@@ -495,8 +497,14 @@ follow-up work:
   suite uses) would not create, and which SQLite's `batch_alter_table` drops
   whenever a later migration rebuilds the table.
 - Keyset pagination cannot page through a tie group at least `limit` items wide.
-- Image storage and database updates are not atomic, and orphaned objects are
-  not cleaned up.
+- Image storage and database updates are not atomic. Replacing an image deletes
+  the superseded object best-effort, but a failed upload or delete still leaves
+  an orphaned object or dangling row, and nothing retries it.
+- Deleting a venue or event does not delete its banner or thumbnail. Both
+  `delete_venue` and `delete_event` are 501 stubs, and the storage rows hold no
+  reference back to the entity, so deleting the entity would leave its images
+  orphaned. Whichever change implements those routes must delete the images
+  inline, as image replacement does.
 - Only one OpenID identity per user is used by request resolution, even though
   the schema supports multiple.
 - No test exercises the real auth chain: `tests/fixtures/app.py` overrides

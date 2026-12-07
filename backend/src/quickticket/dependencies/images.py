@@ -189,7 +189,7 @@ class ImageService:
     async def delete(self, object_id: StorageObjectID) -> None:
         """Best-effort delete of a storage object's blob and row.
 
-        A failed blob deletion leaves the row for a later cleanup pass.
+        A failed blob deletion leaves the row in place and is not retried.
         """
         async with self.make_session.begin() as session:
             obj = await session.get(StorageObject, object_id)
