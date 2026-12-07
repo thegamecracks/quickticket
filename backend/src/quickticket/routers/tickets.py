@@ -209,7 +209,18 @@ async def check_in_ticket(
     cache: CacheControlDep,
     ticket_id: TicketID,
 ) -> Ticket:
-    """Check a ticket in to its event."""
+    """Check a ticket in to its event.
+
+    The caller must have the OWNER permission in the organization hosting the
+    ticket's event. Tickets outside the caller's visibility return 404, and a
+    visible ticket whose organization the caller does not own returns 403.
+
+    Returns 409 if the ticket is already checked in, or if the current time is
+    before the event starts or after it ends. The write is conditional on the
+    ticket still being unchecked, so a concurrent check-in cannot overwrite the
+    arrival time.
+
+    """
     cache.no_store()
     ticket = await session.scalar(
         select(Ticket)
