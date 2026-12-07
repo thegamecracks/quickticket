@@ -315,14 +315,14 @@ async def edit_event(
     controller = await get_organization_controller(session, user, event.venue.organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
+    if not changes.model_fields_set:
+        raise HTTPException(400, "No fields to update")
+
     now = datetime.now(UTC)
     if now >= event.starts_at and changes.model_fields_set & {"starts_at", "ends_at"}:
         raise HTTPException(409, "Event has started and its dates can no longer be changed")
     if now >= event.ends_at:
         raise HTTPException(409, "Event has ended and can no longer be edited")
-
-    if not changes.model_fields_set:
-        raise HTTPException(400, "No fields to update")
 
     for name in changes.model_fields_set:
         setattr(event, name, getattr(changes, name))

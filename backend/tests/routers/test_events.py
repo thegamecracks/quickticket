@@ -1400,6 +1400,24 @@ async def test_edit_event_no_fields(
     assert response.json() == {"detail": "No fields to update"}
 
 
+async def test_edit_event_no_fields_on_ended_event(
+    client: AsyncClient,
+    auth: AuthController,
+    dataset_loader: DatasetLoader,
+) -> None:
+    """An empty payload is a client error even when the event is locked."""
+    await dataset_loader.load()
+    dataset = dataset_loader.dataset
+    event = dataset.events[0]
+    assert event.ends_at < datetime.now(UTC)
+    auth.user = _owner_of_event(dataset, event)
+
+    response = await client.patch(f"/api/events/{event.id}", json={})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "No fields to update"}
+
+
 @pytest.mark.parametrize("field", ["starts_at", "ends_at"])
 async def test_edit_event_requires_both_dates(
     client: AsyncClient,
