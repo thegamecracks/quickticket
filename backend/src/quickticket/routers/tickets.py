@@ -168,7 +168,7 @@ def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
             Event.starts_at,
             Event.ends_at,
         ),
-        joinedload(Ticket.event, Event.venue).load_only(Venue.id, Venue.organization_id),
+        joinedload(Ticket.event, Event.venue).load_only(Venue.id),
         joinedload(Ticket.user).load_only(User.id),
     )
 
@@ -209,7 +209,12 @@ async def check_in_ticket(
 ) -> Ticket:
     """Check a ticket in to its event."""
     ticket = await session.scalar(
-        select(Ticket).where(Ticket.id == ticket_id).options(*_create_options_for_get_ticket()),
+        select(Ticket)
+        .where(Ticket.id == ticket_id)
+        .options(
+            *_create_options_for_get_ticket(),
+            joinedload(Ticket.event, Event.venue, Venue.organization).load_only(Organization.id),
+        ),
     )
     if ticket is None:
         raise HTTPException(404, "Not found")
@@ -217,7 +222,7 @@ async def check_in_ticket(
     controller = await get_organization_controller(
         session,
         user,
-        ticket.event.venue.organization_id,
+        ticket.event.venue.organization.id,
     )
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
