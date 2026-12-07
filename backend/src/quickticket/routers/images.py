@@ -24,6 +24,7 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMemberPermissions,
     StorageObject,
+    StorageObjectID,
 )
 
 log = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ class ImageRead(BaseModel):
 
 class BannerEntity(Protocol):
     banner: StorageObject | None
+    banner_id: StorageObjectID | None
 
     @property
     def id(self) -> UUID | None: ...
@@ -46,6 +48,7 @@ class BannerEntity(Protocol):
 
 class ThumbnailEntity(Protocol):
     thumbnail: StorageObject | None
+    thumbnail_id: StorageObjectID | None
 
     @property
     def id(self) -> UUID | None: ...
@@ -123,7 +126,15 @@ def create_banner_routes[T: BannerEntity](
         controller = await get_organization_controller(session, user, get_organization_id(entity))
         controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
-        entity.banner = await images.upload_banner(entity, file, user=user)
+        banner = await images.upload_banner(entity, file, user=user)
+        entity.banner, old_id = banner, entity.banner_id
+
+        # Commit before cleanup so the entity cannot point at a deleted blob.
+        await session.commit()  # DANGER: subsequent queries on session will break!
+
+        if old_id is not None and old_id != entity.banner.id:
+            await images.delete(old_id)
+
         return entity.banner
 
     @router.delete(
@@ -227,7 +238,15 @@ def create_thumbnail_routes[T: ThumbnailEntity](
         controller = await get_organization_controller(session, user, get_organization_id(entity))
         controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
-        entity.thumbnail = await images.upload_thumbnail(entity, file, user=user)
+        thumbnail = await images.upload_thumbnail(entity, file, user=user)
+        entity.thumbnail, old_id = thumbnail, entity.thumbnail_id
+
+        # Commit before cleanup so the entity cannot point at a deleted blob.
+        await session.commit()  # DANGER: subsequent queries on session will break!
+
+        if old_id is not None and old_id != entity.thumbnail.id:
+            await images.delete(old_id)
+
         return entity.thumbnail
 
     @router.delete(

@@ -373,26 +373,39 @@ async def test_get_image_not_set(
     assert response.json() is None
 
 
+@IMAGE_KINDS
 async def test_replace_image(
     client: AsyncClient,
     make_session: async_sessionmaker[AsyncSession],
+    store: Store,
     user: User,
+    kind: str,
     image: UploadFile,
     alt_image: UploadFile,
 ) -> None:
     seeded = await seed_entity(make_session, Venue, user)
 
-    first = await put_image(client, seeded.entity, "banner", image)
-    second = await put_image(client, seeded.entity, "banner", alt_image)
+    first = await put_image(client, seeded.entity, kind, image)
     assert first.status_code == 200
+    first_id = StorageObjectID(UUID(first.json()["id"]))
+    first_stored = await get_stored_image(make_session, Venue, seeded.entity.id, kind)
+    assert first_stored is not None
+    first_key = first_stored.object_key
+
+    second = await put_image(client, seeded.entity, kind, alt_image)
     assert second.status_code == 200
     first_data, second_data = first.json(), second.json()
     assert first_data["id"] != second_data["id"]
     assert first_data["filename"] != second_data["filename"]
 
-    stored = await get_stored_image(make_session, Venue, seeded.entity.id, "banner")
+    stored = await get_stored_image(make_session, Venue, seeded.entity.id, kind)
     assert stored is not None
     assert stored.id == StorageObjectID(UUID(second_data["id"]))
+
+    async with make_session.begin() as session:
+        assert await session.get(StorageObject, first_id) is None
+    with pytest.raises(FileNotFoundError):
+        await store.head_async(first_key)
 
 
 async def test_replace_image_identical_bytes(
@@ -415,6 +428,38 @@ async def test_replace_image_identical_bytes(
 
     assert len(objects) == 1
     assert objects[0].id == StorageObjectID(UUID(second.json()["id"]))
+
+
+@IMAGE_KINDS
+async def test_replace_image_keeps_old_row_on_cleanup_failure(
+    client: AsyncClient,
+    make_session: async_sessionmaker[AsyncSession],
+    store: Store,
+    user: User,
+    kind: str,
+    image: UploadFile,
+    alt_image: UploadFile,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seeded = await seed_entity(make_session, Venue, user)
+    first = await put_image(client, seeded.entity, kind, image)
+    assert first.status_code == 200
+    old = await get_stored_image(make_session, Venue, seeded.entity.id, kind)
+    assert old is not None
+
+    monkeypatch.setattr(store, "delete_async", AsyncMock(side_effect=PermissionError))
+    second = await put_image(client, seeded.entity, kind, alt_image)
+    assert second.status_code == 200
+
+    async with make_session.begin() as session:
+        old_row = await session.get(StorageObject, old.id)
+        entity = await session.get(Venue, seeded.entity.id)
+    assert old_row is not None
+    assert entity is not None
+    assert getattr(entity, f"{kind}_id") == StorageObjectID(UUID(second.json()["id"]))
+
+    head = await store.head_async(old.object_key)
+    assert head["size"] == old.filesize
 
 
 @ENTITY_CLASSES
@@ -918,9 +963,14 @@ async def test_set_image_ratelimited_retry_succeeds(
     assert third.status_code == 200
 
     # The retry must have stored its image, not just returned a stale success.
+    stored = await get_stored_image(make_session, Venue, seeded.entity.id, "banner")
+    assert stored is not None
+    assert stored.id == StorageObjectID(UUID(third.json()["id"]))
+
+    # Replacing the first image also removed its storage row.
     async with make_session.begin() as session:
         count = await session.scalar(select(func.count()).select_from(StorageObject))
-    assert count == 2
+    assert count == 1
 
 
 async def test_failed_set_image_counts_towards_ratelimit(
