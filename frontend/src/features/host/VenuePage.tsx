@@ -7,6 +7,7 @@ import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
+import ViewDirectionsButton from '../../components/ViewDirectionsButton';
 import { useAuth } from '../../lib/auth';
 import { organizationPath, venueEditPath } from '../../lib/entityPaths';
 import { bannerUrl, thumbnailUrl, VENUE_PLACEHOLDER } from '../../lib/images';
@@ -99,7 +100,16 @@ function VenuePageView({ id }: { id: string }) {
                 {venue.location_coords || venue.location_name ? venue.location_name : 'Virtual venue'}
               </h3>
               {venue.location_coords && (
-                <GoogleMap latitude={venue.location_coords.lat} longitude={venue.location_coords.lng} />
+                <>
+                  <GoogleMap
+                    latitude={venue.location_coords.lat}
+                    longitude={venue.location_coords.lng}
+                  />
+                  <ViewDirectionsButton
+                    latitude={venue.location_coords.lat}
+                    longitude={venue.location_coords.lng}
+                  />
+                </>
               )}
             </div>
           </div>
