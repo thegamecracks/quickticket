@@ -177,10 +177,10 @@ async def test_tickets_sold_series(
     assert response.headers["cache-control"] == "private, max-age=30, stale-while-revalidate=60"
 
     data = response.json()
-    assert set(data) == {"starts_at", "ends_at", "total", "points"}
+    assert set(data) == {"starts_at", "ends_at", "summary", "points"}
     assert data["starts_at"] == "2026-11-08"
     assert data["ends_at"] == "2026-12-07"
-    assert data["total"] == 4
+    assert data["summary"] == {"tickets_sold": 4}
 
     points = data["points"]
     assert len(points) == 30
@@ -196,7 +196,7 @@ async def test_tickets_sold_series(
     assert one_day.json() == {
         "starts_at": "2026-12-07",
         "ends_at": "2026-12-07",
-        "total": 2,
+        "summary": {"tickets_sold": 2},
         "points": [{"date": "2026-12-07", "tickets_sold": 2}],
     }
 
@@ -301,7 +301,7 @@ async def test_tickets_sold_series_window_is_half_open(
     assert response.json() == {
         "starts_at": "2026-12-06",
         "ends_at": "2026-12-07",
-        "total": 6,
+        "summary": {"tickets_sold": 6},
         "points": [
             {"date": "2026-12-06", "tickets_sold": 3},
             {"date": "2026-12-07", "tickets_sold": 3},
@@ -323,7 +323,7 @@ async def test_tickets_sold_series_zero_fills_an_empty_window(
     assert response.json() == {
         "starts_at": "2026-12-25",
         "ends_at": "2026-12-31",
-        "total": 0,
+        "summary": {"tickets_sold": 0},
         "points": [{"date": f"2026-12-{day}", "tickets_sold": 0} for day in range(25, 32)],
     }
 
