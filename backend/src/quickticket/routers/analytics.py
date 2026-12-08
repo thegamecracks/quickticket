@@ -180,7 +180,7 @@ async def get_best_selling_events(
     query = (
         select(Event)
         .join(Event.venue)
-        .where(Venue.organization_id == organization_id, Event.tickets_sold > 0)
+        .where(Venue.organization_id == organization_id, Event.tickets.any())
         .order_by(Event.tickets_sold.desc(), Event.starts_at.desc(), Event.id)
         .limit(limit)
         .options(
