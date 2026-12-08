@@ -189,8 +189,8 @@ async def get_best_selling_events(
             joinedload(Event.venue).load_only(Venue.display_name),
         )
     )
-    stream = await session.stream_scalars(query)
-    return [event async for event in stream]
+    events = await session.scalars(query)
+    return list(events)
 
 
 @router.get(
