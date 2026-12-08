@@ -213,16 +213,17 @@ async def get_best_selling_venues(
 
     tickets_sold = count(Ticket.id).label("tickets_sold")
     query = (
-        select(Venue.id, Venue.display_name, tickets_sold)
-        .join(Event, Event.venue_id == Venue.id)
-        .join(Ticket, Ticket.event_id == Event.id)
+        select(Venue, tickets_sold)
+        .join(Venue.events)
+        .join(Event.tickets)
         .where(Venue.organization_id == organization_id)
-        .group_by(Venue.id, Venue.display_name)
+        .group_by(Venue.id)
         .order_by(tickets_sold.desc(), Venue.display_name, Venue.id)
         .limit(limit)
+        .options(load_only(Venue.display_name))
     )
     rows = (await session.execute(query)).all()
     return [
-        BestSellingVenue(id=venue_id, display_name=display_name, tickets_sold=sold)
-        for venue_id, display_name, sold in rows
+        BestSellingVenue(id=venue.id, display_name=venue.display_name, tickets_sold=tickets_sold)
+        for venue, tickets_sold in rows
     ]

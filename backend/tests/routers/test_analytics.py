@@ -466,8 +466,10 @@ async def test_best_selling_venues(
         f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
     )
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=30, stale-while-revalidate=60"
 
-    assert response.json() == [
+    data = response.json()
+    assert data == [
         {
             "id": str(analytics_seed.venue.id),
             "display_name": "Main Hall",
@@ -479,6 +481,246 @@ async def test_best_selling_venues(
             "tickets_sold": 1,
         },
     ]
+    assert [set(item) for item in data] == [{"id", "display_name", "tickets_sold"}] * 2
+
+
+async def test_best_selling_venues_ranks_by_tickets_then_display_name(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """Tickets sold rank venues first, then the display name breaks ties."""
+    alpha_venue = make_venue(analytics_seed.organization, "Alpha Hall")
+    zulu_venue = make_venue(analytics_seed.organization, "Zulu Hall")
+    alpha_event = make_event(
+        alpha_venue,
+        "Alpha Event",
+        starts_at=datetime(2026, 12, 21, tzinfo=UTC),
+    )
+    zulu_event = make_event(
+        zulu_venue,
+        "Zulu Event",
+        starts_at=datetime(2026, 12, 21, tzinfo=UTC),
+    )
+    async with make_session.begin() as session:
+        session.add_all(
+            [
+                alpha_venue,
+                zulu_venue,
+                alpha_event,
+                zulu_event,
+                make_ticket(
+                    alpha_event,
+                    analytics_seed.owner,
+                    created_at=datetime(2026, 12, 7, 8, tzinfo=UTC),
+                ),
+                make_ticket(
+                    zulu_event,
+                    analytics_seed.owner,
+                    created_at=datetime(2026, 12, 7, 8, tzinfo=UTC),
+                ),
+            ],
+        )
+
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
+    )
+
+    assert response.status_code == 200
+    assert [(item["display_name"], item["tickets_sold"]) for item in response.json()] == [
+        ("Main Hall", 4),
+        ("Alpha Hall", 1),
+        ("Side Hall", 1),
+        ("Zulu Hall", 1),
+    ]
+
+
+async def test_best_selling_venues_breaks_display_name_ties_by_id(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """Venues that share a name are ordered by ID so repeated calls agree."""
+    twin_venues = [make_venue(analytics_seed.organization, "Twin Hall") for _ in range(2)]
+    twin_events = [
+        make_event(
+            venue,
+            f"Twin Event {index}",
+            starts_at=datetime(2026, 12, 21, tzinfo=UTC),
+        )
+        for index, venue in enumerate(twin_venues)
+    ]
+    async with make_session.begin() as session:
+        session.add_all(
+            [
+                *twin_venues,
+                *twin_events,
+                *(
+                    make_ticket(
+                        event,
+                        analytics_seed.owner,
+                        created_at=datetime(2026, 12, 7, 8, tzinfo=UTC),
+                    )
+                    for event in twin_events
+                ),
+            ],
+        )
+
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["id"] for item in data if item["display_name"] == "Twin Hall"] == sorted(
+        str(venue.id) for venue in twin_venues
+    )
+
+
+async def test_best_selling_venues_excludes_venues_without_tickets(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """A venue that has sold no tickets is not a best-selling venue."""
+    unsold_venue = make_venue(analytics_seed.organization, "Unsold Hall")
+    unsold_event = make_event(
+        unsold_venue,
+        "Unsold Event",
+        starts_at=datetime(2026, 12, 25, tzinfo=UTC),
+    )
+    eventless_venue = make_venue(analytics_seed.organization, "Eventless Hall")
+    async with make_session.begin() as session:
+        session.add_all([unsold_venue, unsold_event, eventless_venue])
+
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
+    )
+
+    assert response.status_code == 200
+    assert [item["display_name"] for item in response.json()] == ["Main Hall", "Side Hall"]
+
+
+async def test_best_selling_venues_sums_tickets_across_every_event(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """A venue's total sums every event it hosted, whichever user bought."""
+    venue = make_venue(analytics_seed.organization, "Stadium")
+    events = [
+        make_event(
+            venue,
+            f"Stadium Event {index}",
+            starts_at=datetime(2026, 12, 21 + index, tzinfo=UTC),
+        )
+        for index in range(3)
+    ]
+    async with make_session.begin() as session:
+        session.add_all(
+            [
+                venue,
+                *events,
+                *(
+                    make_ticket(
+                        event,
+                        # The outsider is not a member of the organization, but
+                        # their tickets still count for the venue that sold them.
+                        analytics_seed.outsider if buyer == 0 else analytics_seed.owner,
+                        created_at=datetime(2026, 12, 7, 8, index, buyer, tzinfo=UTC),
+                    )
+                    for index, event in enumerate(events)
+                    for buyer in range(2)
+                ),
+            ],
+        )
+
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
+    )
+
+    assert response.status_code == 200
+    assert response.json()[0] == {
+        "id": str(venue.id),
+        "display_name": "Stadium",
+        "tickets_sold": 6,
+    }
+
+
+@pytest.mark.parametrize(
+    ("limit", "expected_names"),
+    [
+        (1, ["Main Hall"]),
+        (2, ["Main Hall", "Side Hall"]),
+        (10, ["Main Hall", "Side Hall"]),
+        (50, ["Main Hall", "Side Hall"]),
+    ],
+    ids=["one", "two", "default-limit", "max-limit"],
+)
+async def test_best_selling_venues_limit(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    limit: int,
+    expected_names: list[str],
+) -> None:
+    """The limit applies after dropping other organizations' venues.
+
+    The foreign venue has more tickets than this organization's top venue, so
+    an implementation that limited before filtering would return it instead.
+
+    """
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
+        params={"limit": limit},
+    )
+
+    assert response.status_code == 200
+    assert [item["display_name"] for item in response.json()] == expected_names
+
+
+@pytest.mark.parametrize("limit", [0, 51])
+async def test_best_selling_venues_rejects_invalid_limit(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    limit: int,
+) -> None:
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-venues",
+        params={"limit": limit},
+    )
+
+    assert response.status_code == 422
+
+
+async def test_best_selling_venues_without_venues(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    auth: AuthController,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """An organization that owns no venues has no best-selling venues."""
+    owner = make_user("analytics.venueless.owner@example.com")
+    organization = Organization(display_name="Venueless Organization")
+    async with make_session.begin() as session:
+        session.add_all(
+            [
+                owner,
+                organization,
+                OrganizationMember(
+                    organization_id=organization.id,
+                    user_id=owner.id,
+                    permissions=OrganizationMemberPermissions.OWNER,
+                ),
+            ],
+        )
+    auth.user = owner
+
+    response = await client.get(
+        f"/api/organizations/{organization.id}/analytics/best-selling-venues",
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.parametrize(
