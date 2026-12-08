@@ -1,6 +1,6 @@
 """Routes for organization analytics."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
@@ -172,7 +172,7 @@ async def get_best_selling_events(
     cache: CacheControlDep,
     organization_id: OrganizationID,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
-) -> list[Event]:
+) -> Iterator[Event]:
     """Get the organization's events ordered by tickets sold."""
     cache.cache_for(ANALYTICS_TTL, stale_while_revalidate=ANALYTICS_SWR)
 
@@ -191,8 +191,7 @@ async def get_best_selling_events(
             contains_eager(Event.venue).load_only(Venue.display_name),
         )
     )
-    events = await session.scalars(query)
-    return list(events)
+    return await session.scalars(query)
 
 
 @router.get(
