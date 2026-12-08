@@ -34,11 +34,10 @@ __all__ = (
     "CHECKOUT_SESSION_EXPIRY",
     "build_checkout_session_params",
     "complete_purchase_order",
-    "count_event_tickets",
+    "count_event_capacity",
     "fail_purchase_order",
     "get_event_for_checkout",
     "handle_checkout_session_event",
-    "sum_pending_quantities",
 )
 
 log = logging.getLogger(__name__)
@@ -57,28 +56,47 @@ async def get_event_for_checkout(session: AsyncSession, event_id: EventID) -> Ev
     return await session.scalar(query)
 
 
-async def count_event_tickets(session: AsyncSession, event_id: EventID) -> int:
-    """Count the tickets already issued for an event."""
-    query = select(func.count()).select_from(Ticket).where(Ticket.event_id == event_id)
-    result = await session.execute(query)
-    return result.scalar_one()
+async def count_event_capacity(
+    session: AsyncSession,
+    event_id: EventID,
+    *,
+    now: datetime,
+) -> tuple[int, int]:
+    """Count an event's issued tickets and the capacity pending orders reserve.
 
-
-async def sum_pending_quantities(session: AsyncSession, event_id: EventID, *, now: datetime) -> int:
-    """Sum the quantities of pending orders reserving capacity for an event.
+    Both halves are read in one statement because a buyer's availability needs
+    both, and only the checkout route can use the reservation: a paid order
+    outranks unpaid ones, so a webhook fulfilling an order counts the issued
+    tickets alone.
 
     Pending orders reserve capacity while their checkout session awaits
-    payment; completed orders are counted through their issued tickets.
-    Orders older than the session expiry stop counting even if their expiry
-    webhook was never delivered, so a lost webhook cannot permanently
-    shrink the event's availability.
+    payment; completed orders are counted through their issued tickets. Orders
+    older than the session expiry stop counting even if their expiry webhook
+    was never delivered, so a lost webhook cannot permanently shrink the
+    event's availability.
+
+    :param session: The session used to read the counts.
+    :param event_id: The ID of the event to count for.
+    :param now: The current time, used to expire stale reservations.
+    :returns: The issued ticket count, then the capacity pending orders reserve.
     """
-    query = select(func.coalesce(func.sum(PurchaseOrder.quantity), 0)).where(
-        PurchaseOrder.event_id == event_id,
-        PurchaseOrder.status == PurchaseOrderStatus.PENDING,
-        PurchaseOrder.created_at > now - timedelta(seconds=CHECKOUT_SESSION_EXPIRY),
+    tickets = (
+        select(func.count())
+        .select_from(Ticket)
+        .where(Ticket.event_id == event_id)
+        .scalar_subquery()
     )
-    return (await session.execute(query)).scalar_one()
+    reserved = (
+        select(func.coalesce(func.sum(PurchaseOrder.quantity), 0))
+        .where(
+            PurchaseOrder.event_id == event_id,
+            PurchaseOrder.status == PurchaseOrderStatus.PENDING,
+            PurchaseOrder.created_at > now - timedelta(seconds=CHECKOUT_SESSION_EXPIRY),
+        )
+        .scalar_subquery()
+    )
+    result = await session.execute(select(tickets, reserved))
+    return result.one()
 
 
 def build_checkout_session_params(
@@ -167,10 +185,10 @@ async def complete_purchase_order(
 
     event = await get_event_for_checkout(session, order.event_id)
     assert event is not None  # foreign key guarantees the event exists
-    tickets = await count_event_tickets(session, event.id)
-    # Capacity here counts only issued tickets, not other pending orders: a
-    # paid order outranks unpaid reservations, and a later-paid order that no
-    # longer fits is the one refunded below.
+    tickets, _ = await count_event_capacity(session, event.id, now=datetime.now(UTC))
+    # The reservation is ignored here: capacity counts only issued tickets, not
+    # other pending orders. A paid order outranks unpaid reservations, and a
+    # later-paid order that no longer fits is the one refunded below.
     if tickets + order.quantity > event.max_attendees:
         log.error(
             "Order %s paid but event %s is at capacity; marking the order as failed and refunding",

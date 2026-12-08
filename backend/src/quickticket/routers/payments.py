@@ -27,9 +27,8 @@ from quickticket.models import (
 )
 from quickticket.payments import (
     build_checkout_session_params,
-    count_event_tickets,
+    count_event_capacity,
     get_event_for_checkout,
-    sum_pending_quantities,
 )
 
 router = APIRouter(tags=["Payments"])
@@ -96,8 +95,7 @@ async def create_checkout(
     if now >= event.ends_at:
         raise HTTPException(409, "Event has already ended")
 
-    tickets = await count_event_tickets(session, event.id)
-    reserved = await sum_pending_quantities(session, event.id, now=now)
+    tickets, reserved = await count_event_capacity(session, event.id, now=now)
     available = event.max_attendees - tickets - reserved
     if checkout.quantity > available:
         raise HTTPException(
