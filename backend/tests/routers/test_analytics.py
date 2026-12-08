@@ -177,9 +177,9 @@ async def test_tickets_sold_series(
     assert response.headers["cache-control"] == "private, max-age=30, stale-while-revalidate=60"
 
     data = response.json()
-    assert set(data) == {"period_start", "period_end", "total", "points"}
-    assert data["period_start"] == "2026-11-08"
-    assert data["period_end"] == "2026-12-07"
+    assert set(data) == {"starts_at", "ends_at", "total", "points"}
+    assert data["starts_at"] == "2026-11-08"
+    assert data["ends_at"] == "2026-12-07"
     assert data["total"] == 4
 
     points = data["points"]
@@ -194,15 +194,15 @@ async def test_tickets_sold_series(
     )
     assert one_day.status_code == 200
     assert one_day.json() == {
-        "period_start": "2026-12-07",
-        "period_end": "2026-12-07",
+        "starts_at": "2026-12-07",
+        "ends_at": "2026-12-07",
         "total": 2,
         "points": [{"day": "2026-12-07", "tickets_sold": 2}],
     }
 
 
 @pytest.mark.parametrize(
-    ("now", "days", "period_start", "period_end"),
+    ("now", "days", "starts_at", "ends_at"),
     [
         (datetime(2026, 12, 7, 12, tzinfo=UTC), 1, "2026-12-07", "2026-12-07"),
         (
@@ -235,8 +235,8 @@ async def test_tickets_sold_series_window(
     analytics_seed: AnalyticsSeed,
     now: datetime,
     days: int,
-    period_start: str,
-    period_end: str,
+    starts_at: str,
+    ends_at: str,
 ) -> None:
     """The rolling window always ends on the current UTC date."""
     with time_machine.travel(now, tick=False):
@@ -247,11 +247,11 @@ async def test_tickets_sold_series_window(
 
     assert response.status_code == 200
     data = response.json()
-    assert data["period_start"] == period_start
-    assert data["period_end"] == period_end
+    assert data["starts_at"] == starts_at
+    assert data["ends_at"] == ends_at
     assert len(data["points"]) == days
     assert [point["day"] for point in data["points"]] == [
-        (date.fromisoformat(period_start) + timedelta(days=offset)).isoformat()
+        (date.fromisoformat(starts_at) + timedelta(days=offset)).isoformat()
         for offset in range(days)
     ]
 
@@ -299,8 +299,8 @@ async def test_tickets_sold_series_window_is_half_open(
 
     assert response.status_code == 200
     assert response.json() == {
-        "period_start": "2026-12-06",
-        "period_end": "2026-12-07",
+        "starts_at": "2026-12-06",
+        "ends_at": "2026-12-07",
         "total": 6,
         "points": [
             {"day": "2026-12-06", "tickets_sold": 3},
@@ -321,8 +321,8 @@ async def test_tickets_sold_series_zero_fills_an_empty_window(
 
     assert response.status_code == 200
     assert response.json() == {
-        "period_start": "2026-12-25",
-        "period_end": "2026-12-31",
+        "starts_at": "2026-12-25",
+        "ends_at": "2026-12-31",
         "total": 0,
         "points": [{"day": f"2026-12-{day}", "tickets_sold": 0} for day in range(25, 32)],
     }
