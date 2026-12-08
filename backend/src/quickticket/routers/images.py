@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.interfaces import ORMOption
 
 from quickticket.dependencies.auth import RequiredUserDep
@@ -75,7 +75,9 @@ def create_banner_routes[T: BannerEntity](
     assert issubclass(entity_cls, Base)  # intersection type in ty
 
     router = APIRouter()
-    load_banner = selectinload(entity_cls.banner)  # ty: ignore[invalid-argument-type]
+    # A banner is one row reached through a many-to-one, so joinedload() reads
+    # it in the same query; selectinload() would add a statement per request.
+    load_banner = joinedload(entity_cls.banner)  # ty: ignore[invalid-argument-type]
     entity_name = entity_cls.__tablename__
 
     @router.get(
@@ -187,7 +189,8 @@ def create_thumbnail_routes[T: ThumbnailEntity](
     assert issubclass(entity_cls, Base)  # intersection type in ty
 
     router = APIRouter()
-    load_thumbnail = selectinload(entity_cls.thumbnail)  # ty: ignore[invalid-argument-type]
+    # Same as the banner above: one many-to-one row, so join instead of selectin.
+    load_thumbnail = joinedload(entity_cls.thumbnail)  # ty: ignore[invalid-argument-type]
     entity_name = entity_cls.__tablename__
 
     @router.get(

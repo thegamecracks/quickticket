@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 from sqlalchemy import Select, select
-from sqlalchemy.orm import contains_eager, load_only, selectinload, undefer
+from sqlalchemy.orm import contains_eager, joinedload, load_only, undefer
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
@@ -286,7 +286,7 @@ async def create_event(
     # TODO: allow event drafts?
 
     # get venue from event object to validate permissions in controller
-    venue = await session.get(Venue, event.venue_id, options=[selectinload(Venue.organization)])
+    venue = await session.get(Venue, event.venue_id, options=[joinedload(Venue.organization)])
     if venue is None:
         raise ORMEntityNotFound(Venue, event.venue_id)
 
@@ -370,13 +370,13 @@ router.include_router(
     create_banner_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        options=(selectinload(Event.venue),),
+        options=(joinedload(Event.venue),),
     ),
 )
 router.include_router(
     create_thumbnail_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        options=(selectinload(Event.venue),),
+        options=(joinedload(Event.venue),),
     ),
 )
