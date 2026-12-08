@@ -429,10 +429,10 @@ export function useGetTicket<TData = Awaited<ReturnType<typeof getTicket>>, TErr
  * ticket's event. Tickets outside the caller's visibility return 404, and a
  * visible ticket whose organization the caller does not own returns 403.
  *
- * Returns 409 if the ticket is already checked in, or if the current time is
- * before the event starts or after it ends. The write is conditional on the
- * ticket still being unchecked, so a concurrent check-in cannot overwrite the
- * arrival time.
+ * Returns 409 if the current time is before the event starts or after it ends,
+ * or if the ticket is already checked in. The event state is reported first,
+ * and the write is conditional on the ticket still being unchecked, so a
+ * concurrent check-in cannot overwrite the arrival time.
  * @summary Check In Ticket
  */
 export const checkInTicket = ({ ticketId }: CheckInTicketPathParameters, signal?: AbortSignal) => {
@@ -479,10 +479,10 @@ export type CheckInTicketMutationVariables = { pathParams: CheckInTicketPathPara
  * ticket's event. Tickets outside the caller's visibility return 404, and a
  * visible ticket whose organization the caller does not own returns 403.
  *
- * Returns 409 if the ticket is already checked in, or if the current time is
- * before the event starts or after it ends. The write is conditional on the
- * ticket still being unchecked, so a concurrent check-in cannot overwrite the
- * arrival time.
+ * Returns 409 if the current time is before the event starts or after it ends,
+ * or if the ticket is already checked in. The event state is reported first,
+ * and the write is conditional on the ticket still being unchecked, so a
+ * concurrent check-in cannot overwrite the arrival time.
  * @summary Check In Ticket
  */
 export const useCheckInTicket = <TError = void | HTTPValidationError, TContext = unknown>(
