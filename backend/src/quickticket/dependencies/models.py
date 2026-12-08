@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from quickticket.errors import (
@@ -47,12 +48,21 @@ async def get_organization_controller(
     memberships are authorization errors. Callers then assert the permissions
     required by the route.
     """
-    organization = await session.get(Organization, organization_id)
-    if organization is None:
+    # One statement reads both rows. The outer join keeps the organization in
+    # the result when the user has no membership, which is what distinguishes
+    # "no such organization" from "not a member".
+    result = await session.execute(
+        select(Organization, OrganizationMember)
+        .outerjoin(
+            Organization.members.and_(OrganizationMember.user_id == user.id),
+        )
+        .where(Organization.id == organization_id),
+    )
+    row = result.one_or_none()
+    if row is None:
         raise ORMEntityNotFound(Organization, organization_id)
 
-    member_key = (organization_id, user.id)
-    member = await session.get(OrganizationMember, member_key)
+    organization, member = row
     if member is None:
         raise OrganizationMemberNotFound(organization, user)
 
