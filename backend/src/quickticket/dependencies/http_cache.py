@@ -15,6 +15,8 @@ from typing import Annotated, Literal
 from fastapi import Depends, Response
 
 __all__ = (
+    "ANALYTICS_SWR",
+    "ANALYTICS_TTL",
     "COUNTER_TTL",
     "IMAGE_TTL",
     "LIST_SWR",
@@ -34,6 +36,12 @@ LIST_SWR = 45
 
 COUNTER_TTL = 10
 """Freshness for an event's tickets-sold count."""
+
+ANALYTICS_TTL = 30
+"""Time to Live for organization analytics."""
+
+ANALYTICS_SWR = 60
+"""How long stale analytics may be served while revalidating."""
 
 IMAGE_TTL = 300
 """Freshness for banner and thumbnail redirects.

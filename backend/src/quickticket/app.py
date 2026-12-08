@@ -44,6 +44,7 @@ from quickticket.errors import (
 )
 from quickticket.logging import setup_logging
 from quickticket.routers import (
+    analytics,
     auth,
     events,
     notifications,
@@ -80,6 +81,7 @@ log = logging.getLogger(__name__)
 def _make_api_router() -> APIRouter:
     """Mount every domain router under its API prefix."""
     api = APIRouter()
+    api.include_router(analytics.router, prefix="/organizations")
     api.include_router(auth.router, prefix="/auth")
     api.include_router(events.router, prefix="/events")
     api.include_router(notifications.router, prefix="/notifications")
