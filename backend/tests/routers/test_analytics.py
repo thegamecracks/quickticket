@@ -467,17 +467,16 @@ async def test_best_selling_venues(
     data = response.json()
     assert data == [
         {
-            "id": str(analytics_seed.venue.id),
-            "display_name": "Main Hall",
+            "venue": {"id": str(analytics_seed.venue.id), "display_name": "Main Hall"},
             "tickets_sold": 4,
         },
         {
-            "id": str(analytics_seed.other_venue.id),
-            "display_name": "Side Hall",
+            "venue": {"id": str(analytics_seed.other_venue.id), "display_name": "Side Hall"},
             "tickets_sold": 1,
         },
     ]
-    assert [set(item) for item in data] == [{"id", "display_name", "tickets_sold"}] * 2
+    assert [set(item) for item in data] == [{"venue", "tickets_sold"}] * 2
+    assert [set(item["venue"]) for item in data] == [{"id", "display_name"}] * 2
 
 
 async def test_best_selling_venues_ranks_by_tickets_then_display_name(
@@ -523,7 +522,7 @@ async def test_best_selling_venues_ranks_by_tickets_then_display_name(
     )
 
     assert response.status_code == 200
-    assert [(item["display_name"], item["tickets_sold"]) for item in response.json()] == [
+    assert [(item["venue"]["display_name"], item["tickets_sold"]) for item in response.json()] == [
         ("Main Hall", 4),
         ("Alpha Hall", 1),
         ("Side Hall", 1),
@@ -568,9 +567,9 @@ async def test_best_selling_venues_breaks_display_name_ties_by_id(
 
     assert response.status_code == 200
     data = response.json()
-    assert [item["id"] for item in data if item["display_name"] == "Twin Hall"] == sorted(
-        str(venue.id) for venue in twin_venues
-    )
+    assert [
+        item["venue"]["id"] for item in data if item["venue"]["display_name"] == "Twin Hall"
+    ] == sorted(str(venue.id) for venue in twin_venues)
 
 
 async def test_best_selling_venues_excludes_venues_without_tickets(
@@ -594,7 +593,7 @@ async def test_best_selling_venues_excludes_venues_without_tickets(
     )
 
     assert response.status_code == 200
-    assert [item["display_name"] for item in response.json()] == ["Main Hall", "Side Hall"]
+    assert [item["venue"]["display_name"] for item in response.json()] == ["Main Hall", "Side Hall"]
 
 
 async def test_best_selling_venues_sums_tickets_across_every_event(
@@ -637,8 +636,7 @@ async def test_best_selling_venues_sums_tickets_across_every_event(
 
     assert response.status_code == 200
     assert response.json()[0] == {
-        "id": str(venue.id),
-        "display_name": "Stadium",
+        "venue": {"id": str(venue.id), "display_name": "Stadium"},
         "tickets_sold": 6,
     }
 
@@ -671,7 +669,7 @@ async def test_best_selling_venues_limit(
     )
 
     assert response.status_code == 200
-    assert [item["display_name"] for item in response.json()] == expected_names
+    assert [item["venue"]["display_name"] for item in response.json()] == expected_names
 
 
 @pytest.mark.parametrize("limit", [0, 51])

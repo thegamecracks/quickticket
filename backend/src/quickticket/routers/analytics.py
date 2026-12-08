@@ -86,8 +86,7 @@ class BestSellingEvent(BaseModel):
 
 
 class BestSellingVenue(BaseModel):
-    id: VenueID
-    display_name: str
+    venue: PartialVenue
     tickets_sold: int
 
 
@@ -219,7 +218,7 @@ async def get_best_selling_venues(
     cache: CacheControlDep,
     organization_id: OrganizationID,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
-) -> list[BestSellingVenue]:
+) -> list[dict[str, object]]:
     """Get the organization's venues ordered by tickets sold."""
     cache.cache_for(ANALYTICS_TTL, stale_while_revalidate=ANALYTICS_SWR)
 
@@ -238,7 +237,4 @@ async def get_best_selling_venues(
         .options(load_only(Venue.display_name))
     )
     rows = (await session.execute(query)).all()
-    return [
-        BestSellingVenue(id=venue.id, display_name=venue.display_name, tickets_sold=tickets_sold)
-        for venue, tickets_sold in rows
-    ]
+    return [{"venue": venue, "tickets_sold": tickets_sold} for venue, tickets_sold in rows]
