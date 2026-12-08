@@ -6,8 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import ColumnElement, or_, select, update
-from sqlalchemy.orm import joinedload
+from sqlalchemy import ColumnElement, Select, or_, select, update
+from sqlalchemy.orm import contains_eager
 from sqlalchemy.orm.interfaces import ORMOption
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
@@ -143,7 +143,13 @@ async def get_tickets(
 
     query = query.where(_visible_tickets(user))
 
-    paged_query = query.order_by(Ticket.created_at.desc()).limit(page.limit)
+    paged_query = (
+        query.join(Ticket.event)
+        .join(Event.venue)
+        .join(Ticket.user)
+        .order_by(Ticket.created_at.desc())
+        .limit(page.limit)
+    )
     if page.next is not None:
         # NOTE: keyset pagination breaks if there are >=limit items with the same key
         paged_query = paged_query.where(Ticket.created_at < page.next)
@@ -161,15 +167,35 @@ async def get_tickets(
 
 def _create_options_for_get_ticket() -> tuple[ORMOption, ...]:
     return (
-        joinedload(Ticket.event).load_only(
+        contains_eager(Ticket.event)
+        .load_only(
             Event.id,
             Event.display_name,
             Event.category,
             Event.starts_at,
             Event.ends_at,
-        ),
-        joinedload(Ticket.event, Event.venue).load_only(Venue.id),
-        joinedload(Ticket.user).load_only(User.id),
+        )
+        .contains_eager(Event.venue)
+        .load_only(Venue.id),
+        contains_eager(Ticket.user).load_only(User.id),
+    )
+
+
+def _select_tickets() -> Select[Ticket]:
+    """Build a statement reading tickets with the event, venue, and user they report.
+
+    ``contains_eager()`` reads all three relationships from the joined rows, so
+    a ticket costs one query instead of four, and a query that already joins
+    ``event`` or ``venue`` to filter reuses those joins instead of adding
+    duplicate ones. Every relationship is many-to-one, so the joins cannot
+    duplicate or drop a ticket row and any LIMIT stays exact.
+    """
+    return (
+        select(Ticket)
+        .join(Ticket.event)
+        .join(Event.venue)
+        .join(Ticket.user)
+        .options(*_create_options_for_get_ticket())
     )
 
 
@@ -183,9 +209,7 @@ async def get_ticket(
     """Get a ticket by ID."""
     cache.no_store()
     ticket = await session.scalar(
-        select(Ticket)
-        .where(Ticket.id == ticket_id, _visible_tickets(user))
-        .options(*_create_options_for_get_ticket()),
+        _select_tickets().where(Ticket.id == ticket_id, _visible_tickets(user)),
     )
     if ticket is None:
         raise HTTPException(404, "Not found")
@@ -222,11 +246,13 @@ async def check_in_ticket(
     """
     cache.no_store()
     ticket = await session.scalar(
-        select(Ticket)
+        _select_tickets()
+        .join(Venue.organization)
         .where(Ticket.id == ticket_id, _visible_tickets(user))
         .options(
-            *_create_options_for_get_ticket(),
-            joinedload(Ticket.event, Event.venue, Venue.organization).load_only(Organization.id),
+            contains_eager(Ticket.event, Event.venue, Venue.organization).load_only(
+                Organization.id,
+            ),
         ),
     )
     if ticket is None:

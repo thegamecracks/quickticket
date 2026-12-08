@@ -20,7 +20,7 @@ from meilisearch_python_sdk.models.settings import MeilisearchSettings
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import contains_eager
 
 from quickticket.models import Currency, Event, EventID, Point, Venue
 from quickticket.search.specs import EVENTS_INDEX_UID, SearchIndexSpec
@@ -237,8 +237,21 @@ EVENTS_INDEX_SPEC = SearchIndexSpec(
 SEARCH_INDEX_SPECS = (EVENTS_INDEX_SPEC,)
 """The indexes QuickTicket provisions."""
 
-_EVENT_DOCUMENT_OPTIONS = (selectinload(Event.venue).selectinload(Venue.organization),)
-"""The relationships a document reads, loaded eagerly to avoid lazy IO."""
+_EVENT_DOCUMENT_OPTIONS = (contains_eager(Event.venue).contains_eager(Venue.organization),)
+"""The relationships a document reads, read from the joined rows."""
+
+
+def select_events_for_documents() -> Select[Event]:
+    """Build a statement selecting events with the relationships their documents embed.
+
+    ``contains_eager()`` reads the venue and organization from the joined rows,
+    so a batch of documents costs one query instead of three. Both
+    relationships are many-to-one, so the joins cannot duplicate or drop an
+    event row and any LIMIT stays exact.
+    """
+    return (
+        select(Event).join(Event.venue).join(Venue.organization).options(*_EVENT_DOCUMENT_OPTIONS)
+    )
 
 
 async def load_event_for_document(
@@ -252,12 +265,7 @@ async def load_event_for_document(
     :returns: The event, or ``None`` if it does not exist.
 
     """
-    return await session.get(Event, event_id, options=_EVENT_DOCUMENT_OPTIONS)
-
-
-def select_events_for_documents() -> Select[Event]:
-    """Build a statement selecting events with the relationships their documents embed."""
-    return select(Event).options(*_EVENT_DOCUMENT_OPTIONS)
+    return await session.scalar(select_events_for_documents().where(Event.id == event_id))
 
 
 def _epoch_seconds(value: datetime) -> int:
