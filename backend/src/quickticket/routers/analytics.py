@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import contains_eager, load_only, undefer
 from sqlalchemy.sql.functions import count
@@ -37,7 +37,7 @@ class PartialVenue(BaseModel):
 
 
 class TicketsSoldPoint(BaseModel):
-    day: date
+    date_: date = Field(serialization_alias="date")
     tickets_sold: int
 
 
@@ -54,7 +54,7 @@ class TicketsSoldSeries(BaseModel):
             ends_at=max(tickets_sold_by_date)[0],
             total=sum(tickets_sold for _, tickets_sold in tickets_sold_by_date),
             points=[
-                TicketsSoldPoint(day=ticket_date, tickets_sold=tickets_sold)
+                TicketsSoldPoint(date_=ticket_date, tickets_sold=tickets_sold)
                 for ticket_date, tickets_sold in tickets_sold_by_date
             ],
         )

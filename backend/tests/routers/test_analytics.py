@@ -184,9 +184,9 @@ async def test_tickets_sold_series(
 
     points = data["points"]
     assert len(points) == 30
-    assert points[0] == {"day": "2026-11-08", "tickets_sold": 0}
-    assert points[-2] == {"day": "2026-12-06", "tickets_sold": 2}
-    assert points[-1] == {"day": "2026-12-07", "tickets_sold": 2}
+    assert points[0] == {"date": "2026-11-08", "tickets_sold": 0}
+    assert points[-2] == {"date": "2026-12-06", "tickets_sold": 2}
+    assert points[-1] == {"date": "2026-12-07", "tickets_sold": 2}
 
     one_day = await client.get(
         f"/api/organizations/{analytics_seed.organization.id}/analytics/tickets-sold",
@@ -197,7 +197,7 @@ async def test_tickets_sold_series(
         "starts_at": "2026-12-07",
         "ends_at": "2026-12-07",
         "total": 2,
-        "points": [{"day": "2026-12-07", "tickets_sold": 2}],
+        "points": [{"date": "2026-12-07", "tickets_sold": 2}],
     }
 
 
@@ -250,7 +250,7 @@ async def test_tickets_sold_series_window(
     assert data["starts_at"] == starts_at
     assert data["ends_at"] == ends_at
     assert len(data["points"]) == days
-    assert [point["day"] for point in data["points"]] == [
+    assert [point["date"] for point in data["points"]] == [
         (date.fromisoformat(starts_at) + timedelta(days=offset)).isoformat()
         for offset in range(days)
     ]
@@ -262,27 +262,27 @@ async def test_tickets_sold_series_window_is_half_open(
     analytics_seed: AnalyticsSeed,
     make_session: async_sessionmaker[AsyncSession],
 ) -> None:
-    """The window includes its start day and excludes the day after its end."""
+    """The window includes its start date and excludes the date after its end."""
     boundary_tickets = [
-        # Included: the first instant of the start day.
+        # Included: the first instant of the start date.
         make_ticket(
             analytics_seed.top_event,
             analytics_seed.owner,
             created_at=datetime(2026, 12, 6, 0, 0, tzinfo=UTC),
         ),
-        # Excluded: the last instant before the start day.
+        # Excluded: the last instant before the start date.
         make_ticket(
             analytics_seed.top_event,
             analytics_seed.owner,
             created_at=datetime(2026, 12, 5, 23, 59, 59, 999999, tzinfo=UTC),
         ),
-        # Included: the last instant of the end day, even though it is in the future.
+        # Included: the last instant of the end date, even though it is in the future.
         make_ticket(
             analytics_seed.top_event,
             analytics_seed.owner,
             created_at=datetime(2026, 12, 7, 23, 59, 59, 999999, tzinfo=UTC),
         ),
-        # Excluded: the first instant of the day after the end.
+        # Excluded: the first instant of the date after the end.
         make_ticket(
             analytics_seed.top_event,
             analytics_seed.owner,
@@ -303,8 +303,8 @@ async def test_tickets_sold_series_window_is_half_open(
         "ends_at": "2026-12-07",
         "total": 6,
         "points": [
-            {"day": "2026-12-06", "tickets_sold": 3},
-            {"day": "2026-12-07", "tickets_sold": 3},
+            {"date": "2026-12-06", "tickets_sold": 3},
+            {"date": "2026-12-07", "tickets_sold": 3},
         ],
     }
 
@@ -324,7 +324,7 @@ async def test_tickets_sold_series_zero_fills_an_empty_window(
         "starts_at": "2026-12-25",
         "ends_at": "2026-12-31",
         "total": 0,
-        "points": [{"day": f"2026-12-{day}", "tickets_sold": 0} for day in range(25, 32)],
+        "points": [{"date": f"2026-12-{day}", "tickets_sold": 0} for day in range(25, 32)],
     }
 
 
@@ -349,13 +349,13 @@ class _StubExecuteSession:
 
 
 @pytest.mark.parametrize(
-    "row_day",
+    "row_date",
     ["2026-12-07", date(2026, 12, 7)],
     ids=["sqlite-text", "postgresql-date"],
 )
-async def test_get_tickets_sold_by_date_accepts_dialect_result(row_day: object) -> None:
+async def test_get_tickets_sold_by_date_accepts_dialect_result(row_date: object) -> None:
     """SQLite returns date strings while psycopg returns date objects."""
-    session = cast(AsyncSessionDep, _StubExecuteSession([(row_day, 3)]))
+    session = cast(AsyncSessionDep, _StubExecuteSession([(row_date, 3)]))
 
     rows = await _get_tickets_sold_by_date(
         session,
