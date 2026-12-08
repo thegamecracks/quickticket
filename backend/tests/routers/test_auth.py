@@ -1,16 +1,22 @@
 """Tests for OpenID authentication routes."""
 
+import asyncio
 import hashlib
 from base64 import urlsafe_b64encode
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import AsyncExitStack
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import anyio
 import pytest
 from authlib.integrations.base_client import OAuthError
 from fastapi import FastAPI
+from fastapi.datastructures import State
 from httpx2 import AsyncClient, Response as HTTPResponse
 from joserfc.errors import ExpiredTokenError
 from pydantic import HttpUrl
@@ -20,12 +26,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from quickticket.dependencies.auth import OptionalUserDep
 from quickticket.dependencies.auth.provider import get_openid_provider
 from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidator
-from quickticket.dependencies.auth.users import get_user
-from quickticket.dependencies.db import AsyncSessionDep
+from quickticket.dependencies.auth.users import TokenRefresher, get_token_refresher, get_user
+from quickticket.dependencies.db import (
+    AsyncEngineFactory,
+    AsyncSessionDep,
+    engine_factory,
+    get_async_sessionmaker,
+)
 from quickticket.dependencies.state import get_settings
-from quickticket.models import OpenIDIdentity, User
+from quickticket.models import Base, OpenIDIdentity, User, UserID
 from quickticket.oauth import OAuth2Client, OpenIDProvider, TokenExchangeResponse
-from quickticket.settings import FrontendSettings, OpenIDSettings, Settings
+from quickticket.settings import DatabaseSettings, FrontendSettings, OpenIDSettings, Settings
 from tests.fixtures.auth import AuthController
 
 DISCOVERY = {
@@ -204,6 +215,85 @@ class ExpiredTokenValidator(FakeTokenValidator):
         if raw in self.expired:
             raise ExpiredTokenError("exp")
         return super().parse_id_token(raw)
+
+
+@dataclass
+class RotatingTokenValidator(FakeTokenValidator):
+    """Report the login's tokens as expired until a refresh rotates them."""
+
+    expired: bool = True
+    observations: int = 0
+    on_second_observation: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def parse_access_token(self, raw: str) -> AccessToken:
+        if self.expired:
+            if raw == "access-token":
+                self.observations += 1
+                if self.observations == 2:
+                    self.on_second_observation.set()
+            raise ExpiredTokenError("exp")
+        return super().parse_access_token(raw)
+
+    def parse_id_token(self, raw: str) -> IdToken:
+        if self.expired:
+            raise ExpiredTokenError("exp")
+        return super().parse_id_token(raw)
+
+
+class InstrumentedTokenRefresher(TokenRefresher):
+    """Signal when a second request asks for the same user's refresh lock."""
+
+    def __init__(self, contended: asyncio.Event) -> None:
+        super().__init__()
+        self.contended = contended
+        self.calls: dict[UserID, int] = {}
+
+    def get_lock(self, user_id: UserID) -> anyio.Lock:
+        lock = super().get_lock(user_id)
+        self.calls[user_id] = self.calls.get(user_id, 0) + 1
+        if self.calls[user_id] == 2:
+            self.contended.set()
+        return lock
+
+
+class RotatingProvider:
+    """Fake provider that rotates refresh tokens and gates the race."""
+
+    def __init__(self, validator: RotatingTokenValidator, race_detected: asyncio.Event) -> None:
+        self.validator = validator
+        self.race_detected = race_detected
+        self.first_refreshing = asyncio.Event()
+        self.allow_failure = asyncio.Event()
+        self.request_label: ContextVar[str] = ContextVar("request_label")
+        self.calls = 0
+        self.refreshed: list[str] = []
+        self.owner_label: str | None = None
+
+    async def refresh_token(self, refresh_token: str) -> TokenExchangeResponse:
+        self.calls += 1
+        self.refreshed.append(refresh_token)
+        if self.calls == 1:
+            self.owner_label = self.request_label.get()
+            self.first_refreshing.set()
+            # Hold this refresh until the other request has either read the
+            # expired tokens (unfixed) or started waiting on the lock (fixed).
+            await asyncio.wait_for(self.race_detected.wait(), timeout=5)
+            self.validator.expired = False
+            return TokenExchangeResponse(
+                access_token="access-token-2",  # noqa: S106
+                expires_in=300,
+                refresh_expires_in=1800,
+                refresh_token="refresh-token-2",  # noqa: S106
+                token_type="Bearer",  # noqa: S106
+                id_token="id-token-2",  # noqa: S106
+                scope="openid email profile",
+                expires_at=4102444800,
+            )
+
+        # Only an uncoordinated implementation reaches this call. Answer after
+        # the first request persists, so the clearing lands last.
+        await asyncio.wait_for(self.allow_failure.wait(), timeout=5)
+        raise OAuthError(error="invalid_grant")
 
 
 @pytest.fixture
@@ -396,6 +486,36 @@ def expire_stored_tokens(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+async def file_make_session(
+    app: FastAPI,
+    stack: AsyncExitStack,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> async_sessionmaker[AsyncSession]:
+    """Point the app at a file-backed database so requests get their own connections.
+
+    The in-memory fixture shares one connection between every session in a test,
+    so two concurrent requests collide on savepoints. A file-backed engine lets
+    each request open its own connection, like the production database does.
+    """
+    settings = Settings(
+        _env_file=None,
+        db=DatabaseSettings(url=f"sqlite+aiosqlite:///{tmp_path / 'quickticket.db'}"),
+    )
+    engine = await AsyncEngineFactory()(settings=settings, stack=stack, state=State())
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    make_session = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def sessionmaker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+        yield make_session
+
+    monkeypatch.setitem(app.dependency_overrides, get_async_sessionmaker, sessionmaker)
+    monkeypatch.setitem(app.dependency_overrides, engine_factory, lambda: engine)
+    return make_session
+
+
+@pytest.fixture
 def auth_query_route(app: FastAPI) -> Iterator[None]:
     """Add an authenticated route that queries the database after resolving the user.
 
@@ -515,6 +635,68 @@ async def test_expired_tokens_are_refreshed(
         assert identity.access_token == "access-token-2"  # noqa: S105
         assert identity.refresh_token == "refresh-token-2"  # noqa: S105
         assert identity.id_token == "id-token-2"  # noqa: S105
+
+
+async def test_concurrent_requests_refresh_once(
+    client: AsyncClient,
+    app: FastAPI,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+    file_make_session: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two concurrent requests must not race to use the same refresh token.
+
+    The fake provider rotates refresh tokens, so the second refresh with the
+    original token fails. Without coordination, the failing request clears the
+    tokens that the successful request just persisted, logging the user out.
+    """
+    await complete_login_with_real_auth(client, app, monkeypatch, auth)
+
+    race_detected = asyncio.Event()
+    validator = RotatingTokenValidator(nonce="", on_second_observation=race_detected)
+    monkeypatch.setitem(app.dependency_overrides, TokenValidator, lambda: validator)
+
+    refresher = InstrumentedTokenRefresher(race_detected)
+    monkeypatch.setitem(app.dependency_overrides, get_token_refresher, lambda: refresher)
+
+    provider = RotatingProvider(validator, race_detected)
+    # The bound method ignores the OAuth2Client instance it is patched onto.
+    monkeypatch.setattr(OAuth2Client, "refresh_token", provider.refresh_token)
+
+    async def get_profile(label: str) -> HTTPResponse:
+        provider.request_label.set(label)
+        return await client.get("/api/profile/@me")
+
+    first = asyncio.create_task(get_profile("first"))
+    second = asyncio.create_task(get_profile("second"))
+    try:
+        await asyncio.wait_for(provider.first_refreshing.wait(), timeout=5)
+        await asyncio.wait_for(race_detected.wait(), timeout=5)
+        assert provider.owner_label is not None
+        owner = {"first": first, "second": second}[provider.owner_label]
+        await owner
+        provider.allow_failure.set()
+        responses = [await first, await second]
+    finally:
+        provider.allow_failure.set()
+        for task in (first, second):
+            task.cancel()
+        await asyncio.gather(first, second, return_exceptions=True)
+
+    assert provider.refreshed == ["refresh-token"]
+    assert [response.status_code for response in responses] == [200, 200]
+    assert [response.json()["email"] for response in responses] == ["new.user@example.com"] * 2
+
+    async with file_make_session.begin() as session:
+        identity = await session.scalar(select(OpenIDIdentity))
+        assert identity is not None
+        assert identity.access_token == "access-token-2"  # noqa: S105
+        assert identity.refresh_token == "refresh-token-2"  # noqa: S105
+        assert identity.id_token == "id-token-2"  # noqa: S105
+
+    assert (await client.get("/api/profile/@me")).status_code == 200
 
 
 async def test_post_logout_clears_stored_tokens(

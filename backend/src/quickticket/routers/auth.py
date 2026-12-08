@@ -265,6 +265,10 @@ def _mark_user_as_logged_out(
     cookies: OAuthCookieControllerDep,
     cookie_session: CookieSessionDep,
 ) -> None:
+    # This does not coordinate with TokenRefresher: a refresh already in flight
+    # can re-persist tokens after this clears them. Fixing that requires
+    # deciding whether logout waits for in-flight refreshes or whether refreshes
+    # respect a revocation marker.
     cookies.delete_all()
     cookie_session.clear_login()
 

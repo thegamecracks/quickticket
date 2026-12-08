@@ -1,10 +1,14 @@
 """Resolve users and refresh OpenID identities from session cookies."""
 
 import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Self
+from typing import Annotated, Self, cast
+from weakref import WeakValueDictionary
 
+import anyio
 from authlib.integrations.base_client import OAuthError
 from fastapi import Depends, HTTPException
 from joserfc.errors import ExpiredTokenError, JoseError
@@ -12,12 +16,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import contains_eager, load_only
 
 from quickticket.dependencies.auth.provider import OAuth2ClientDep
-from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidatorDep
+from quickticket.dependencies.auth.tokens import (
+    AccessToken,
+    IdToken,
+    TokenValidator,
+    TokenValidatorDep,
+)
 from quickticket.dependencies.cache import SettingsDep
 from quickticket.dependencies.cookies import OAuthCookieControllerDep
 from quickticket.dependencies.db import AsyncSessionDep, AsyncSessionMakerDep
 from quickticket.dependencies.session import CookieSessionDep
-from quickticket.models import OpenIDIdentity, User
+from quickticket.dependencies.state import StateDep
+from quickticket.models import OpenIDIdentity, User, UserID
+from quickticket.oauth import OAuth2Client
 from quickticket.settings import OpenIDSettings
 
 __all__ = (
@@ -27,7 +38,10 @@ __all__ = (
     "RegistrationController",
     "RegistrationControllerDep",
     "RequiredUserDep",
+    "TokenRefresher",
+    "TokenRefresherDep",
     "get_or_refresh_identity",
+    "get_token_refresher",
     "get_user",
     "get_user_or_fail",
 )
@@ -275,12 +289,109 @@ class OpenIDTokens:
         )
 
 
+class TokenRefresher:
+    """Coordinate access token refreshes across concurrent requests.
+
+    Locks are scoped to this process. Multiple webserver processes can still
+    refresh the same token concurrently; fixing that requires sticky sessions
+    or a queue. Locks are keyed by user ID, so every identity belonging to one
+    user is serialized. This is equivalent to keying by ``(issuer, sub)`` while
+    only one identity per user is supported.
+    """
+
+    _locks: WeakValueDictionary[UserID, anyio.Lock]
+
+    def __init__(self) -> None:
+        self._locks = WeakValueDictionary()
+
+    def get_lock(self, user_id: UserID) -> anyio.Lock:
+        """Return the refresh lock for a user, creating it if necessary."""
+        lock = self._locks.get(user_id)
+        if lock is None:
+            lock = anyio.Lock()
+            self._locks[user_id] = lock
+        return lock
+
+    @asynccontextmanager
+    async def lock(self, user_id: UserID) -> AsyncGenerator[None]:
+        """Hold the user's token refresh lock for the duration of the context."""
+        # Keep a strong reference for the whole context; the registry only holds
+        # weak references so idle users do not accumulate locks.
+        lock = self.get_lock(user_id)
+        async with lock:
+            yield
+
+    async def refresh(
+        self,
+        identity: OpenIDIdentity,
+        *,
+        validator: TokenValidator,
+        client: OAuth2Client,
+        registration: RegistrationController,
+    ) -> OpenIDTokens | None:
+        """Refresh an identity's tokens with the OpenID provider.
+
+        The caller must hold the identity's user lock, otherwise concurrent
+        requests can race to use the same refresh token.
+
+        :param identity: The identity whose tokens to refresh.
+        :param validator: The validator for the provider's new tokens.
+        :param client: The client used to contact the provider.
+        :param registration: The controller that registers and persists tokens.
+        :returns: The refreshed tokens, or ``None`` if the refresh failed.
+        """
+        log.debug("Refreshing access token")
+        assert identity.refresh_token is not None
+
+        try:
+            tokens = await client.refresh_token(identity.refresh_token)
+        except OAuthError as e:
+            if e.error == "invalid_grant":  # provider refused grant_type=refresh_token
+                log.debug("OpenID session expired, re-authentication required")
+            else:
+                log.debug("Failed to refresh access token", exc_info=e)
+            registration.clear_tokens(identity)
+            return None
+
+        try:
+            access_token = validator.parse_access_token(tokens.access_token)
+            id_token = validator.parse_id_token(tokens.id_token)
+        except JoseError as e:
+            # This suggests conflicting configuration,
+            # perhaps incorrect system time or outdated JWKs?
+            log.warning("OpenID returned invalid tokens", exc_info=e)
+            return None
+
+        _, identity = await registration.register(
+            access_token=access_token,
+            expires_in=tokens.expires_in,
+            refresh_token=tokens.refresh_token,
+            refresh_expires_in=tokens.refresh_expires_in,
+            id_token=id_token,
+        )
+        await registration.persist_tokens(identity)
+        return OpenIDTokens.from_identity(identity, validator=validator)
+
+
+async def get_token_refresher(state: StateDep) -> TokenRefresher:
+    """Return the app-wide token refresher, creating it on first use."""
+    refresher = cast(TokenRefresher | None, getattr(state, "token_refresher", None))
+    if refresher is None:
+        refresher = TokenRefresher()
+        state.token_refresher = refresher
+    return refresher
+
+
+TokenRefresherDep = Annotated[TokenRefresher, Depends(get_token_refresher)]
+
+
 async def get_or_refresh_identity(
     validator: TokenValidatorDep,
     client: OAuth2ClientDep,
     cookie_session: CookieSessionDep,
     session: AsyncSessionDep,
     registration: RegistrationControllerDep,
+    refresher: TokenRefresherDep,
 ) -> tuple[OpenIDIdentity, OpenIDTokens] | tuple[None, None]:
     """Attempt to return a valid access token from the user's cookies.
 
@@ -292,83 +403,47 @@ async def get_or_refresh_identity(
     if cookie_session.user_id is None:
         return None, None
 
-    # TODO: only works with one IdP identity
-    identity = await session.scalar(
-        select(OpenIDIdentity)
-        .where(OpenIDIdentity.user_id == cookie_session.user_id)
-        .order_by(OpenIDIdentity.issuer),
-    )
-    if identity is None:
-        return None, None
+    # Lock by user ID because the identity's issuer and subject are not known
+    # until after the query below. This serializes identity resolution (and thus
+    # refreshes) for every identity the user has; the code currently supports
+    # one identity per user.
+    async with refresher.lock(cookie_session.user_id):
+        # TODO: only works with one IdP identity
+        identity = await session.scalar(
+            select(OpenIDIdentity)
+            .where(OpenIDIdentity.user_id == cookie_session.user_id)
+            .order_by(OpenIDIdentity.issuer),
+        )
+        if identity is None:
+            return None, None
 
-    try:
-        tokens = OpenIDTokens.from_identity(identity, validator=validator)
-    except ExpiredTokenError:
-        log.debug("Ignoring expired tokens")
-    except (JoseError, ValueError) as e:
-        log.debug("Ignoring invalid tokens", exc_info=e)
-    else:
-        return identity, tokens
-
-    if identity.refresh_token is None:
-        registration.clear_tokens(identity)
-        return None, None
-
-    # TODO: concurrent requests may attempt to refresh the same tokens, causing
-    # one to fail and to then get cleared, inadvertently logging out the user.
-    #
-    # Locks could help in-process, but wouldn't work for multiple webservers.
-    #
-    # I guess task queue or scheduled job makes most sense for concurrency safety,
-    # but coupling authentication to a worker refreshing tokens is really fragile.
-    tokens = await _refresh_tokens(validator, client, registration, identity)
-    if tokens is None:
-        registration.clear_tokens(identity)
-        # Persist the cleared tokens independently so a downstream exception
-        # does not roll them back and cause dead tokens to be retried.
-        await registration.persist_tokens(identity)
-        return None, None
-
-    return identity, tokens
-
-
-async def _refresh_tokens(
-    validator: TokenValidatorDep,
-    client: OAuth2ClientDep,
-    registration: RegistrationControllerDep,
-    identity: OpenIDIdentity,
-) -> OpenIDTokens | None:
-    log.debug("Refreshing access token")
-    assert identity.refresh_token is not None
-
-    try:
-        tokens = await client.refresh_token(identity.refresh_token)
-    except OAuthError as e:
-        if e.error == "invalid_grant":  # provider refused grant_type=refresh_token
-            log.debug("OpenID session expired, re-authentication required")
+        try:
+            tokens = OpenIDTokens.from_identity(identity, validator=validator)
+        except ExpiredTokenError:
+            log.debug("Ignoring expired tokens")
+        except (JoseError, ValueError) as e:
+            log.debug("Ignoring invalid tokens", exc_info=e)
         else:
-            log.debug("Failed to refresh access token", exc_info=e)
-        registration.clear_tokens(identity)
-        return None
+            return identity, tokens
 
-    try:
-        access_token = validator.parse_access_token(tokens.access_token)
-        id_token = validator.parse_id_token(tokens.id_token)
-    except JoseError as e:
-        # This suggests conflicting configuration,
-        # perhaps incorrect system time or outdated JWKs?
-        log.warning("OpenID returned invalid tokens", exc_info=e)
-        return None
+        if identity.refresh_token is None:
+            registration.clear_tokens(identity)
+            return None, None
 
-    _, identity = await registration.register(
-        access_token=access_token,
-        expires_in=tokens.expires_in,
-        refresh_token=tokens.refresh_token,
-        refresh_expires_in=tokens.refresh_expires_in,
-        id_token=id_token,
-    )
-    await registration.persist_tokens(identity)
-    return OpenIDTokens.from_identity(identity, validator=validator)
+        tokens = await refresher.refresh(
+            identity,
+            validator=validator,
+            client=client,
+            registration=registration,
+        )
+        if tokens is None:
+            registration.clear_tokens(identity)
+            # Persist the cleared tokens independently so a downstream exception
+            # does not roll them back and cause dead tokens to be retried.
+            await registration.persist_tokens(identity)
+            return None, None
+
+        return identity, tokens
 
 
 async def get_user(
