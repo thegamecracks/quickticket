@@ -22,7 +22,6 @@ from sqlalchemy import Insert, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from quickticket.dependencies.db import AsyncSessionMakerDep
 from quickticket.dependencies.state import SettingsDep
@@ -248,12 +247,10 @@ class ImageService:
             await session.execute(query)
 
             obj = await session.scalar(
-                select(StorageObject)
-                .where(
+                select(StorageObject).where(
                     StorageObject.storage_provider_id == provider.id,
                     StorageObject.object_key == key,
-                )
-                .options(selectinload(StorageObject.provider)),
+                ),
             )
             if obj is None:  # pragma: no cover
                 raise RuntimeError(

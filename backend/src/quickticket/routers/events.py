@@ -370,13 +370,15 @@ router.include_router(
     create_banner_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        options=(joinedload(Event.venue),),
+        # Only the venue's organization ID is read, so don't load the rest of
+        # the venue row just to reach it.
+        options=(joinedload(Event.venue).load_only(Venue.organization_id),),
     ),
 )
 router.include_router(
     create_thumbnail_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        options=(joinedload(Event.venue),),
+        options=(joinedload(Event.venue).load_only(Venue.organization_id),),
     ),
 )
