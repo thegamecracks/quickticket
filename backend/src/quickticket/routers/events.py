@@ -14,9 +14,8 @@ from pydantic import (
     Field,
     model_validator,
 )
-from sqlalchemy import select
-from sqlalchemy.orm import load_only, selectinload, undefer
-from sqlalchemy.orm.interfaces import ORMOption
+from sqlalchemy import Select, select
+from sqlalchemy.orm import contains_eager, joinedload, load_only, undefer
 from sqlalchemy.sql.functions import count
 from starlette.status import HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_409_CONFLICT
 
@@ -128,17 +127,22 @@ async def get_events(
         # NOTE: keyset pagination breaks if there are >=limit items with the same key
         paged_query = paged_query.where(Event.created_at < page.next)
 
-    paged_query = paged_query.options(
-        selectinload(Event.venue).load_only(
-            Venue.id,
-            Venue.created_at,
-            Venue.display_name,
-            Venue.description,
-            Venue.category,
-            Venue.location_name,
-            Venue.location_coords,
-        ),
-        selectinload(Event.venue, Venue.organization),
+    paged_query = (
+        paged_query.join(Event.venue)
+        .join(Venue.organization)
+        .options(
+            contains_eager(Event.venue)
+            .load_only(
+                Venue.id,
+                Venue.created_at,
+                Venue.display_name,
+                Venue.description,
+                Venue.category,
+                Venue.location_name,
+                Venue.location_coords,
+            )
+            .contains_eager(Venue.organization),
+        )
     )
 
     items = await session.scalars(paged_query)
@@ -150,10 +154,24 @@ async def get_events(
     return {"items": items, "next": next_key, "total": total}
 
 
-def _create_options_for_get_event() -> tuple[ORMOption, ...]:
+def _select_event(event_id: EventID) -> Select[Event]:
+    """Build a statement reading one event with the venue and organization it reports.
+
+    ``contains_eager()`` reads both relationships from the joined rows, so the
+    event, its venue, and the venue's organization cost one query. Both
+    relationships are many-to-one, so the joins cannot duplicate or drop rows.
+
+    :param event_id: The ID of the event to read.
+    """
     return (
-        undefer(Event.tickets_sold),
-        selectinload(Event.venue).selectinload(Venue.organization),
+        select(Event)
+        .join(Event.venue)
+        .join(Venue.organization)
+        .where(Event.id == event_id)
+        .options(
+            undefer(Event.tickets_sold),
+            contains_eager(Event.venue).contains_eager(Venue.organization),
+        )
     )
 
 
@@ -165,7 +183,7 @@ async def get_event(
 ) -> Event:
     """Get an event by ID."""
     cache.cache_for(LIST_TTL, stale_while_revalidate=LIST_SWR)
-    event = await session.get(Event, event_id, options=_create_options_for_get_event())
+    event = await session.scalar(_select_event(event_id))
     if event is None:
         raise HTTPException(404, "Not found")
 
@@ -265,7 +283,7 @@ async def create_event(
     # TODO: allow event drafts?
 
     # get venue from event object to validate permissions in controller
-    venue = await session.get(Venue, event.venue_id, options=[selectinload(Venue.organization)])
+    venue = await session.get(Venue, event.venue_id, options=[joinedload(Venue.organization)])
     if venue is None:
         raise ORMEntityNotFound(Venue, event.venue_id)
 
@@ -284,6 +302,8 @@ async def create_event(
     )
     session.add(event_orm)
     await session.flush()
+    # tickets_sold is a deferred column_property, so EventRead needs it read
+    # back; the venue comes from the identity map without another query.
     await session.refresh(event_orm, ["tickets_sold", "venue"])
     indexer.reindex_event(event_orm)
 
@@ -309,7 +329,7 @@ async def edit_event(
     """Edit an event's details."""
     # TODO: schedule notifications
     # TODO: allow event drafts?
-    event = await session.get(Event, event_id, options=_create_options_for_get_event())
+    event = await session.scalar(_select_event(event_id))
     if event is None:
         raise HTTPException(404, "Not found")
 
@@ -349,13 +369,13 @@ router.include_router(
     create_banner_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        options=(selectinload(Event.venue),),
+        options=(joinedload(Event.venue).load_only(Venue.organization_id),),
     ),
 )
 router.include_router(
     create_thumbnail_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        options=(selectinload(Event.venue),),
+        options=(joinedload(Event.venue).load_only(Venue.organization_id),),
     ),
 )

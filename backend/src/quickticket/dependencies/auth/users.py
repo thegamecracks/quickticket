@@ -9,7 +9,7 @@ from authlib.integrations.base_client import OAuthError
 from fastapi import Depends, HTTPException
 from joserfc.errors import ExpiredTokenError, JoseError
 from sqlalchemy import select
-from sqlalchemy.orm import load_only, selectinload
+from sqlalchemy.orm import contains_eager, load_only
 
 from quickticket.dependencies.auth.provider import OAuth2ClientDep
 from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidatorDep
@@ -155,7 +155,7 @@ class RegistrationController:
             select(OpenIDIdentity)
             .join(User, OpenIDIdentity.user)
             .where(OpenIDIdentity.issuer == claims.iss, OpenIDIdentity.sub == claims.sub)
-            .options(load_only(OpenIDIdentity.user_id), selectinload(OpenIDIdentity.user)),
+            .options(load_only(OpenIDIdentity.user_id), contains_eager(OpenIDIdentity.user)),
         )
         if identity is not None:
             user = identity.user

@@ -5,7 +5,7 @@ from email.message import EmailMessage
 
 from asynctasq import task
 from fastapi_injectable import injectable
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload
 
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.smtp import EmailSenderDep
@@ -25,7 +25,7 @@ async def send_ticket_receipt(
     ticket = await session.get(
         Ticket,
         ticket_id,
-        options=[selectinload(Ticket.event), selectinload(Ticket.user)],
+        options=[joinedload(Ticket.event), joinedload(Ticket.user)],
     )
     if ticket is None:
         log.debug("Invalid ticket ID received, ignoring")

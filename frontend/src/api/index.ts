@@ -1,3 +1,4 @@
+export * from './analytics/analytics';
 export * from './authentication/authentication';
 export * from './events/events';
 export * from './organizations/organizations';

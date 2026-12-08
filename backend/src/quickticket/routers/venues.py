@@ -208,17 +208,16 @@ async def create_venue(
 
     # TODO: allow venue drafts?
     venue_orm = Venue(
-        organization_id=controller.organization.id,
+        organization=controller.organization,
         display_name=venue.display_name,
         description=venue.description,
         category=venue.category,
         location_name=venue.location_name,
         location_coords=venue.location_coords,
+        events=[],  # populated for DTO
     )
     session.add(venue_orm)
     await session.flush()
-    # Eagerly load relationships to prevent lazy read on VenueRead validation
-    await session.refresh(venue_orm, ["events", "organization"])
 
     response.headers["Location"] = str(request.url_for("get_venue", venue_id=venue_orm.id))
     return venue_orm

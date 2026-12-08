@@ -69,8 +69,14 @@ async def profile_locations(
 ) -> list[Location]:
     """Retrieve the user's locations."""
     cache.no_store()
-    await session.refresh(user, ["locations"])
-    return user.locations
+    # Could do session.refresh(user, ["locations"]), but this saves
+    # re-querying the user's attributes
+    locations = await session.scalars(
+        select(Location)
+        .where(Location.user_id == user.id)
+        .order_by(Location.created_at, Location.id),
+    )
+    return list(locations)
 
 
 async def _get_location_from_user(
@@ -200,5 +206,11 @@ async def profile_organization_members(
 ) -> list[OrganizationMember]:
     """Retrieve the user's organization members."""
     cache.no_store()
-    await session.refresh(user, ["organization_members"])
-    return user.organization_members
+    # Could do session.refresh(user, ["organization_members"]), but this saves
+    # re-querying the user's attributes
+    members = await session.scalars(
+        select(OrganizationMember)
+        .where(OrganizationMember.user_id == user.id)
+        .order_by(OrganizationMember.joined_at, OrganizationMember.organization_id),
+    )
+    return list(members)

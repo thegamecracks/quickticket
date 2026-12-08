@@ -37,7 +37,7 @@ To list the private imports from `src/` that the suite still makes:
 uv run ruff check --preview --select PLC2701 tests/
 ```
 
-Every hit is either a bug or one of the two accepted exceptions below.
+Every hit is either a bug or one of the three accepted exceptions below.
 
 Assert the behavior at the seam in the right column instead of at these
 internals:
@@ -50,12 +50,15 @@ internals:
 | `inspect.signature`, `str(stmt.compile(...))` | the behavior the signature or SQL enables                     |
 | `TokenValidator`, `OAuth2Client.fetch_token`  | the auth flow's outcome, with the provider faked at discovery |
 
-Two accepted exceptions, where no seam observes the behavior:
+Three accepted exceptions, where no seam observes the behavior:
 `_create_ratelimit_headers` in `tests/dependencies/test_ratelimits.py` (pure
-header math) and the Postgres branch of `_build_storage_object_upsert` in
+header math), the Postgres branch of `_build_storage_object_upsert` in
 `tests/dependencies/test_images.py` (production dialect; SQLite-backed tests
 never reach it, so the test asserts the compiled statement's `ON CONFLICT`
-clause instead).
+clause instead), and `_get_tickets_sold_by_date` in
+`tests/routers/test_analytics.py` (dialect result shapes; no route seam produces
+both, so the test stubs the session and feeds the helper an ISO string for
+SQLite and a `date` for psycopg).
 
 `ordered_collection` in `tests/routers/test_paging.py`, and `ordered_tickets`
 and `filtered_tickets` in `tests/routers/test_tickets.py`, are not private
