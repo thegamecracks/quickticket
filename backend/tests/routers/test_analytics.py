@@ -41,6 +41,8 @@ class AnalyticsSeed:
     other_venue: Venue
     top_event: Event
     second_event: Event
+    old_event: Event
+    foreign_event: Event
 
 
 def make_user(email: str) -> User:
@@ -159,6 +161,8 @@ async def analytics_seed(
         other_venue=other_venue,
         top_event=top_event,
         second_event=second_event,
+        old_event=old_event,
+        foreign_event=foreign_event,
     )
 
 
@@ -390,6 +394,68 @@ async def test_best_selling_events(
     assert data[1]["tickets_sold"] == 1
 
 
+async def test_best_selling_events_ranks_by_tickets_then_latest_start(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+) -> None:
+    """Tickets sold rank events first, then the latest start time breaks ties."""
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-events",
+    )
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=30, stale-while-revalidate=60"
+
+    data = response.json()
+    assert [item["id"] for item in data] == [
+        str(analytics_seed.top_event.id),
+        str(analytics_seed.second_event.id),
+        str(analytics_seed.old_event.id),
+    ]
+    assert [item["tickets_sold"] for item in data] == [3, 1, 1]
+    assert str(analytics_seed.foreign_event.id) not in {item["id"] for item in data}
+
+
+async def test_best_selling_events_excludes_events_without_tickets(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """An event that has sold no tickets is not a best-selling event."""
+    unsold_event = make_event(
+        analytics_seed.venue,
+        "Unsold Event",
+        starts_at=datetime(2026, 12, 25, tzinfo=UTC),
+    )
+    async with make_session.begin() as session:
+        session.add(unsold_event)
+
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-events",
+    )
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [
+        str(analytics_seed.top_event.id),
+        str(analytics_seed.second_event.id),
+        str(analytics_seed.old_event.id),
+    ]
+
+
+@pytest.mark.parametrize("limit", [0, 51])
+async def test_best_selling_events_rejects_invalid_limit(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    limit: int,
+) -> None:
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/best-selling-events",
+        params={"limit": limit},
+    )
+
+    assert response.status_code == 422
+
+
 async def test_best_selling_venues(
     client: AsyncClient,
     analytics_seed: AnalyticsSeed,
@@ -466,12 +532,21 @@ async def test_analytics_requires_owner(
     }
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tickets-sold",
+        "best-selling-events",
+        "best-selling-venues",
+    ],
+)
 async def test_analytics_organization_not_found(
     client: AsyncClient,
     analytics_seed: AnalyticsSeed,
+    path: str,
 ) -> None:
     response = await client.get(
-        f"/api/organizations/{NONEXISTENT_ID}/analytics/tickets-sold",
+        f"/api/organizations/{NONEXISTENT_ID}/analytics/{path}",
     )
 
     assert response.status_code == 404
