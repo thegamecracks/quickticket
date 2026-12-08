@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload, load_only, undefer
 from sqlalchemy.sql.functions import count
 
 from quickticket.dependencies.auth import RequiredUserDep
@@ -169,51 +170,27 @@ async def get_best_selling_events(
     cache: CacheControlDep,
     organization_id: OrganizationID,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
-) -> list[BestSellingEvent]:
+) -> list[Event]:
     """Get the organization's events ordered by tickets sold."""
     cache.cache_for(ANALYTICS_TTL, stale_while_revalidate=ANALYTICS_SWR)
 
     controller = await get_organization_controller(session, user, organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
-    tickets_sold = count(Ticket.id).label("tickets_sold")
     query = (
-        select(
-            Event.id,
-            Event.display_name,
-            Event.starts_at,
-            Event.ends_at,
-            Venue.id,
-            Venue.display_name,
-            tickets_sold,
-        )
-        .join(Venue, Event.venue_id == Venue.id)
-        .join(Ticket, Ticket.event_id == Event.id)
-        .where(Venue.organization_id == organization_id)
-        .group_by(Event.id, Venue.id)
-        .order_by(tickets_sold.desc(), Event.starts_at.desc(), Event.id)
+        select(Event)
+        .join(Event.venue)
+        .where(Venue.organization_id == organization_id, Event.tickets_sold > 0)
+        .order_by(Event.tickets_sold.desc(), Event.starts_at.desc(), Event.id)
         .limit(limit)
-    )
-    rows = (await session.execute(query)).all()
-    return [
-        BestSellingEvent(
-            id=event_id,
-            display_name=display_name,
-            starts_at=starts_at,
-            ends_at=ends_at,
-            venue=PartialVenue(id=venue_id, display_name=venue_name),
-            tickets_sold=sold,
+        .options(
+            undefer(Event.tickets_sold),
+            load_only(Event.display_name, Event.starts_at, Event.ends_at),
+            joinedload(Event.venue).load_only(Venue.display_name),
         )
-        for (
-            event_id,
-            display_name,
-            starts_at,
-            ends_at,
-            venue_id,
-            venue_name,
-            sold,
-        ) in rows
-    ]
+    )
+    stream = await session.stream_scalars(query)
+    return [event async for event in stream]
 
 
 @router.get(
