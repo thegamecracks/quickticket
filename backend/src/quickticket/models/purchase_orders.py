@@ -99,4 +99,5 @@ class PurchaseOrder(Base, kw_only=True, repr=False):
     tickets: Mapped[list[Ticket]] = relationship(
         default_factory=list,
         back_populates="purchase_order",
+        passive_deletes=True,
     )

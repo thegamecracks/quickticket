@@ -81,10 +81,12 @@ class Event(Base, kw_only=True, repr=False):
     tickets: Mapped[list[Ticket]] = relationship(
         default_factory=list,
         back_populates="event",
+        passive_deletes=True,
     )
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(
         default_factory=list,
         back_populates="event",
+        passive_deletes=True,
     )
     venue: Mapped[Venue] = relationship(
         default=None,
