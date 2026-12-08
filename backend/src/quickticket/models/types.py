@@ -3,8 +3,8 @@
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from datetime import UTC, datetime
-from typing import Annotated, Any, ClassVar, NewType, Self
+from datetime import UTC, date, datetime
+from typing import Annotated, Any, ClassVar, NewType, Self, assert_never
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler, GetJsonSchemaHandler
@@ -89,17 +89,29 @@ class TZDateTime(TypeDecorator):
     impl = DateTime
     cache_ok = True
 
-    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+    def process_bind_param(
+        self,
+        value: date | datetime | None,
+        dialect: Dialect,
+    ) -> date | datetime | None:
         if value is None:
             return value
-        if not value.tzinfo or value.tzinfo.utcoffset(value) is None:
-            raise TypeError("Cannot serialize timezone-naive datetime, tzinfo= must be set")
-        return value.astimezone(UTC).replace(tzinfo=None)
+        if isinstance(value, datetime):
+            if not value.tzinfo or value.tzinfo.utcoffset(value) is None:
+                raise TypeError("Cannot serialize timezone-naive datetime, tzinfo= must be set")
+            return value.astimezone(UTC).replace(tzinfo=None)
+        if isinstance(value, date):
+            return value
+        assert_never()
 
-    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+    def process_result_value(
+        self,
+        value: date | datetime | None,
+        dialect: Dialect,
+    ) -> date | datetime | None:
         if value is None:
             return value
-        if value.tzinfo is None:
+        if isinstance(value, datetime) and value.tzinfo is None:
             return value.replace(tzinfo=UTC)
         return value
 

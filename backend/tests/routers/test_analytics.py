@@ -1,25 +1,30 @@
 """Tests for organization analytics routes."""
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from datetime import UTC, date, datetime, timedelta
+from typing import cast
+from uuid import UUID, uuid4
 
 import pytest
 import time_machine
 from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.models import (
     Currency,
     Event,
     Money,
     Organization,
+    OrganizationID,
     OrganizationMember,
     OrganizationMemberPermissions,
     Ticket,
     User,
     Venue,
 )
+from quickticket.routers.analytics import _stream_tickets_sold_by_date
 from tests.fixtures.auth import AuthController
 from tests.fixtures.time import isoformat
 
@@ -193,6 +198,169 @@ async def test_tickets_sold_series(
     }
 
 
+@pytest.mark.parametrize(
+    ("now", "days", "period_start", "period_end"),
+    [
+        (datetime(2026, 12, 7, 12, tzinfo=UTC), 1, "2026-12-07", "2026-12-07"),
+        (
+            datetime(2026, 12, 7, 23, 59, 59, 999999, tzinfo=UTC),
+            2,
+            "2026-12-06",
+            "2026-12-07",
+        ),
+        (datetime(2026, 12, 8, 0, 0, tzinfo=UTC), 2, "2026-12-07", "2026-12-08"),
+        (
+            datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC),
+            7,
+            "2026-12-25",
+            "2026-12-31",
+        ),
+        (datetime(2027, 1, 1, 0, 0, tzinfo=UTC), 7, "2026-12-26", "2027-01-01"),
+        (datetime(2024, 2, 29, 12, tzinfo=UTC), 365, "2023-03-02", "2024-02-29"),
+    ],
+    ids=[
+        "single-day",
+        "end-of-day",
+        "midnight-rollover",
+        "end-of-year",
+        "start-of-year",
+        "leap-day-full-year",
+    ],
+)
+async def test_tickets_sold_series_window(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    now: datetime,
+    days: int,
+    period_start: str,
+    period_end: str,
+) -> None:
+    """The rolling window always ends on the current UTC date."""
+    with time_machine.travel(now, tick=False):
+        response = await client.get(
+            f"/api/organizations/{analytics_seed.organization.id}/analytics/tickets-sold",
+            params={"days": days},
+        )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["period_start"] == period_start
+    assert data["period_end"] == period_end
+    assert len(data["points"]) == days
+    assert [point["day"] for point in data["points"]] == [
+        (date.fromisoformat(period_start) + timedelta(days=offset)).isoformat()
+        for offset in range(days)
+    ]
+
+
+@time_machine.travel(NOW, tick=False)
+async def test_tickets_sold_series_window_is_half_open(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """The window includes its start day and excludes the day after its end."""
+    boundary_tickets = [
+        # Included: the first instant of the start day.
+        make_ticket(
+            analytics_seed.top_event,
+            analytics_seed.owner,
+            created_at=datetime(2026, 12, 6, 0, 0, tzinfo=UTC),
+        ),
+        # Excluded: the last instant before the start day.
+        make_ticket(
+            analytics_seed.top_event,
+            analytics_seed.owner,
+            created_at=datetime(2026, 12, 5, 23, 59, 59, 999999, tzinfo=UTC),
+        ),
+        # Included: the last instant of the end day, even though it is in the future.
+        make_ticket(
+            analytics_seed.top_event,
+            analytics_seed.owner,
+            created_at=datetime(2026, 12, 7, 23, 59, 59, 999999, tzinfo=UTC),
+        ),
+        # Excluded: the first instant of the day after the end.
+        make_ticket(
+            analytics_seed.top_event,
+            analytics_seed.owner,
+            created_at=datetime(2026, 12, 8, 0, 0, tzinfo=UTC),
+        ),
+    ]
+    async with make_session.begin() as session:
+        session.add_all(boundary_tickets)
+
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/tickets-sold",
+        params={"days": 2},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "period_start": "2026-12-06",
+        "period_end": "2026-12-07",
+        "total": 6,
+        "points": [
+            {"day": "2026-12-06", "tickets_sold": 3},
+            {"day": "2026-12-07", "tickets_sold": 3},
+        ],
+    }
+
+
+@time_machine.travel(datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC), tick=False)
+async def test_tickets_sold_series_zero_fills_an_empty_window(
+    client: AsyncClient,
+    analytics_seed: AnalyticsSeed,
+) -> None:
+    response = await client.get(
+        f"/api/organizations/{analytics_seed.organization.id}/analytics/tickets-sold",
+        params={"days": 7},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "period_start": "2026-12-25",
+        "period_end": "2026-12-31",
+        "total": 0,
+        "points": [{"day": f"2026-12-{day}", "tickets_sold": 0} for day in range(25, 32)],
+    }
+
+
+class _StubStreamSession:
+    """A session whose query returns the given rows without touching a database."""
+
+    def __init__(self, rows: list[tuple[object, int]]) -> None:
+        self._rows = rows
+
+    async def stream(self, statement: object) -> AsyncIterator[tuple[object, int]]:
+        async def rows() -> AsyncIterator[tuple[object, int]]:
+            for row in self._rows:
+                yield row
+
+        return rows()
+
+
+@pytest.mark.parametrize(
+    "row_day",
+    ["2026-12-07", date(2026, 12, 7)],
+    ids=["sqlite-text", "postgresql-date"],
+)
+async def test_stream_tickets_sold_by_date_accepts_dialect_result(row_day: object) -> None:
+    """SQLite returns date strings while psycopg returns date objects."""
+    session = cast(AsyncSessionDep, _StubStreamSession([(row_day, 3)]))
+
+    rows = [
+        row
+        async for row in _stream_tickets_sold_by_date(
+            session,
+            OrganizationID(uuid4()),
+            start=date(2026, 12, 7),
+            end=date(2026, 12, 8),
+        )
+    ]
+
+    assert rows == [(date(2026, 12, 7), 3)]
+
+
 async def test_best_selling_events(
     client: AsyncClient,
     analytics_seed: AnalyticsSeed,
@@ -309,13 +477,15 @@ async def test_analytics_organization_not_found(
     assert response.status_code == 404
 
 
+@pytest.mark.parametrize("days", [0, 366])
 async def test_analytics_rejects_invalid_days(
     client: AsyncClient,
     analytics_seed: AnalyticsSeed,
+    days: int,
 ) -> None:
     response = await client.get(
         f"/api/organizations/{analytics_seed.organization.id}/analytics/tickets-sold",
-        params={"days": 0},
+        params={"days": days},
     )
 
     assert response.status_code == 422

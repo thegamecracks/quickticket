@@ -1,6 +1,6 @@
 """Tests for custom SQLAlchemy column types."""
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -29,6 +29,11 @@ def test_bind_param_aware_datetime() -> None:
     assert TZDateTime().process_bind_param(value, postgresql.dialect()) == datetime(2026, 10, 1, 16)  # noqa: DTZ001
 
 
+def test_bind_param_date() -> None:
+    value = date(2026, 10, 1)
+    assert TZDateTime().process_bind_param(value, postgresql.dialect()) is value
+
+
 def test_result_value_none() -> None:
     assert TZDateTime().process_result_value(None, postgresql.dialect()) is None
 
@@ -36,13 +41,18 @@ def test_result_value_none() -> None:
 def test_result_value_naive_datetime() -> None:
     value = datetime(2026, 10, 1, 16)  # noqa: DTZ001
     result = TZDateTime().process_result_value(value, postgresql.dialect())
+    assert isinstance(result, datetime)
     assert result == datetime(2026, 10, 1, 16, tzinfo=UTC)
-    assert result is not None
     assert result.tzinfo is UTC
 
 
 def test_result_value_aware_datetime() -> None:
     value = datetime(2026, 10, 1, 16, tzinfo=UTC)
+    assert TZDateTime().process_result_value(value, postgresql.dialect()) is value
+
+
+def test_result_value_date() -> None:
+    value = date(2026, 10, 1)
     assert TZDateTime().process_result_value(value, postgresql.dialect()) is value
 
 

@@ -50,12 +50,15 @@ internals:
 | `inspect.signature`, `str(stmt.compile(...))` | the behavior the signature or SQL enables                     |
 | `TokenValidator`, `OAuth2Client.fetch_token`  | the auth flow's outcome, with the provider faked at discovery |
 
-Two accepted exceptions, where no seam observes the behavior:
+Three accepted exceptions, where no seam observes the behavior:
 `_create_ratelimit_headers` in `tests/dependencies/test_ratelimits.py` (pure
-header math) and the Postgres branch of `_build_storage_object_upsert` in
+header math), the Postgres branch of `_build_storage_object_upsert` in
 `tests/dependencies/test_images.py` (production dialect; SQLite-backed tests
 never reach it, so the test asserts the compiled statement's `ON CONFLICT`
-clause instead).
+clause instead), and `_stream_tickets_sold_by_date` in
+`tests/routers/test_analytics.py` (production dialect; SQLite returns date
+strings, so the test feeds the helper a `date` object to cover psycopg's
+result type).
 
 `ordered_collection` in `tests/routers/test_paging.py`, and `ordered_tickets`
 and `filtered_tickets` in `tests/routers/test_tickets.py`, are not private

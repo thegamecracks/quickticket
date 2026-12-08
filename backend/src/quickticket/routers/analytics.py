@@ -1,6 +1,7 @@
 """Routes for organization analytics."""
 
-from datetime import UTC, date, datetime, time, timedelta
+from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -45,6 +46,18 @@ class TicketsSoldSeries(BaseModel):
     total: int
     points: list[TicketsSoldPoint]
 
+    @classmethod
+    def from_rows(cls, tickets_sold_by_date: Sequence[tuple[date, int]], /) -> TicketsSoldSeries:
+        return cls(
+            period_start=min(tickets_sold_by_date)[0],
+            period_end=max(tickets_sold_by_date)[0],
+            total=sum(tickets_sold for _, tickets_sold in tickets_sold_by_date),
+            points=[
+                TicketsSoldPoint(day=ticket_date, tickets_sold=tickets_sold)
+                for ticket_date, tickets_sold in tickets_sold_by_date
+            ],
+        )
+
 
 class BestSellingEvent(BaseModel):
     id: EventID
@@ -60,6 +73,61 @@ class BestSellingVenue(BaseModel):
     id: VenueID
     display_name: str
     tickets_sold: int
+
+
+def _calculate_start_end_period(duration: timedelta) -> tuple[date, date]:
+    """Calculate the start and end periods for a series.
+
+    For example, given now = 2026-12-08T12:34:50Z and a desired span of two days,
+    return 2026-12-07 until 2026-12-09, always offset by one day ahead.
+
+    """
+    assert duration.total_seconds() > 0
+    offset = timedelta(days=1)
+
+    now = datetime.now(UTC)
+    end = (now + offset).date()
+    start = end - duration
+
+    return start, end
+
+
+async def _stream_tickets_sold_by_date(
+    session: AsyncSessionDep,
+    organization_id: OrganizationID,
+    *,
+    start: date,
+    end: date,
+) -> AsyncIterator[tuple[date, int]]:
+    """Fetch the sum of tickets sold by an organization grouped by date.
+
+    Does not yield rows for dates with zero tickets sold.
+
+    :param session: The session to query on.
+    :param organization_id: The organization ID to count tickets for.
+    :param start: The start date, inclusive.
+    :param end: The end date, exclusive.
+
+    """
+    day = func.date(Ticket.created_at)
+    query = (
+        select(day, count(Ticket.id))
+        .select_from(Ticket)
+        .join(Ticket.event)
+        .join(Event.venue)
+        .where(
+            Venue.organization_id == organization_id,
+            Ticket.created_at >= start,
+            Ticket.created_at < end,
+        )
+        .group_by(day)
+    )
+    async for ticket_date_db, tickets_sold in await session.stream(query):
+        ticket_date = ticket_date_db
+        if not isinstance(ticket_date, date):  # SQLite returns ISO 8601 strings
+            ticket_date = date.fromisoformat(ticket_date)
+
+        yield ticket_date, tickets_sold
 
 
 @router.get(
@@ -79,43 +147,16 @@ async def get_tickets_sold_series(
     controller = await get_organization_controller(session, user, organization_id)
     controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
-    period_end = datetime.now(UTC).date()
-    period_start = period_end - timedelta(days=days - 1)
-    start = datetime.combine(period_start, time.min, tzinfo=UTC)
-    end = datetime.combine(period_end + timedelta(days=1), time.min, tzinfo=UTC)
+    duration = timedelta(days=days)
+    start, end = _calculate_start_end_period(duration)
+    tickets_sold_by_date = {start + timedelta(days=i): 0 for i in range(days)}
 
-    day = func.date(Ticket.created_at)
-    query = (
-        select(day, count(Ticket.id))
-        .select_from(Ticket)
-        .join(Event, Ticket.event_id == Event.id)
-        .join(Venue, Event.venue_id == Venue.id)
-        .where(
-            Venue.organization_id == organization_id,
-            Ticket.created_at >= start,
-            Ticket.created_at < end,
-        )
-        .group_by(day)
-    )
-    rows = (await session.execute(query)).all()
-    # SQLite and PostgreSQL stringify date() as ISO 8601.
-    tickets_by_day = {str(day_value): tickets_sold for day_value, tickets_sold in rows}
+    stream = _stream_tickets_sold_by_date(session, organization_id, start=start, end=end)
+    rows = {ticket_date: tickets_sold async for ticket_date, tickets_sold in stream}
+    tickets_sold_by_date.update(rows)
 
-    points = []
-    for offset in range(days):
-        point_day = period_start + timedelta(days=offset)
-        points.append(
-            TicketsSoldPoint(
-                day=point_day,
-                tickets_sold=tickets_by_day.get(point_day.isoformat(), 0),
-            ),
-        )
-    return TicketsSoldSeries(
-        period_start=period_start,
-        period_end=period_end,
-        total=sum(point.tickets_sold for point in points),
-        points=points,
-    )
+    tickets_sold_by_date = sorted(tickets_sold_by_date.items())
+    return TicketsSoldSeries.from_rows(tickets_sold_by_date)
 
 
 @router.get(
