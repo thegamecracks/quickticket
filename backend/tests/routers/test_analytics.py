@@ -1,6 +1,5 @@
 """Tests for organization analytics routes."""
 
-from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import cast
@@ -24,7 +23,7 @@ from quickticket.models import (
     User,
     Venue,
 )
-from quickticket.routers.analytics import _stream_tickets_sold_by_date
+from quickticket.routers.analytics import _get_tickets_sold_by_date
 from tests.fixtures.auth import AuthController
 from tests.fixtures.time import isoformat
 
@@ -329,18 +328,24 @@ async def test_tickets_sold_series_zero_fills_an_empty_window(
     }
 
 
-class _StubStreamSession:
+class _StubExecuteResult:
+    """A result whose rows are returned without touching a database."""
+
+    def __init__(self, rows: list[tuple[object, int]]) -> None:
+        self._rows = rows
+
+    def all(self) -> list[tuple[object, int]]:
+        return self._rows
+
+
+class _StubExecuteSession:
     """A session whose query returns the given rows without touching a database."""
 
     def __init__(self, rows: list[tuple[object, int]]) -> None:
         self._rows = rows
 
-    async def stream(self, statement: object) -> AsyncIterator[tuple[object, int]]:
-        async def rows() -> AsyncIterator[tuple[object, int]]:
-            for row in self._rows:
-                yield row
-
-        return rows()
+    async def execute(self, statement: object) -> _StubExecuteResult:
+        return _StubExecuteResult(self._rows)
 
 
 @pytest.mark.parametrize(
@@ -348,21 +353,18 @@ class _StubStreamSession:
     ["2026-12-07", date(2026, 12, 7)],
     ids=["sqlite-text", "postgresql-date"],
 )
-async def test_stream_tickets_sold_by_date_accepts_dialect_result(row_day: object) -> None:
+async def test_get_tickets_sold_by_date_accepts_dialect_result(row_day: object) -> None:
     """SQLite returns date strings while psycopg returns date objects."""
-    session = cast(AsyncSessionDep, _StubStreamSession([(row_day, 3)]))
+    session = cast(AsyncSessionDep, _StubExecuteSession([(row_day, 3)]))
 
-    rows = [
-        row
-        async for row in _stream_tickets_sold_by_date(
-            session,
-            OrganizationID(uuid4()),
-            start=date(2026, 12, 7),
-            end=date(2026, 12, 8),
-        )
-    ]
+    rows = await _get_tickets_sold_by_date(
+        session,
+        OrganizationID(uuid4()),
+        start=date(2026, 12, 7),
+        end=date(2026, 12, 8),
+    )
 
-    assert rows == [(date(2026, 12, 7), 3)]
+    assert rows == {date(2026, 12, 7): 3}
 
 
 async def test_best_selling_events(

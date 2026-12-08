@@ -1,6 +1,6 @@
 """Routes for organization analytics."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
@@ -93,16 +93,16 @@ def _calculate_start_end_period(duration: timedelta) -> tuple[date, date]:
     return start, end
 
 
-async def _stream_tickets_sold_by_date(
+async def _get_tickets_sold_by_date(
     session: AsyncSessionDep,
     organization_id: OrganizationID,
     *,
     start: date,
     end: date,
-) -> AsyncIterator[tuple[date, int]]:
-    """Fetch the sum of tickets sold by an organization grouped by date.
+) -> dict[date, int]:
+    """Fetch the number of tickets sold by an organization for each date.
 
-    Does not yield rows for dates with zero tickets sold.
+    Dates with no tickets sold are absent from the result.
 
     :param session: The session to query on.
     :param organization_id: The organization ID to count tickets for.
@@ -123,12 +123,15 @@ async def _stream_tickets_sold_by_date(
         )
         .group_by(day)
     )
-    async for ticket_date_db, tickets_sold in await session.stream(query):
+    tickets_sold_by_date = {}
+    for ticket_date_db, tickets_sold in (await session.execute(query)).all():
         ticket_date = ticket_date_db
         if not isinstance(ticket_date, date):  # SQLite returns ISO 8601 strings
             ticket_date = date.fromisoformat(ticket_date)
 
-        yield ticket_date, tickets_sold
+        tickets_sold_by_date[ticket_date] = tickets_sold
+
+    return tickets_sold_by_date
 
 
 @router.get(
@@ -152,8 +155,7 @@ async def get_tickets_sold_series(
     start, end = _calculate_start_end_period(duration)
     tickets_sold_by_date = {start + timedelta(days=i): 0 for i in range(days)}
 
-    stream = _stream_tickets_sold_by_date(session, organization_id, start=start, end=end)
-    rows = {ticket_date: tickets_sold async for ticket_date, tickets_sold in stream}
+    rows = await _get_tickets_sold_by_date(session, organization_id, start=start, end=end)
     tickets_sold_by_date.update(rows)
 
     tickets_sold_by_date = sorted(tickets_sold_by_date.items())
