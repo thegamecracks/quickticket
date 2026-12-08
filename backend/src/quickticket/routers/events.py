@@ -127,9 +127,6 @@ async def get_events(
         # NOTE: keyset pagination breaks if there are >=limit items with the same key
         paged_query = paged_query.where(Event.created_at < page.next)
 
-    # The venue and organization are read from the joined rows instead of a
-    # second and third query. Both relationships are many-to-one, so the joins
-    # cannot duplicate or drop an event row and the LIMIT stays exact.
     paged_query = (
         paged_query.join(Event.venue)
         .join(Venue.organization)
@@ -372,8 +369,6 @@ router.include_router(
     create_banner_routes(
         Event,
         get_organization_id=lambda event: event.venue.organization_id,
-        # Only the venue's organization ID is read, so don't load the rest of
-        # the venue row just to reach it.
         options=(joinedload(Event.venue).load_only(Venue.organization_id),),
     ),
 )

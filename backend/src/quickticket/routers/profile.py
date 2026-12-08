@@ -69,8 +69,8 @@ async def profile_locations(
 ) -> list[Location]:
     """Retrieve the user's locations."""
     cache.no_store()
-    # Selecting the locations mirrors User.locations' ordering without the
-    # refresh() round trip that expires and re-reads the user first.
+    # Could do session.refresh(user, ["locations"]), but this saves
+    # re-querying the user's attributes
     locations = await session.scalars(
         select(Location)
         .where(Location.user_id == user.id)
@@ -206,8 +206,8 @@ async def profile_organization_members(
 ) -> list[OrganizationMember]:
     """Retrieve the user's organization members."""
     cache.no_store()
-    # Selecting the members mirrors User.organization_members' ordering without
-    # the refresh() round trip that expires and re-reads the user first.
+    # Could do session.refresh(user, ["organization_members"]), but this saves
+    # re-querying the user's attributes
     members = await session.scalars(
         select(OrganizationMember)
         .where(OrganizationMember.user_id == user.id)

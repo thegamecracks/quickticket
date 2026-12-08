@@ -75,8 +75,6 @@ def create_banner_routes[T: BannerEntity](
     assert issubclass(entity_cls, Base)  # intersection type in ty
 
     router = APIRouter()
-    # A banner is one row reached through a many-to-one, so joinedload() reads
-    # it in the same query; selectinload() would add a statement per request.
     load_banner = joinedload(entity_cls.banner)  # ty: ignore[invalid-argument-type]
     entity_name = entity_cls.__tablename__
 
@@ -189,7 +187,6 @@ def create_thumbnail_routes[T: ThumbnailEntity](
     assert issubclass(entity_cls, Base)  # intersection type in ty
 
     router = APIRouter()
-    # Same as the banner above: one many-to-one row, so join instead of selectin.
     load_thumbnail = joinedload(entity_cls.thumbnail)  # ty: ignore[invalid-argument-type]
     entity_name = entity_cls.__tablename__
 

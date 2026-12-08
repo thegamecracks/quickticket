@@ -48,12 +48,9 @@ async def get_organization_controller(
     memberships are authorization errors. Callers then assert the permissions
     required by the route.
     """
-    # One statement reads both rows. The outer join keeps the organization in
-    # the result when the user has no membership, which is what distinguishes
-    # "no such organization" from "not a member".
     result = await session.execute(
         select(Organization, OrganizationMember)
-        .outerjoin(
+        .outerjoin(  # Outer join as organization may have no members
             Organization.members.and_(OrganizationMember.user_id == user.id),
         )
         .where(Organization.id == organization_id),

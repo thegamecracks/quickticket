@@ -200,11 +200,8 @@ async def create_organization(
                 permissions=OrganizationMemberPermissions.OWNER,
             ),
         ],
+        venues=[],  # populated for DTO
     )
-    # A new organization has no venues, and OrganizationRead serializes the
-    # collection, so mark it loaded rather than letting refresh() query for an
-    # empty list. The members above are already loaded for the same reason.
-    created.venues = []
     session.add(created)
 
     try:

@@ -22,8 +22,6 @@ async def send_ticket_receipt(
     session: AsyncSessionDep,
     email: EmailSenderDep,
 ) -> None:
-    # Both relationships are many-to-one, so joinedload() reads the ticket,
-    # its event, and its user in one query instead of three.
     ticket = await session.get(
         Ticket,
         ticket_id,

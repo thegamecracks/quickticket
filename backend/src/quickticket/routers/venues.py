@@ -214,10 +214,8 @@ async def create_venue(
         category=venue.category,
         location_name=venue.location_name,
         location_coords=venue.location_coords,
+        events=[],  # populated for DTO
     )
-    # A new venue has no events, and VenueRead serializes the collection, so mark
-    # it loaded rather than letting refresh() query for an empty list.
-    venue_orm.events = []
     session.add(venue_orm)
     await session.flush()
 
