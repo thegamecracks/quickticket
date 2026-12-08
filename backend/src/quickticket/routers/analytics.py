@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload, load_only, undefer
+from sqlalchemy.orm import contains_eager, load_only, undefer
 from sqlalchemy.sql.functions import count
 
 from quickticket.dependencies.auth import RequiredUserDep
@@ -186,7 +186,7 @@ async def get_best_selling_events(
         .options(
             undefer(Event.tickets_sold),
             load_only(Event.display_name, Event.starts_at, Event.ends_at),
-            joinedload(Event.venue).load_only(Venue.display_name),
+            contains_eager(Event.venue).load_only(Venue.display_name),
         )
     )
     events = await session.scalars(query)
