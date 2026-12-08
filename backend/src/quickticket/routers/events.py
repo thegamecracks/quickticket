@@ -305,6 +305,8 @@ async def create_event(
     )
     session.add(event_orm)
     await session.flush()
+    # tickets_sold is a deferred column_property, so EventRead needs it read
+    # back; the venue comes from the identity map without another query.
     await session.refresh(event_orm, ["tickets_sold", "venue"])
     indexer.reindex_event(event_orm)
 

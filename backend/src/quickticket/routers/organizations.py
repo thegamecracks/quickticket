@@ -201,6 +201,10 @@ async def create_organization(
             ),
         ],
     )
+    # A new organization has no venues, and OrganizationRead serializes the
+    # collection, so mark it loaded rather than letting refresh() query for an
+    # empty list. The members above are already loaded for the same reason.
+    created.venues = []
     session.add(created)
 
     try:
@@ -209,8 +213,6 @@ async def create_organization(
         # Lost a race with a concurrent create: the partial unique index on
         # organization_member.user_id rejected the second OWNER row.
         raise HTTPException(409, "Already owns an organization") from exc
-
-    await session.refresh(created, ["members", "venues"])
 
     response.headers["Location"] = str(
         request.url_for("get_organization", organization_id=created.id),
