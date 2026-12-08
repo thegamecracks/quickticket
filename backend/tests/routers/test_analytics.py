@@ -177,9 +177,8 @@ async def test_tickets_sold_series(
     assert response.headers["cache-control"] == "private, max-age=30, stale-while-revalidate=60"
 
     data = response.json()
-    assert set(data) == {"starts_at", "ends_at", "summary", "points"}
-    assert data["starts_at"] == "2026-11-08"
-    assert data["ends_at"] == "2026-12-07"
+    assert set(data) == {"metadata", "summary", "points"}
+    assert data["metadata"] == {"starts_at": "2026-11-08", "ends_at": "2026-12-07"}
     assert data["summary"] == {"tickets_sold": 4}
 
     points = data["points"]
@@ -194,8 +193,7 @@ async def test_tickets_sold_series(
     )
     assert one_day.status_code == 200
     assert one_day.json() == {
-        "starts_at": "2026-12-07",
-        "ends_at": "2026-12-07",
+        "metadata": {"starts_at": "2026-12-07", "ends_at": "2026-12-07"},
         "summary": {"tickets_sold": 2},
         "points": [{"date": "2026-12-07", "tickets_sold": 2}],
     }
@@ -247,8 +245,8 @@ async def test_tickets_sold_series_window(
 
     assert response.status_code == 200
     data = response.json()
-    assert data["starts_at"] == starts_at
-    assert data["ends_at"] == ends_at
+    assert data["metadata"]["starts_at"] == starts_at
+    assert data["metadata"]["ends_at"] == ends_at
     assert len(data["points"]) == days
     assert [point["date"] for point in data["points"]] == [
         (date.fromisoformat(starts_at) + timedelta(days=offset)).isoformat()
@@ -299,8 +297,7 @@ async def test_tickets_sold_series_window_is_half_open(
 
     assert response.status_code == 200
     assert response.json() == {
-        "starts_at": "2026-12-06",
-        "ends_at": "2026-12-07",
+        "metadata": {"starts_at": "2026-12-06", "ends_at": "2026-12-07"},
         "summary": {"tickets_sold": 6},
         "points": [
             {"date": "2026-12-06", "tickets_sold": 3},
@@ -321,8 +318,7 @@ async def test_tickets_sold_series_zero_fills_an_empty_window(
 
     assert response.status_code == 200
     assert response.json() == {
-        "starts_at": "2026-12-25",
-        "ends_at": "2026-12-31",
+        "metadata": {"starts_at": "2026-12-25", "ends_at": "2026-12-31"},
         "summary": {"tickets_sold": 0},
         "points": [{"date": f"2026-12-{day}", "tickets_sold": 0} for day in range(25, 32)],
     }

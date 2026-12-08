@@ -41,25 +41,32 @@ class TicketsSoldPoint(BaseModel):
     tickets_sold: int
 
 
+class TicketsSoldSeriesMetadata(BaseModel):
+    starts_at: date
+    ends_at: date
+
+
 class TicketsSoldSeriesSummary(BaseModel):
     tickets_sold: int
 
 
 class TicketsSoldSeries(BaseModel):
-    starts_at: date
-    ends_at: date
+    metadata: TicketsSoldSeriesMetadata
     summary: TicketsSoldSeriesSummary
     points: list[TicketsSoldPoint]
 
     @classmethod
     def from_rows(cls, tickets_sold_by_date: Sequence[tuple[date, int]], /) -> TicketsSoldSeries:
+        metadata = TicketsSoldSeriesMetadata(
+            starts_at=min(tickets_sold_by_date)[0],
+            ends_at=max(tickets_sold_by_date)[0],
+        )
         summary = TicketsSoldSeriesSummary(
             tickets_sold=sum(tickets_sold for _, tickets_sold in tickets_sold_by_date),
         )
 
         return cls(
-            starts_at=min(tickets_sold_by_date)[0],
-            ends_at=max(tickets_sold_by_date)[0],
+            metadata=metadata,
             summary=summary,
             points=[
                 TicketsSoldPoint(date_=ticket_date, tickets_sold=tickets_sold)
