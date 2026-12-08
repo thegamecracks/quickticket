@@ -68,6 +68,11 @@ The act of an **Organizer** scanning a **Ticket** and confirming that the
 most once, and a check-in cannot be undone.
 _Avoid_: Scan, redemption, ticket validation, admission
 
+**Tickets sold**:
+The number of tickets issued for an event or venue, counting free and
+complimentary tickets as well as paid ones. Not a measure of attendance.
+_Avoid_: Sales, revenue, attendance, bookings
+
 **Ticket price**:
 The price of one ticket to an event.
 _Avoid_: Admission fee, cost

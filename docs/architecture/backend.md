@@ -304,6 +304,41 @@ items share the same sort key, because the next request cannot distinguish items
 before and after the boundary. `DateTimeFilterParams` uses exclusive `after` and
 `before` bounds and rejects `after >= before`.
 
+## Organization analytics
+
+The three analytics routes under `/api/organizations/{organization_id}/analytics/`
+are read-only and owner-only: each resolves the organization through
+`get_organization_controller` and calls `assert_permissions(OWNER)`, so an
+organization member who can read the organization still cannot read its
+analytics.
+
+Tickets are counted through `Ticket.event` → `Event.venue`, filtered on
+`Venue.organization_id`. A ticket therefore counts for the organization that
+hosted the event, not for the buyer's organization or lack of one, and free and
+complimentary tickets count like paid ones.
+
+`/tickets-sold` returns a rolling window of UTC calendar days ending today.
+`_calculate_start_end_period` produces a half-open `[start, end)` range whose
+`end` is tomorrow's date, so the whole current UTC day is included even though
+part of it is in the future. `period_start` and `period_end` are the first and
+last day of the window, and every day in the window appears in `points`,
+zero-filled when no tickets were issued that day. The grouped query returns only
+days with tickets, so the route merges those rows into a pre-zero-filled
+mapping. SQLite returns the grouped date as an ISO string and psycopg returns a
+`date`; `_get_tickets_sold_by_date` normalizes both.
+
+The two ranking routes order deterministically so repeated calls agree: events
+by tickets sold descending, then latest `starts_at`, then ID; venues by tickets
+sold descending, then `display_name`, then ID. Both exclude rows with no tickets
+(`Event.tickets.any()` and an inner join respectively), so `limit` applies after
+filtering and an organization with no sales gets an empty list.
+`/best-selling-events` reads the deferred `Event.tickets_sold` counter and must
+`undefer` it; see
+[models.md](../../backend/docs/models.md#deferred-columns).
+
+All three routes declare their policy through `CacheControlDep`; see
+[Response caching](#response-caching).
+
 ## Rate limiting
 
 Rate limiting is a global dependency, not a route decorator. Rules are evaluated
@@ -377,18 +412,24 @@ rather than appends because `preserve_headers` merges headers onto the real
 response: two writers would produce `no-store, private, max-age=15`, which
 every cache reads as `no-store`.
 
-| Policy                                           | Routes                                                              | Why                                            |
-| ------------------------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------- |
-| `no-store`                                       | profile, tickets, purchase orders, `/api/auth/validate`, image 404s | scoped to one user, or carries an access token |
-| `private, max-age=15, stale-while-revalidate=45` | event, venue, and organization lists and details                    | user-invariant, and reused across reloads      |
-| `private, max-age=10`                            | an event's tickets-sold count                                       | moves on every purchase                        |
-| `private, max-age=300`                           | banner and thumbnail redirects                                      | half the presigned URL lifetime                |
-| `public, max-age=31536000, immutable`            | stored image objects                                                | content-addressed, different origin            |
+| Policy                                           | Routes                                                              | Why                                                           |
+| ------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `no-store`                                       | profile, tickets, purchase orders, `/api/auth/validate`, image 404s | scoped to one user, or carries an access token                |
+| `private, max-age=15, stale-while-revalidate=45` | event, venue, and organization lists and details                    | user-invariant, and reused across reloads                     |
+| `private, max-age=10`                            | an event's tickets-sold count                                       | moves on every purchase                                       |
+| `private, max-age=30, stale-while-revalidate=60` | organization analytics                                              | aggregates move only on purchase, and are costly to recompute |
+| `private, max-age=300`                           | banner and thumbnail redirects                                      | half the presigned URL lifetime                               |
+| `public, max-age=31536000, immutable`            | stored image objects                                                | content-addressed, different origin                           |
 
 Freshness is deliberately under the frontend's 30s react-query staleness window
-(`frontend/src/main.tsx`). The two caches serve different requests: react-query's
-in-memory cache handles navigation, and the HTTP cache is what survives a full
-page reload, a new tab, or back-navigation.
+(`frontend/src/main.tsx`): once react-query considers data stale and refetches,
+the HTTP cache must already have expired, or the refetch is answered from the
+browser cache and the data silently ages past the window. Organization analytics
+is the one group at the boundary, with a 30s freshness equal to the staleness
+window; its aggregates move only when a ticket is issued, and
+`stale-while-revalidate=60` keeps a reload responsive while the revalidation
+runs. Raising any policy above the staleness window makes react-query's refetch
+a cache hit, so the frontend must either accept that or shorten the HTTP TTL.
 
 **No API response may be `public`.** `apply_request_limit` is a global
 dependency whose identifier resolves `OptionalUserDep`, so every response can
@@ -502,6 +543,9 @@ follow-up work:
   dialect-specific triggers, which `Base.metadata.create_all` (what the test
   suite uses) would not create, and which SQLite's `batch_alter_table` drops
   whenever a later migration rebuilds the table.
+- The best-selling venues ranking aggregates every ticket the organization has
+  ever sold on each request, because there is no per-venue rollup. Only the
+  tickets-sold series is bounded by a date window.
 - Keyset pagination cannot page through a tie group at least `limit` items wide.
 - Image storage and database updates are not atomic. Replacing an image deletes
   the superseded object best-effort, but a failed upload or delete still leaves
