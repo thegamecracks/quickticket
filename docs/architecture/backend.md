@@ -33,6 +33,7 @@ integration. Long-lived resources are created lazily by dependencies, cached on
 | `limits_storage`  | `get_limits_storage`  | App process                       |
 | `limits_strategy` | `get_limits_strategy` | App process                       |
 | `stripe_service`  | `get_stripe_service`  | App process, lazily on first use  |
+| `token_refresher` | `get_token_refresher` | App process                       |
 | `stack`           | `lifespan`            | App process                       |
 
 This is why dependencies first check `app.state` before constructing anything:
@@ -186,6 +187,14 @@ an identity and token pair. It currently selects one identity per user, ordered
 by issuer, so linking multiple OpenID providers is possible in the schema but
 not supported by request resolution yet.
 
+`TokenRefresher` serializes identity resolution per user with an in-process
+`anyio.Lock`, so two requests cannot refresh the same token concurrently. The
+lock is keyed by user ID because the identity's `(issuer, sub)` is not known
+until after the lookup; this serializes every identity a user has, which is
+equivalent while one identity per user is supported. Locks are per-process, so
+multiple webserver processes can still race to refresh the same token. Fixing
+that needs sticky sessions or a queue.
+
 Registration first matches an identity by `(issuer, sub)`, then by a verified
 email claim, then creates a new user. The email path assumes the provider's
 verified email identifies the same person; the database still enforces unique
@@ -231,7 +240,10 @@ tokens only at `/api/auth/post-logout`, so a rejected logout does not leave the
 browser and provider disagreeing. If the provider has no end-session endpoint,
 the backend clears immediately and redirects with 307. The trade-off is that
 abandoning the provider's logout page leaves the QuickTicket session active
-until the provider redirects back.
+until the provider redirects back. Logout does not coordinate with
+`TokenRefresher`, so a refresh already in flight can re-persist tokens after
+logout clears them. Fixing that requires deciding whether logout waits for
+refreshes or whether refreshes respect a revocation marker.
 
 The login and logout routes are exempt from CSRF. Both are full-page OAuth
 redirects that cannot attach the `x-csrf-token` header. Login CSRF is mitigated
