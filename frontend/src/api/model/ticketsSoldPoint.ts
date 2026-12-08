@@ -6,6 +6,6 @@
  */
 
 export interface TicketsSoldPoint {
-  day: string;
+  date: string;
   tickets_sold: number;
 }

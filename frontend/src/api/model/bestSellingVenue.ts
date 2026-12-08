@@ -4,9 +4,9 @@
  * QuickTicket
  * OpenAPI spec version: 0.1.0
  */
+import type { QuickticketRoutersAnalyticsPartialVenue } from './quickticketRoutersAnalyticsPartialVenue';
 
 export interface BestSellingVenue {
-  id: string;
-  display_name: string;
+  venue: QuickticketRoutersAnalyticsPartialVenue;
   tickets_sold: number;
 }

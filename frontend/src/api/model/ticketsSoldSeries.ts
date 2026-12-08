@@ -5,10 +5,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TicketsSoldPoint } from './ticketsSoldPoint';
+import type { TicketsSoldSeriesMetadata } from './ticketsSoldSeriesMetadata';
+import type { TicketsSoldSeriesSummary } from './ticketsSoldSeriesSummary';
 
 export interface TicketsSoldSeries {
-  period_start: string;
-  period_end: string;
-  total: number;
+  metadata: TicketsSoldSeriesMetadata;
+  summary: TicketsSoldSeriesSummary;
   points: TicketsSoldPoint[];
 }

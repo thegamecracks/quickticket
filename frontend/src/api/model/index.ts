@@ -94,6 +94,8 @@ export * from './setVenueThumbnailPathParameters';
 export * from './ticketRead';
 export * from './ticketsSoldPoint';
 export * from './ticketsSoldSeries';
+export * from './ticketsSoldSeriesMetadata';
+export * from './ticketsSoldSeriesSummary';
 export * from './validationError';
 export * from './validationErrorCtx';
 export * from './venueCreate';
