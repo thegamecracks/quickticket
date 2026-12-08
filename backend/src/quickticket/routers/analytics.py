@@ -6,7 +6,6 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.functions import count
 
 from quickticket.dependencies.auth import RequiredUserDep
@@ -23,7 +22,6 @@ from quickticket.models import (
     OrganizationID,
     OrganizationMemberPermissions,
     Ticket,
-    User,
     Venue,
     VenueID,
 )
@@ -64,15 +62,6 @@ class BestSellingVenue(BaseModel):
     tickets_sold: int
 
 
-async def _assert_owner(
-    session: AsyncSession,
-    user: User,
-    organization_id: OrganizationID,
-) -> None:
-    controller = await get_organization_controller(session, user, organization_id)
-    controller.assert_permissions(OrganizationMemberPermissions.OWNER)
-
-
 @router.get(
     "/{organization_id}/analytics/tickets-sold",
     response_model=TicketsSoldSeries,
@@ -86,7 +75,9 @@ async def get_tickets_sold_series(
 ) -> TicketsSoldSeries:
     """Get tickets sold per day over a rolling window."""
     cache.cache_for(ANALYTICS_TTL, stale_while_revalidate=ANALYTICS_SWR)
-    await _assert_owner(session, user, organization_id)
+
+    controller = await get_organization_controller(session, user, organization_id)
+    controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
     period_end = datetime.now(UTC).date()
     period_start = period_end - timedelta(days=days - 1)
@@ -140,7 +131,9 @@ async def get_best_selling_events(
 ) -> list[BestSellingEvent]:
     """Get the organization's events ordered by tickets sold."""
     cache.cache_for(ANALYTICS_TTL, stale_while_revalidate=ANALYTICS_SWR)
-    await _assert_owner(session, user, organization_id)
+
+    controller = await get_organization_controller(session, user, organization_id)
+    controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
     tickets_sold = count(Ticket.id).label("tickets_sold")
     query = (
@@ -195,7 +188,9 @@ async def get_best_selling_venues(
 ) -> list[BestSellingVenue]:
     """Get the organization's venues ordered by tickets sold."""
     cache.cache_for(ANALYTICS_TTL, stale_while_revalidate=ANALYTICS_SWR)
-    await _assert_owner(session, user, organization_id)
+
+    controller = await get_organization_controller(session, user, organization_id)
+    controller.assert_permissions(OrganizationMemberPermissions.OWNER)
 
     tickets_sold = count(Ticket.id).label("tickets_sold")
     query = (
