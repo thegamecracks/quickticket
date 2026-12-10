@@ -1,3 +1,4 @@
+
 import { Route, Routes } from 'react-router';
 import { Toaster } from './components/Toaster';
 import AccountSettingsPage from './features/account/AccountSettingsPage';
@@ -10,6 +11,7 @@ import EditVenuePage from './features/host/EditVenuePage';
 import EventCreationPage from './features/host/EventCreationPage';
 import MyEventsPage from './features/host/MyEventsPage';
 import MyOrganizationPage from './features/host/MyOrganizationPage';
+import MyVenuesPage from './features/host/MyVenuesPage';
 import OrganizationPage from './features/host/OrganizationPage';
 import VenuePage from './features/host/VenuePage';
 import MyTicketsPage from './features/tickets/MyTicketsPage';
@@ -33,6 +35,7 @@ export default function App() {
           <Route path="checkout/success" element={<OrderConfirmationPage />} />
           <Route path="about" element={<AboutPage />} />
           <Route path="myEvents" element={<MyEventsPage />} />
+          <Route path="myVenues" element={<MyVenuesPage />} />
           <Route path="myOrganization" element={<MyOrganizationPage />} />
           <Route path="createEvent" element={<EventCreationPage />} />
           <Route path="myTickets" element={<MyTicketsPage />} />
