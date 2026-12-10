@@ -51,6 +51,9 @@ export default function Navbar() {
                 <a href="/myOrganization">My Organization</a>
               </li>
               <li>
+                <a href="/myVenues">My Venues</a>
+              </li>
+              <li>
                 <a href="/myTickets">My Tickets</a>
               </li>
               <li>
