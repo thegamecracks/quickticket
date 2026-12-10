@@ -12,6 +12,7 @@ import type { ProfileLocation } from '../../api/model';
 import MapsProvider from '../../components/MapsProvider';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
 import { SkeletonRows } from '../../components/Skeleton';
+import { getActiveLocationId, setActiveLocationId } from '../../lib/activeLocation';
 import { useAuth } from '../../lib/auth';
 
 /** "43.6532, -79.3832" — shown for locations saved before addresses were kept. */
@@ -129,9 +130,16 @@ export default function SavedLocationsCard() {
   const editLocation = useEditProfileLocation({ mutation: { onSuccess: onSaved } });
   const deleteLocation = useDeleteProfileLocation({ mutation: { onSuccess: onSaved } });
 
-  // TODO(#184): the active location drives the starting point when getting
-  // directions to a venue; where it is stored is undecided, so it is local.
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{
+    userId: string;
+    locationId: string;
+  } | null>(null);
+
+  const activeId = user
+    ? selection?.userId === user.id
+      ? selection.locationId
+      : getActiveLocationId(user.id)
+    : null;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ProfileLocation | null>(null);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
@@ -174,7 +182,12 @@ export default function SavedLocationsCard() {
                 className="radio radio-primary radio-sm"
                 aria-label={`Use ${row.display_name} as the active location`}
                 checked={row.id === activeRowId}
-                onChange={() => setActiveId(row.id)}
+                onChange={() => {
+                  if (user) {
+                    setSelection({ userId: user.id, locationId: row.id });
+                    setActiveLocationId(user.id, row.id);
+                  }
+                }}
               />
 
               <div className="min-w-0 flex-1">
@@ -262,10 +275,10 @@ export default function SavedLocationsCard() {
                 data:
                   picked?.coords != null
                     ? {
-                        display_name: displayName,
-                        location_coords: picked.coords,
-                        formatted_address: picked.addressText,
-                      }
+                      display_name: displayName,
+                      location_coords: picked.coords,
+                      formatted_address: picked.addressText,
+                    }
                     : { display_name: displayName },
               },
               {
