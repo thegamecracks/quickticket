@@ -8,19 +8,14 @@ type ViewDirectionsButtonProps = {
   longitude: number;
 };
 
-export default function ViewDirectionsButton({
-  latitude,
-  longitude,
-}: ViewDirectionsButtonProps) {
+export default function ViewDirectionsButton({ latitude, longitude }: ViewDirectionsButtonProps) {
   const { user } = useAuth();
 
   const { data: locations } = useProfileLocations({
     query: { enabled: user != null },
   });
 
-  const savedLocation = user
-    ? getActiveLocation(user.id, locations ?? [])
-    : undefined;
+  const savedLocation = user ? getActiveLocation(user.id, locations ?? []) : undefined;
 
   const [currentLocation, setCurrentLocation] = useState<{
     lat: number;
@@ -43,7 +38,7 @@ export default function ViewDirectionsButton({
 
   const directionsUrl = `https://www.google.com/maps/dir/?${params}`;
 
-  function useCurrentLocation() {
+  function handleUseCurrentLocation() {
     setError('');
 
     if (!navigator.geolocation) {
@@ -72,29 +67,15 @@ export default function ViewDirectionsButton({
   return (
     <div className="mt-3 space-y-2">
       <p className="text-sm text-base-content/70">
-        Starting from: {
-          currentLocation
-            ? 'Current location'
-            : savedLocation?.display_name ?? 'Google Maps default'
-        }
+        Starting from: {currentLocation ? 'Current location' : (savedLocation?.display_name ?? 'Google Maps default')}
       </p>
 
       <div className="flex flex-wrap gap-2">
-        <a
-          href={directionsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn btn-primary"
-        >
+        <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
           View Directions
         </a>
 
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={useCurrentLocation}
-          disabled={loading}
-        >
+        <button type="button" className="btn btn-outline" onClick={handleUseCurrentLocation} disabled={loading}>
           {loading ? 'Getting location...' : 'Use Current Location'}
         </button>
 

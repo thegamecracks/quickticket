@@ -135,11 +135,7 @@ export default function SavedLocationsCard() {
     locationId: string;
   } | null>(null);
 
-  const activeId = user
-    ? selection?.userId === user.id
-      ? selection.locationId
-      : getActiveLocationId(user.id)
-    : null;
+  const activeId = user ? (selection?.userId === user.id ? selection.locationId : getActiveLocationId(user.id)) : null;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ProfileLocation | null>(null);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
@@ -275,10 +271,10 @@ export default function SavedLocationsCard() {
                 data:
                   picked?.coords != null
                     ? {
-                      display_name: displayName,
-                      location_coords: picked.coords,
-                      formatted_address: picked.addressText,
-                    }
+                        display_name: displayName,
+                        location_coords: picked.coords,
+                        formatted_address: picked.addressText,
+                      }
                     : { display_name: displayName },
               },
               {

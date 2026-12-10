@@ -1,7 +1,6 @@
 import type { ProfileLocation } from '../api/model';
 
-const storageKey = (userId: string) =>
-  `quickticket:active-location:${userId}`;
+const storageKey = (userId: string) => `quickticket:active-location:${userId}`;
 
 export function getActiveLocationId(userId: string): string | null {
   try {
@@ -11,10 +10,7 @@ export function getActiveLocationId(userId: string): string | null {
   }
 }
 
-export function setActiveLocationId(
-  userId: string,
-  locationId: string,
-): void {
+export function setActiveLocationId(userId: string, locationId: string): void {
   try {
     localStorage.setItem(storageKey(userId), locationId);
   } catch {
@@ -22,12 +18,8 @@ export function setActiveLocationId(
   }
 }
 
-export function getActiveLocation(
-  userId: string,
-  locations: ProfileLocation[],
-): ProfileLocation | undefined {
+export function getActiveLocation(userId: string, locations: ProfileLocation[]): ProfileLocation | undefined {
   const activeId = getActiveLocationId(userId);
 
-  return locations.find((location) => location.id === activeId)
-    ?? locations[0];
+  return locations.find((location) => location.id === activeId) ?? locations[0];
 }
