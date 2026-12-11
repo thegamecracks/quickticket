@@ -6,6 +6,7 @@ import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
+import ViewDirectionsButton from '../../components/ViewDirectionsButton';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
 import { eventEditPath, eventPath, organizationPath, venuePath } from '../../lib/entityPaths';
@@ -163,7 +164,16 @@ function EventDetailView({ id }: { id: string }) {
                 </span>
               </h3>
               {event.venue.location_coords && (
-                <GoogleMap latitude={event.venue.location_coords?.lat} longitude={event.venue.location_coords?.lng} />
+                <>
+                  <GoogleMap
+                    latitude={event.venue.location_coords.lat}
+                    longitude={event.venue.location_coords.lng}
+                  />
+                  <ViewDirectionsButton
+                    latitude={event.venue.location_coords.lat}
+                    longitude={event.venue.location_coords.lng}
+                  />
+                </>
               )}
             </div>
           </div>
