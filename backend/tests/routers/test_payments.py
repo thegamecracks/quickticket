@@ -112,6 +112,21 @@ async def test_create_checkout(
     assert params["cancel_url"] == f"https://test/events/{event.id}?checkout=canceled"
 
 
+async def test_create_checkout_rejects_session_without_url(
+    client: AsyncClient,
+    stripe_stub: StubStripeGateway,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    event = await create_paid_event(make_session)
+    stripe_stub.checkout_url = None
+
+    response = await _post_checkout(client, event.id, quantity=1)
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "Stripe did not return a checkout URL"}
+    assert stripe_stub.sessions_created == 1
+
+
 async def test_create_checkout_reserves_capacity(
     client: AsyncClient,
     stripe_stub: StubStripeGateway,

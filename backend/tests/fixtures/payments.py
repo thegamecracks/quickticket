@@ -49,6 +49,7 @@ class StubStripeGateway:
         self.created_params: list[Mapping[str, Any]] = []
         self.refunded_payment_intents: list[str] = []
         self.refund_idempotency_keys: list[str | None] = []
+        self.checkout_url: str | None = FAKE_CHECKOUT_SESSION_URL
 
     async def create_checkout_session(self, params: CheckoutSessionParams) -> Session:
         self.sessions_created += 1
@@ -57,7 +58,7 @@ class StubStripeGateway:
             {
                 "id": f"cs_test_{self.sessions_created:04d}",
                 "object": "checkout.session",
-                "url": FAKE_CHECKOUT_SESSION_URL,
+                "url": self.checkout_url,
             },
             FAKE_API_KEY,
         )

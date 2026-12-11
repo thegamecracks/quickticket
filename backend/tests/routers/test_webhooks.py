@@ -316,6 +316,55 @@ async def test_webhook_expires_session(
     assert await _count_tickets(make_session, event.id) == 0
 
 
+async def test_webhook_fails_oversold_free_order_without_refund(
+    client: AsyncClient,
+    auth: AuthController,
+    stripe_stub: StubStripeGateway,
+    make_session: async_sessionmaker[AsyncSession],
+) -> None:
+    """A free order that no longer fits has no PaymentIntent to refund."""
+    event = await create_paid_event(make_session, amount=0, max_attendees=1)
+    first = await _create_pending_order(
+        make_session,
+        auth,
+        event,
+        quantity=1,
+        amount_total=0,
+        stripe_session_id="cs_test_1",
+    )
+    second = await _create_pending_order(
+        make_session,
+        auth,
+        event,
+        quantity=1,
+        amount_total=0,
+        stripe_session_id="cs_test_2",
+    )
+
+    for session_id in ("cs_test_1", "cs_test_2"):
+        response = await _post_webhook(
+            client,
+            stripe_checkout_event(
+                "checkout.session.completed",
+                session_id,
+                amount_total=0,
+                payment_intent=None,
+            ),
+        )
+        assert response.status_code == 200
+
+    async with make_session.begin() as session:
+        first_completed = await session.get(PurchaseOrder, first.id)
+        assert first_completed is not None
+        assert first_completed.status == PurchaseOrderStatus.COMPLETED
+        failed = await session.get(PurchaseOrder, second.id)
+        assert failed is not None
+        assert failed.status == PurchaseOrderStatus.FAILED
+
+    assert await _count_tickets(make_session, event.id) == 1
+    assert stripe_stub.refunded_payment_intents == []
+
+
 async def test_webhook_rejects_invalid_signature(
     client: AsyncClient,
     auth: AuthController,
@@ -372,6 +421,19 @@ async def test_webhook_ignores_unknown_session(
     assert response.json() == {"received": True}
 
 
+async def test_webhook_ignores_unknown_expired_session(
+    client: AsyncClient,
+    stripe_stub: StubStripeGateway,
+) -> None:
+    response = await _post_webhook(
+        client,
+        stripe_checkout_event("checkout.session.expired", "cs_test_unknown"),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"received": True}
+
+
 async def test_webhook_ignores_unhandled_event_type(
     client: AsyncClient,
     auth: AuthController,
@@ -383,12 +445,7 @@ async def test_webhook_ignores_unhandled_event_type(
 
     response = await _post_webhook(
         client,
-        {
-            "id": "evt_other",
-            "object": "event",
-            "type": "payment_intent.succeeded",
-            "data": {"object": {"id": "pi_test_1", "object": "payment_intent"}},
-        },
+        stripe_checkout_event("checkout.session.unknown", "cs_test_1"),
     )
     assert response.status_code == 200
 
