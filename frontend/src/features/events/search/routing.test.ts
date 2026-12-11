@@ -48,6 +48,7 @@ describe('event search routing', () => {
     const next = searchStateToUrl(url, state);
     const parsed = searchStateFromUrl(new URL(next, url));
 
+    expect(new URL(next, url).searchParams.getAll('venue')).toEqual(['Massey Hall', 'Harbourfront Centre']);
     expect(parsed[EVENTS_INDEX].refinementList?.[EVENT_ATTRIBUTES.venueLocation]).toEqual([
       'Massey Hall',
       'Harbourfront Centre',

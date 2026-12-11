@@ -12,7 +12,7 @@ export type EventSearchUiState = Record<string, EventIndexUiState>;
 const SEARCH_PARAM = 'search';
 const SORT_PARAM = 'sort';
 const CATEGORY_PARAM = 'category';
-const LOCATION_PARAM = 'location';
+const VENUE_PARAM = 'venue';
 const FROM_PARAM = 'from';
 const TO_PARAM = 'to';
 const PRICE_MIN_PARAM = 'priceMin';
@@ -50,7 +50,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   const query = params.get(SEARCH_PARAM) ?? '';
   const sort = params.get(SORT_PARAM);
   const categories = params.getAll(CATEGORY_PARAM);
-  const location = params.getAll(LOCATION_PARAM);
+  const locations = params.getAll(VENUE_PARAM);
   const dateRange = parseRange(
     params.has(FROM_PARAM) || params.has(TO_PARAM)
       ? `${params.get(FROM_PARAM) ?? ''}:${params.get(TO_PARAM) ?? ''}`
@@ -64,7 +64,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
 
   const refinementList: Record<string, string[]> = {};
   if (categories.length > 0) refinementList[EVENT_ATTRIBUTES.category] = categories;
-  if (location.length > 0) refinementList[EVENT_ATTRIBUTES.venueLocation] = location;
+  if (locations.length > 0) refinementList[EVENT_ATTRIBUTES.venueLocation] = locations;
 
   const range: Record<string, string> = {};
   if (dateRange) range[EVENT_ATTRIBUTES.startsAt] = rangeString(...dateRange);
@@ -99,8 +99,8 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   next.searchParams.delete(CATEGORY_PARAM);
   for (const category of categories) next.searchParams.append(CATEGORY_PARAM, category);
 
-  next.searchParams.delete(LOCATION_PARAM);
-  for (const location of locations) next.searchParams.append(LOCATION_PARAM, location);
+  next.searchParams.delete(VENUE_PARAM);
+  for (const location of locations) next.searchParams.append(VENUE_PARAM, location);
 
   if (dateRange) {
     if (dateRange[0] !== undefined) next.searchParams.set(FROM_PARAM, String(dateRange[0]));

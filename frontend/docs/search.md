@@ -34,7 +34,7 @@ flowchart LR
 | `src/lib/search.ts`                              | `useSearchClient()`: reads the config, keeps one adapter per config |
 | `features/events/EventsPage.tsx`                 | picks search or feed, remounts search on retry, owns the notice     |
 | `features/events/search/EventSearch.tsx`         | `InstantSearch`, search, filters, sorting, and the offline watcher  |
-| `features/events/search/EventFilters.tsx`        | category, location, date, and price refinements                     |
+| `features/events/search/EventFilters.tsx`        | category, venue location, date, and price refinements               |
 | `features/events/search/EventSort.tsx`           | time/price sorting                                                  |
 | `features/events/search/EventSearchResults.tsx`  | infinite hits, and Meilisearch's own errors shown inline            |
 | `features/events/search/routing.ts`              | search, filter, and sort state in the address bar                   |
@@ -59,8 +59,9 @@ The details that are easy to undo by accident:
 - Ordering is the index name, not a parameter. `@meilisearch/instant-meilisearch`
   ignores Algolia's `sortBy`, so the page switches among `events` and
   attribute-suffixed indexes for relevance, newest, event time, and price.
-- Category, location, date, and price filters are InstantSearch refinements.
-  Location uses the searchable venue location as a filterable facet.
+- Category, venue location, date, and price filters are InstantSearch
+  refinements. Venue location filters on the searchable `venue.location_name`
+  facet.
 - `PAGE_SIZE` is passed as `hitsPerPage`, and the adapter requests one hit more
   so it can tell whether another page exists.
 
@@ -133,7 +134,7 @@ cd frontend && bun run dev
 | Nonsense query                           | "No events found."                                            |
 | Reset button                             | Query cleared, newest first again                             |
 | Category checkboxes                      | Only events in the selected categories remain                 |
-| Location search                          | Only events at matching venue/city values remain              |
+| Venue location search                    | Only events at matching venue/city values remain              |
 | Date range                               | Only events starting within the inclusive range remain        |
 | Price tiers                              | Only events in the selected cents-based tier remain           |
 | Sort by event time or price              | Hits reorder by the selected attribute and direction          |

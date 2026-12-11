@@ -49,7 +49,7 @@ function CategoryFilter() {
   );
 }
 
-function LocationFilter() {
+function VenueLocationFilter() {
   const { uiState } = useInstantSearch<EventSearchUiState>();
   const [query, setQuery] = useState('');
   const { items, refine, searchForItems } = useRefinementList({
@@ -66,11 +66,11 @@ function LocationFilter() {
 
   return (
     <fieldset>
-      <legend className="mb-3 text-sm font-semibold">Location</legend>
+      <legend className="mb-3 text-sm font-semibold">Venue location</legend>
       <input
         type="search"
         className="input input-bordered w-full"
-        placeholder="Search venues or cities"
+        placeholder="Search venue locations or cities"
         value={query}
         onChange={(event) => updateQuery(event.target.value)}
         onFocus={() => searchForItems(query)}
@@ -83,7 +83,7 @@ function LocationFilter() {
               type="button"
               className="badge badge-primary gap-1"
               onClick={() => refine(location)}
-              aria-label={`Remove ${location} location filter`}
+              aria-label={`Remove ${location} venue location filter`}
             >
               {location}
               <span aria-hidden="true">x</span>
@@ -235,7 +235,7 @@ export default function EventFilters() {
       </div>
       <div className="space-y-6">
         <DateRangeFilter key={`date-${resetVersion}`} />
-        <LocationFilter key={`location-${resetVersion}`} />
+        <VenueLocationFilter key={`venue-${resetVersion}`} />
         <PriceTierFilter />
         <CategoryFilter />
       </div>
