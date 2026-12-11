@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   useClearRefinements,
   useInstantSearch,
+  useNumericMenu,
   useRange,
   useRefinementList,
   useSearchBox,
@@ -13,7 +14,6 @@ import {
   epochToDateInput,
   mergeSelectedFacetValues,
   PRICE_TIERS,
-  priceTierForRange,
 } from './filters';
 import type { EventSearchUiState } from './routing';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
@@ -181,24 +181,33 @@ function DateRangeFilter({ error, setError }: DateRangeFilterProps) {
   );
 }
 
+/**
+ * The price tiers. `useNumericMenu` is built for fixed ranges: it refines with
+ * the tier's own bounds instead of validating them against facet statistics
+ * (which made every tier above the current results' top price a no-op), and it
+ * reports `isRefined` from the actual refinements, so the selected radio stays
+ * checked.
+ */
 function PriceTierFilter() {
-  const { start, refine } = useRange({ attribute: EVENT_ATTRIBUTES.ticketPrice, precision: 0 });
-  const selected = priceTierForRange(start[0], start[1]);
+  const { items, refine } = useNumericMenu({
+    attribute: EVENT_ATTRIBUTES.ticketPrice,
+    items: PRICE_TIERS.map(({ label, min, max }) => ({ label, start: min, end: max })),
+  });
 
   return (
     <fieldset>
       <legend className="mb-3 text-sm font-semibold">Price Tier</legend>
       <div className="space-y-2">
-        {PRICE_TIERS.map((tier) => (
-          <label key={tier.id} className="flex cursor-pointer items-center gap-3 text-sm">
+        {items.map((item) => (
+          <label key={item.label} className="flex cursor-pointer items-center gap-3 text-sm">
             <input
               type="radio"
               name="price-tier"
               className="radio radio-sm"
-              checked={selected === tier.id}
-              onChange={() => refine([tier.min, tier.max])}
+              checked={item.isRefined}
+              onChange={() => refine(item.value)}
             />
-            {tier.label}
+            {item.label}
           </label>
         ))}
       </div>

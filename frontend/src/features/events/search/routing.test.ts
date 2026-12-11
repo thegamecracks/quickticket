@@ -15,6 +15,8 @@ describe('event search routing', () => {
         },
         range: {
           [EVENT_ATTRIBUTES.startsAt]: `${dateInputToEpoch('2026-01-10')}:${endDateInputToEpoch('2026-03-14')}`,
+        },
+        numericMenu: {
           [EVENT_ATTRIBUTES.ticketPrice]: '2500:5000',
         },
       },
@@ -48,6 +50,23 @@ describe('event search routing', () => {
     const parsed = searchStateFromUrl(url);
 
     expect(parsed[EVENTS_INDEX].range?.[EVENT_ATTRIBUTES.startsAt]).toBe(`${dateInputToEpoch('2026-01-10')}:`);
+  });
+
+  test('round-trips a single-bounded price tier', () => {
+    const url = new URL('https://quickticket.test/events?priceMin=5001');
+    const parsed = searchStateFromUrl(url);
+
+    expect(parsed[EVENTS_INDEX].numericMenu?.[EVENT_ATTRIBUTES.ticketPrice]).toBe('5001:');
+    expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMin')).toBe('5001');
+  });
+
+  test('round-trips an exact price tier through the equality form', () => {
+    const url = new URL('https://quickticket.test/events?priceMin=0&priceMax=0');
+    const parsed = searchStateFromUrl(url);
+
+    expect(parsed[EVENTS_INDEX].numericMenu?.[EVENT_ATTRIBUTES.ticketPrice]).toBe('0');
+    expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMin')).toBe('0');
+    expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMax')).toBe('0');
   });
 
   test('uses the existing default ordering for a query or empty search', () => {
@@ -86,5 +105,6 @@ describe('event search routing', () => {
 
     expect(parsed[EVENTS_INDEX].sortBy).toBe(NEWEST_FIRST_INDEX);
     expect(parsed[EVENTS_INDEX].range).toBeUndefined();
+    expect(parsed[EVENTS_INDEX].numericMenu).toBeUndefined();
   });
 });

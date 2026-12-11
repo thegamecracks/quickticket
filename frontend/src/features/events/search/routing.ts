@@ -10,6 +10,7 @@ type EventIndexUiState = {
   sortBy?: string;
   refinementList?: Record<string, string[]>;
   range?: Record<string, string>;
+  numericMenu?: Record<string, string>;
 };
 
 export type EventSearchUiState = Record<string, EventIndexUiState>;
@@ -74,6 +75,28 @@ function rangeString(min: number | undefined, max: number | undefined): string {
   return `${min ?? ''}:${max ?? ''}`;
 }
 
+/**
+ * The `numericMenu` value for a price range. An exact range (`0` to `0`, the
+ * free tier) uses the widget's equality form `"0"`; every other range uses
+ * `"min:max"`, with empty sides for open-ended tiers.
+ */
+function priceRangeToMenuValue(range: [number | undefined, number | undefined]): string | undefined {
+  const [min, max] = range;
+  if (min === undefined && max === undefined) return undefined;
+  if (min !== undefined && min === max) return String(min);
+  return rangeString(min, max);
+}
+
+/** The price range a `numericMenu` value stands for: `"0"` is exact, `"min:max"` is bounded. */
+function menuValueToPriceRange(value: string): [number | undefined, number | undefined] | undefined {
+  if (!value) return undefined;
+  if (!value.includes(':')) {
+    const exact = Number(value);
+    return Number.isFinite(exact) ? [exact, exact] : undefined;
+  }
+  return parseRange(value);
+}
+
 function readDateRange(params: URLSearchParams): [number | undefined, number | undefined] | undefined {
   const from = params.has(FROM_PARAM) ? dateInputToEpoch(params.get(FROM_PARAM) ?? '') : undefined;
   const to = params.has(TO_PARAM) ? endDateInputToEpoch(params.get(TO_PARAM) ?? '') : undefined;
@@ -111,7 +134,10 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
 
   const range: Record<string, string> = {};
   if (dateRange) range[EVENT_ATTRIBUTES.startsAt] = rangeString(...dateRange);
-  if (priceRange) range[EVENT_ATTRIBUTES.ticketPrice] = rangeString(...priceRange);
+
+  const numericMenu: Record<string, string> = {};
+  const priceMenuValue = priceRange ? priceRangeToMenuValue(priceRange) : undefined;
+  if (priceMenuValue) numericMenu[EVENT_ATTRIBUTES.ticketPrice] = priceMenuValue;
 
   const state: EventIndexUiState = {
     query,
@@ -119,6 +145,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   };
   if (Object.keys(refinementList).length > 0) state.refinementList = refinementList;
   if (Object.keys(range).length > 0) state.range = range;
+  if (Object.keys(numericMenu).length > 0) state.numericMenu = numericMenu;
 
   return { [EVENTS_INDEX]: state };
 }
@@ -131,7 +158,7 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   const categories = state.refinementList?.[EVENT_ATTRIBUTES.category] ?? [];
   const locations = state.refinementList?.[EVENT_ATTRIBUTES.venueLocation] ?? [];
   const dateRange = parseRange(state.range?.[EVENT_ATTRIBUTES.startsAt] ?? null);
-  const priceRange = parseRange(state.range?.[EVENT_ATTRIBUTES.ticketPrice] ?? null);
+  const priceRange = menuValueToPriceRange(state.numericMenu?.[EVENT_ATTRIBUTES.ticketPrice] ?? '');
 
   if (query) next.searchParams.set(SEARCH_PARAM, query);
   else next.searchParams.delete(SEARCH_PARAM);

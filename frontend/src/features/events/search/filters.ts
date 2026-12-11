@@ -19,23 +19,20 @@ export function mergeSelectedFacetValues(items: FacetItem[], selected: string[])
 }
 
 export type PriceTier = {
-  id: 'any' | 'free' | 'under-25' | '25-50' | '50-plus';
   label: string;
+  /** The tier's lower bound in cents, or `undefined` for "any price". */
   min?: number;
+  /** The tier's upper bound in cents, or `undefined` for an open-ended tier. */
   max?: number;
 };
 
 export const PRICE_TIERS: readonly PriceTier[] = [
-  { id: 'any', label: 'Any Price' },
-  { id: 'free', label: 'Free Events', min: 0, max: 0 },
-  { id: 'under-25', label: 'Under $25', min: 1, max: 2499 },
-  { id: '25-50', label: '$25-$50', min: 2500, max: 5000 },
-  { id: '50-plus', label: '$50+', min: 5001 },
+  { label: 'Any Price' },
+  { label: 'Free Events', min: 0, max: 0 },
+  { label: 'Under $25', min: 1, max: 2499 },
+  { label: '$25-$50', min: 2500, max: 5000 },
+  { label: '$50+', min: 5001 },
 ];
-
-export function priceTierForRange(min: number | undefined, max: number | undefined): PriceTier['id'] {
-  return PRICE_TIERS.find((tier) => tier.min === min && tier.max === max)?.id ?? 'any';
-}
 
 export function dateInputToEpoch(value: string): number | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
