@@ -25,4 +25,11 @@ describe('event filter helpers', () => {
     expect(dateInputToEpoch('2026-02-30')).toBeUndefined();
     expect(endDateInputToEpoch('not-a-date')).toBeUndefined();
   });
+
+  test('treats unrefined range bounds as empty date inputs', () => {
+    expect(epochToDateInput(undefined)).toBe('');
+    expect(epochToDateInput(Number.NEGATIVE_INFINITY)).toBe('');
+    expect(epochToDateInput(Number.POSITIVE_INFINITY)).toBe('');
+    expect(epochToDateInput(Number.NaN)).toBe('');
+  });
 });

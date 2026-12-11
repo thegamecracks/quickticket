@@ -42,7 +42,8 @@ export function endDateInputToEpoch(value: string): number | undefined {
 }
 
 export function epochToDateInput(value: number | undefined): string {
-  if (value === undefined) return '';
+  // `useRange` reports unrefined bounds as ±Infinity, not `undefined`.
+  if (value === undefined || !Number.isFinite(value)) return '';
 
   const date = new Date(value * 1000);
   const year = date.getFullYear();
