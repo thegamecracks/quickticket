@@ -8,7 +8,7 @@ from fastapi import FastAPI, Response
 from fastapi.datastructures import State
 from httpx2 import AsyncClient
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.sql.functions import count
 
 from quickticket.dependencies.auth import get_user
@@ -156,3 +156,16 @@ async def test_get_async_session_returns_aware_datetimes(
         assert user is not None
         # The TZDateTime converter coerces the database's naive timestamps.
         assert user.created_at.tzinfo is not None
+
+
+async def test_postgres_sessionmaker_is_bound_to_the_engine() -> None:
+    engine = create_async_engine("postgresql+psycopg://user:pass@localhost:5432/quickticket")
+    try:
+        generator = get_async_sessionmaker(engine)
+        sessionmaker = await anext(generator)
+        await generator.aclose()
+
+        session = sessionmaker()
+        assert session.bind is engine
+    finally:
+        await engine.dispose()

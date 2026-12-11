@@ -2,11 +2,12 @@
 
 from io import BytesIO
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid7
 
 import pytest
 from fastapi import UploadFile
-from fastapi.datastructures import Headers
+from fastapi.datastructures import Headers, State
 from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
@@ -17,7 +18,7 @@ from quickticket.dependencies.images import (
     ImageService,
     _build_storage_object_upsert,
 )
-from quickticket.dependencies.store import Store
+from quickticket.dependencies.store import Store, get_object_store
 from quickticket.models import (
     MimeType,
     Organization,
@@ -25,6 +26,7 @@ from quickticket.models import (
     OrganizationMemberPermissions,
     StorageObject,
     StorageObjectID,
+    StorageProviderID,
     User,
     Venue,
 )
@@ -246,3 +248,56 @@ def test_max_dimensions_fit_pillow_pixel_limit() -> None:
     max_pixels = Image.MAX_IMAGE_PIXELS
     assert max_pixels is not None
     assert MAX_DIMENSIONS[0] * MAX_DIMENSIONS[1] <= max_pixels
+
+
+async def test_image_service_get_url_signs_the_object_key(
+    make_session: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    s3_settings = settings.model_copy(
+        update={
+            "s3": S3Settings(
+                url="s3://quickticket",
+                region="us-east-1",
+                access_key="test-access-key",
+                secret_key="test-secret-key",  # noqa: S106
+            ),
+        },
+    )
+    store = await get_object_store(settings=s3_settings, state=State())
+    images = ImageService(make_session=make_session, settings=s3_settings, store=store)
+    obj = StorageObject(
+        storage_provider_id=StorageProviderID(uuid7()),
+        object_key="banners/x.jpg",
+        filename="x.jpg",
+        filesize=4,
+        mime_type=MimeType("image/jpeg"),
+    )
+
+    url = await images.get_url(obj)
+
+    parsed = urlparse(url)
+    query = parse_qs(parsed.query)
+    assert parsed.path == "/quickticket/banners/x.jpg"
+    assert query["X-Amz-Expires"] == ["600"]
+    assert "X-Amz-Signature" in query
+
+
+async def test_image_service_get_returns_stored_bytes(
+    make_session: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    store: Store,
+) -> None:
+    images = ImageService(make_session=make_session, settings=settings, store=store)
+    obj = StorageObject(
+        storage_provider_id=StorageProviderID(uuid7()),
+        object_key="banners/get.jpg",
+        filename="get.jpg",
+        filesize=4,
+        mime_type=MimeType("image/jpeg"),
+    )
+    await store.put_async(obj.object_key, b"data")
+
+    result = await images.get(obj)
+
+    assert bytes(await result.bytes_async()) == b"data"

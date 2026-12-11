@@ -1,17 +1,30 @@
 """Tests for application middleware and exception handling."""
 
+import logging
+import sys
 from collections.abc import AsyncGenerator
 from http.cookies import SimpleCookie
+from pathlib import Path
 from typing import NoReturn
 
 import pytest
 from asgi_lifespan import LifespanManager
-from fastapi import FastAPI, Response
+from cryptography.fernet import Fernet
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import RedirectResponse
 from httpx2 import ASGITransport, AsyncClient, Response as HTTPResponse
+from pydantic import Secret
 
+from quickticket.app import (
+    add_profiling_middleware,
+    app as create_production_app,
+    create_app_for_dependency_injection,
+    preserve_headers,
+)
 from quickticket.dependencies.auth import get_user
-from quickticket.errors import ForcedResponse
+from quickticket.dependencies.db import AsyncEngineFactory, engine_factory
+from quickticket.errors import EntityNotFound, ForcedResponse, ORMEntityNotFound
+from quickticket.models import Venue
 from quickticket.settings import (
     FrontendSettings,
     LogSettings,
@@ -62,6 +75,25 @@ def probe_app() -> FastAPI:
         response.headers["X-Shared"] = "same"
         response.headers["X-Temp-Only"] = "temp"
         return Response(headers={"X-Shared": "same"})
+
+    @app.get("/probe/same-response")
+    async def same_response(response: Response) -> Response:
+        """Simulate a route that returns FastAPI's temporary response object."""
+        response.status_code = 200
+        response.headers["X-Temp-Only"] = "temp"
+        return response
+
+    @app.get("/probe/entity-not-found", response_model=None)
+    async def entity_not_found() -> NoReturn:
+        raise EntityNotFound("entity is invalid")
+
+    @app.get("/probe/orm-missing-ident", response_model=None)
+    async def orm_missing_ident() -> NoReturn:
+        raise ORMEntityNotFound(Venue, ())
+
+    @app.get("/probe/orm-not-found/{slug}", response_model=None)
+    async def orm_not_found(slug: str) -> NoReturn:
+        raise ORMEntityNotFound(Venue, slug)
 
     return app
 
@@ -225,3 +257,181 @@ async def test_unsafe_request_with_wrong_csrf_token_is_rejected(
     )
 
     assert response.status_code == 403
+
+
+async def test_preserve_headers_returns_temporary_response_unchanged(
+    middleware_client: AsyncClient,
+) -> None:
+    response = await middleware_client.get("/probe/same-response")
+
+    assert response.status_code == 200
+    assert response.headers.get_list("x-temp-only") == ["temp"]
+
+
+async def test_entity_not_found_returns_400(
+    middleware_client: AsyncClient,
+) -> None:
+    response = await middleware_client.get("/probe/entity-not-found")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "entity is invalid"}
+
+
+async def test_orm_entity_not_found_without_ident_returns_400(
+    middleware_client: AsyncClient,
+) -> None:
+    response = await middleware_client.get("/probe/orm-missing-ident")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Venue not found: ()"}
+
+
+async def test_orm_entity_not_found_with_non_uuid_path_param_returns_404(
+    middleware_client: AsyncClient,
+) -> None:
+    response = await middleware_client.get("/probe/orm-not-found/my-slug")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Venue not found: my-slug"}
+
+
+@pytest.fixture(scope="session")
+def profiling_app() -> FastAPI:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(builtin=False),
+        log=LogSettings(debug=False, profiling=True),
+        openapi=OpenAPISettings(url=None),
+    )
+    app = create_base_app(settings)
+    app.dependency_overrides[get_user] = lambda: None
+    return app
+
+
+@pytest.fixture
+async def profiling_client(profiling_app: FastAPI) -> AsyncGenerator[AsyncClient]:
+    async with (
+        LifespanManager(profiling_app),
+        AsyncClient(
+            transport=ASGITransport(profiling_app),
+            base_url="http://localhost",
+        ) as client,
+    ):
+        yield client
+
+
+async def test_profile_query_returns_profiler_html(
+    profiling_client: AsyncClient,
+) -> None:
+    response = await profiling_client.get("/probe/missing?profile=1")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "pyinstrument" in response.text.lower()
+
+
+async def test_request_without_profile_query_is_not_profiled(
+    profiling_client: AsyncClient,
+) -> None:
+    response = await profiling_client.get("/probe/missing")
+
+    assert response.status_code == 404
+
+
+def test_add_profiling_middleware_without_pyinstrument(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "pyinstrument", None)
+    application = create_base_app()
+    middleware_count = len(application.user_middleware)
+
+    add_profiling_middleware(application)
+
+    assert len(application.user_middleware) == middleware_count
+
+
+def test_app_factory_builds_the_application(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    root = logging.getLogger()
+    level = root.level
+    handlers = root.handlers[:]
+    try:
+        application = create_production_app()
+    finally:
+        root.setLevel(level)
+        root.handlers[:] = handlers
+
+    assert application.title == "QuickTicket"
+    assert application.openapi_url == "/api/openapi.json"
+
+
+async def test_create_app_for_dependency_injection_installs_engine_args() -> None:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(builtin=False),
+        log=LogSettings(debug=False, profiling=False),
+        openapi=OpenAPISettings(url=None),
+        security=SecuritySettings(allowed_hosts=["*"]),
+    )
+
+    async with create_app_for_dependency_injection(
+        settings,
+        engine_args={"pool_size": 1},
+    ) as application:
+        factory = application.dependency_overrides[engine_factory]
+        assert isinstance(factory, AsyncEngineFactory)
+        assert factory.engine_args == {"pool_size": 1}
+
+
+def test_create_app_with_secure_secrets_skips_insecure_warnings(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(builtin=False),
+        log=LogSettings(debug=False, profiling=False),
+        openapi=OpenAPISettings(url=None),
+        security=SecuritySettings(
+            allowed_hosts=["*"],
+            session_secret="a-secure-session-secret",  # noqa: S106
+            cookie_encryption_secrets=[Secret(Fernet.generate_key().decode())],
+            csrf_secret="insecure-test-csrf-secret",  # noqa: S106
+        ),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="quickticket.app"):
+        create_base_app(settings)
+
+    messages = [record.message for record in caplog.records]
+    assert "session_secret not set, using insecure hardcoded value" not in messages
+    assert "cookie_encryption_secrets not set, using insecure hardcoded value" not in messages
+    assert "csrf_secret not set, using insecure hardcoded value" in messages
+
+
+async def test_preserve_headers_returns_response_object_unchanged() -> None:
+    request = Request(
+        {"type": "http", "method": "GET", "path": "/", "headers": []},
+    )
+    response = Response()
+    request.state.temp_response = response
+
+    async def call_next(_: Request) -> Response:
+        return response
+
+    assert await preserve_headers(request, call_next) is response
+
+
+async def test_create_app_for_dependency_injection_without_engine_args() -> None:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(builtin=False),
+        log=LogSettings(debug=False, profiling=False),
+        openapi=OpenAPISettings(url=None),
+        security=SecuritySettings(allowed_hosts=["*"]),
+    )
+
+    async with create_app_for_dependency_injection(settings) as application:
+        assert engine_factory not in application.dependency_overrides

@@ -41,9 +41,15 @@ _Avoid_: Staff, admin, member account
 
 **Venue**:
 A place where an organization holds events, presented publicly under its own
-name, description, category, and images. A venue without coordinates is
-virtual.
+name, description, category, and images. A venue's **Location** is where it
+physically is; a venue without one is virtual.
 _Avoid_: Location, space, place
+
+**Location**:
+A point on the map, described by coordinates and, for a physical place, a name
+or address. A **Venue** has the location it physically sits at; a **Saved
+location** is a **Location** a **User** keeps for later use.
+_Avoid_: Place, spot, position
 
 **Event**:
 A single scheduled happening at one venue, with a start and end time, a
@@ -116,7 +122,7 @@ _Avoid_: Update, broadcast, notification
 ### Discovery
 
 **Saved location**:
-A set of coordinates a user names and keeps so that they can later sort
+A **Location** a **User** names and keeps so that they can later sort
 **Event**s by proximity to it, usually a home address or a friend's address.
 _Avoid_: Address, home address, favorite location
 

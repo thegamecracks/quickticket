@@ -16,6 +16,7 @@ from quickticket.search import (
     SEARCH_KEY_NAME,
     SEARCH_KEY_UID,
     SearchIndexError,
+    SearchKeyError,
     SearchKeySpec,
 )
 from quickticket.search.backends import SearchInvalidResponse
@@ -196,3 +197,21 @@ async def test_provision_search_indexes_reports_an_index_that_is_not_ready() -> 
     provisioner = make_provisioner(fake)
     with pytest.raises(SearchIndexError, match="init-indexes"):
         await provisioner.indexes()
+
+
+class LostKeyBackend(FakeSearchBackend):
+    """Report every creation as lost without storing the key."""
+
+    async def create_key(self, spec: SearchKeySpec) -> bool:
+        self.calls.append(("create_key", spec))
+        return False
+
+
+async def test_provision_search_key_raises_when_created_key_disappears() -> None:
+    fake = LostKeyBackend()
+
+    provisioner = make_provisioner(fake)
+    with pytest.raises(SearchKeyError, match="disappeared while provisioning"):
+        await provisioner.key()
+
+    assert [call[0] for call in fake.calls] == ["get_key", "create_key", "get_key"]

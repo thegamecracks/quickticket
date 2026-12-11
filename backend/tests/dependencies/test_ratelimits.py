@@ -8,12 +8,15 @@ from fastapi.datastructures import State
 from limits import RateLimitItem, WindowStats, parse
 from limits.aio.storage import MemoryStorage
 from starlette.requests import Request
+from starlette.responses import Response
 
 from quickticket.dependencies.ratelimits import (
     RateLimitRule,
     _create_ratelimit_headers,
+    apply_request_limit,
     get_limits_strategy,
     get_ratelimit_rules,
+    get_request_identifier,
     get_request_limits,
 )
 
@@ -139,3 +142,24 @@ async def test_production_rules_add_limits_for_route(
 
     assert limits - GENERAL_LIMITS == expected
     assert limits >= GENERAL_LIMITS
+
+
+async def test_request_identifier_without_client_returns_empty() -> None:
+    identifier = await get_request_identifier(make_request("GET", "/"), user=None)
+
+    assert identifier == ("",)
+
+
+async def test_apply_request_limit_without_limits_returns_no_headers(
+    state: State,
+) -> None:
+    strategy = await get_limits_strategy(state=state, storage=MemoryStorage())
+
+    headers = await apply_request_limit(
+        strategy=strategy,
+        limits=(),
+        identifier=("",),
+        response=Response(),
+    )
+
+    assert headers == {}

@@ -11,6 +11,24 @@ export const EVENTS_INDEX = 'events';
  * name instead.
  */
 export const NEWEST_FIRST_INDEX = `${EVENTS_INDEX}:created_at:desc`;
+export const STARTS_SOONEST_INDEX = `${EVENTS_INDEX}:starts_at:asc`;
+export const PRICE_LOW_TO_HIGH_INDEX = `${EVENTS_INDEX}:ticket_price.amount:asc`;
+export const PRICE_HIGH_TO_LOW_INDEX = `${EVENTS_INDEX}:ticket_price.amount:desc`;
+
+export const SORT_OPTIONS: { label: string; value: string }[] = [
+  { label: 'Relevance', value: EVENTS_INDEX },
+  { label: 'Newest first', value: NEWEST_FIRST_INDEX },
+  { label: 'Starts soonest', value: STARTS_SOONEST_INDEX },
+  { label: 'Price: low to high', value: PRICE_LOW_TO_HIGH_INDEX },
+  { label: 'Price: high to low', value: PRICE_HIGH_TO_LOW_INDEX },
+];
+
+/** The document paths the event search refines and ranges on. */
+export const EVENT_ATTRIBUTES = {
+  category: 'category',
+  startsAt: 'starts_at',
+  ticketPrice: 'ticket_price.amount',
+} as const;
 
 /**
  * The subset of an `events` index document the results list needs. Unlike

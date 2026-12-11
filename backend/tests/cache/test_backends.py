@@ -9,6 +9,7 @@ import aiosqlite
 import pytest
 from fastapi.datastructures import State
 from redis.asyncio import Redis
+from redis.asyncio.connection import SSLConnection
 
 from quickticket.cache import Cache, RedisCache, SQLiteCache
 from quickticket.dependencies.cache import get_cache
@@ -32,6 +33,12 @@ async def test_sqlite_cache() -> None:
             await cache.set("a", "Hello world!")
             assert await cache.pop("a") == "Hello world!"
             assert await cache.get("a") is None
+            assert await cache.pop("a") is None
+            assert await cache.delete("a") is False
+
+            await cache.set("b", "Hello world!")
+            assert await cache.delete("b") is True
+            assert await cache.get("b") is None
 
     assert isinstance(cache, SQLiteCache)
     with pytest.raises(ValueError, match="no active connection"):
@@ -80,3 +87,82 @@ async def test_cache_rejects_expiry_under_one_second(backend: str, expiry: timed
 
     # Validation runs before the backend is touched, whichever call it would use.
     assert client.mock_calls == []
+
+
+async def test_redis_cache_adapter() -> None:
+    client = AsyncMock(spec=Redis)
+    client.get = AsyncMock(return_value="value")
+    client.set = AsyncMock()
+    client.delete = AsyncMock(return_value=1)
+    client.getdel = AsyncMock(return_value=None)
+    cache = RedisCache(cast(Redis, client))
+
+    async with cache as entered:
+        assert entered is cache
+        assert await cache.get("a") == "value"
+        await cache.set("a", "value", expiry=timedelta(seconds=5))
+        assert await cache.delete("a") is True
+        assert await cache.pop("a") is None
+
+    client.get.assert_awaited_once_with("a")
+    client.set.assert_awaited_once_with("a", "value", ex=timedelta(seconds=5))
+    client.delete.assert_awaited_once_with("a")
+    client.getdel.assert_awaited_once_with("a")
+
+
+async def test_redis_cache_delete_reports_missing_key() -> None:
+    client = AsyncMock(spec=Redis)
+    client.delete = AsyncMock(return_value=0)
+    cache = RedisCache(cast(Redis, client))
+
+    assert await cache.delete("missing") is False
+
+
+async def test_get_cache_uses_redis_url() -> None:
+    async with AsyncExitStack() as stack:
+        cache = await get_cache(
+            state=State(),
+            stack=stack,
+            settings=Settings(
+                _env_file=None,
+                cache=CacheSettings(url="rediss://user:pass@localhost:6379/0"),
+            ),
+        )
+
+        assert isinstance(cache, RedisCache)
+        kwargs = cache.client.connection_pool.connection_kwargs
+        assert kwargs["host"] == "localhost"
+        assert kwargs["port"] == 6379
+        assert kwargs["username"] == "user"
+        assert kwargs["password"] == "pass"  # noqa: S105
+        assert cache.client.connection_pool.connection_class is SSLConnection
+        assert kwargs["decode_responses"] is True
+
+
+async def test_get_cache_rejects_unsupported_scheme() -> None:
+    async with AsyncExitStack() as stack:
+        with pytest.raises(ValueError, match="Unsupported url scheme for cache: memory"):
+            await get_cache(
+                state=State(),
+                stack=stack,
+                settings=Settings(
+                    _env_file=None,
+                    cache=CacheSettings(url="memory:///"),
+                ),
+            )
+
+
+async def test_get_cache_reuses_backend_from_state() -> None:
+    state = State()
+    cached = cast(Cache, object())
+    state.cache = cached
+
+    async with AsyncExitStack() as stack:
+        assert (
+            await get_cache(
+                state=state,
+                stack=stack,
+                settings=Settings(_env_file=None),
+            )
+            is cached
+        )

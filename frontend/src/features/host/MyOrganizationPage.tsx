@@ -5,7 +5,14 @@ import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
-import { eventEditPath, eventPath, organizationEditPath, venueEditPath, venuePath } from '../../lib/entityPaths';
+import {
+  eventEditPath,
+  eventPath,
+  organizationAnalyticsPath,
+  organizationEditPath,
+  venueEditPath,
+  venuePath,
+} from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { isAdministrator } from '../../lib/organizations';
 import { usePageTitle } from '../../lib/usePageTitle';
@@ -93,6 +100,13 @@ function MyOrganizationView({ organizationId }: { organizationId: string }) {
       }
     >
       <div className="space-y-10">
+        <div>
+          <Link to={organizationAnalyticsPath(org)} className="btn btn-outline btn-primary">
+            View analytics
+          </Link>
+        </div>
+
+        {/* Venues */}
         <section className="space-y-4">
           <h2 className="text-lg font-semibold">Venues</h2>
 

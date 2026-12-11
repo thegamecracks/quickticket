@@ -1,31 +1,31 @@
 import type { InstantMeiliSearchInstance } from '@meilisearch/instant-meilisearch';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Configure, InstantSearch, SearchBox, useInstantSearch, useSearchBox, useSortBy } from 'react-instantsearch';
+import MapsProvider from '../../../components/MapsProvider';
 import { PAGE_SIZE } from '../../../lib/pagination';
+import EventFilters from './EventFilters';
 import EventSearchResults from './EventSearchResults';
+import EventSort from './EventSort';
 import { getSearchApiErrorMessage } from './errors';
-import { searchRouting } from './routing';
-import { EVENTS_INDEX, NEWEST_FIRST_INDEX } from './types';
-
-/** The index names are the only sort values the adapter understands. */
-const SORT_OPTIONS = [
-  { label: 'Relevance', value: EVENTS_INDEX },
-  { label: 'Newest first', value: NEWEST_FIRST_INDEX },
-];
+import { defaultSort, searchRouting } from './routing';
+import { EVENTS_INDEX, SORT_OPTIONS } from './types';
 
 /**
  * Keeps the ordering in step with the query: newest first while the box is
- * empty, relevance once there is something to rank. Sorting means switching
- * index names, so this is the headless `useSortBy` widget rather than a
- * `sortBy` search parameter.
+ * empty, relevance once there is something to rank. It only follows the
+ * derived default while the current sort is still that default, so an explicit
+ * choice in the sort menu is never overridden. An explicit choice equal to the
+ * derived default is indistinguishable from it, and the URL omits it too.
  */
 function SearchOrdering() {
   const { query } = useSearchBox();
   const { currentRefinement, refine } = useSortBy({ items: SORT_OPTIONS });
+  const autoSort = useRef(defaultSort(query));
 
   useEffect(() => {
-    const target = query.trim() ? EVENTS_INDEX : NEWEST_FIRST_INDEX;
-    if (currentRefinement !== target) refine(target);
+    const next = defaultSort(query);
+    if (currentRefinement === autoSort.current) refine(next);
+    autoSort.current = next;
   }, [query, currentRefinement, refine]);
 
   return null;
@@ -77,7 +77,19 @@ export default function EventSearch({ searchClient, onUnavailable }: EventSearch
           loadingIndicator: 'flex items-center px-2',
         }}
       />
-      <EventSearchResults />
+      <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <aside>
+          <MapsProvider libraries={['places']}>
+            <EventFilters />
+          </MapsProvider>
+        </aside>
+        <section className="min-w-0">
+          <div className="mb-5 flex justify-end">
+            <EventSort />
+          </div>
+          <EventSearchResults />
+        </section>
+      </div>
     </InstantSearch>
   );
 }

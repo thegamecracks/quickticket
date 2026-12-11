@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from fastapi import HTTPException
 from fastapi.datastructures import State
 from obstore.store import MemoryStore, S3Store
 
@@ -147,3 +148,43 @@ async def test_s3_custom_endpoint_does_not_double_the_bucket_path() -> None:
         ("POST", "/quickticket?delete"),
         ("GET", "/quickticket?list-type=2"),
     ]
+
+
+async def test_get_object_store_requires_configuration() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        await get_object_store(settings=Settings(_env_file=None), state=State())
+
+    assert exc_info.value.status_code == 501
+
+
+async def test_get_object_store_reuses_store_from_state() -> None:
+    state = State()
+    store = await get_object_store(settings=_s3_settings("memory:///"), state=state)
+
+    cached = await get_object_store(settings=Settings(_env_file=None), state=state)
+
+    assert cached is store
+
+
+async def test_plain_s3_url_uses_regional_config() -> None:
+    store = await get_object_store(
+        settings=_s3_settings("s3://quickticket"),
+        state=State(),
+    )
+
+    assert isinstance(store, S3Store)
+    assert store.config["bucket"] == "quickticket"
+    assert store.config["region"] == "garage"
+    assert "endpoint" not in store.config
+
+
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        ("gs://bucket", "GCP store not supported"),
+        ("az://container", "Azure store not supported"),
+    ],
+)
+async def test_unsupported_store_schemes(url: str, message: str) -> None:
+    with pytest.raises(NotImplementedError, match=message):
+        await get_object_store(settings=_s3_settings(url), state=State())
