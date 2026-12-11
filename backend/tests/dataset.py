@@ -1065,7 +1065,7 @@ Join us for an **elegant evening** of dinner, dancing, and live entertainment.
 ## Tickets
 - General Admission: $75
 - VIP Table: $500 (seats 8)""",
-            category="",
+            category="Music",
             created_at=datetime(2026, 10, 4, tzinfo=UTC),
             starts_at=datetime(2026, 10, 5, tzinfo=UTC),
             ends_at=datetime(2026, 10, 6, tzinfo=UTC),
@@ -1085,7 +1085,7 @@ A full-day conference featuring **industry leaders** and networking opportunitie
 - Digital Transformation
 - Sustainable Business
 - Leadership in Uncertain Times""",
-            category="",
+            category="Technology",
             created_at=datetime(2026, 10, 7, tzinfo=UTC),
             starts_at=datetime(2026, 10, 8, tzinfo=UTC),
             ends_at=datetime(2026, 10, 9, tzinfo=UTC),
@@ -1105,7 +1105,7 @@ Discover the latest trends in **wedding planning**, décor, and catering.
 - Live demonstrations
 - Vendor booths
 - Fashion show""",
-            category="",
+            category="Art",
             created_at=datetime(2026, 10, 10, tzinfo=UTC),
             starts_at=datetime(2026, 10, 11, tzinfo=UTC),
             ends_at=datetime(2026, 10, 12, tzinfo=UTC),
@@ -1125,7 +1125,7 @@ An evening dedicated to supporting **local causes** through fine dining and auct
 - Children''s Hospital
 - Local Food Bank
 - Environmental Fund""",
-            category="",
+            category="Food",
             created_at=datetime(2026, 10, 13, tzinfo=UTC),
             starts_at=datetime(2026, 10, 14, tzinfo=UTC),
             ends_at=datetime(2026, 10, 15, tzinfo=UTC),
@@ -1145,7 +1145,7 @@ Ring in the new year with **champagne, fireworks**, and dancing until midnight.
 - Open bar
 - Live DJ
 - Midnight toast""",
-            category="",
+            category="Community",
             created_at=datetime(2026, 10, 16, tzinfo=UTC),
             starts_at=datetime(2026, 10, 17, tzinfo=UTC),
             ends_at=datetime(2026, 10, 18, tzinfo=UTC),
@@ -1164,7 +1164,7 @@ Join us for an **elegant evening** of dinner, dancing, and live entertainment.
 ## Tickets
 - General Admission: $75
 - VIP Table: $500 (seats 8)""",
-            category="",
+            category="Music",
             created_at=datetime(2026, 10, 19, tzinfo=UTC),
             starts_at=datetime(2026, 10, 20, tzinfo=UTC),
             ends_at=datetime(2026, 10, 21, tzinfo=UTC),
@@ -1184,7 +1184,7 @@ A full-day conference featuring **industry leaders** and networking opportunitie
 - Digital Transformation
 - Sustainable Business
 - Leadership in Uncertain Times""",
-            category="",
+            category="Technology",
             created_at=datetime(2026, 10, 22, tzinfo=UTC),
             starts_at=datetime(2026, 10, 23, tzinfo=UTC),
             ends_at=datetime(2026, 10, 24, tzinfo=UTC),
@@ -1204,7 +1204,7 @@ Discover the latest trends in **wedding planning**, décor, and catering.
 - Live demonstrations
 - Vendor booths
 - Fashion show""",
-            category="",
+            category="Art",
             created_at=datetime(2026, 10, 25, tzinfo=UTC),
             starts_at=datetime(2026, 10, 26, tzinfo=UTC),
             ends_at=datetime(2026, 10, 27, tzinfo=UTC),
@@ -1224,7 +1224,7 @@ An evening dedicated to supporting **local causes** through fine dining and auct
 - Children''s Hospital
 - Local Food Bank
 - Environmental Fund""",
-            category="",
+            category="Food",
             created_at=datetime(2026, 10, 28, tzinfo=UTC),
             starts_at=datetime(2026, 10, 29, tzinfo=UTC),
             ends_at=datetime(2026, 10, 30, tzinfo=UTC),
@@ -1244,7 +1244,7 @@ Ring in the new year with **champagne, fireworks**, and dancing until midnight.
 - Open bar
 - Live DJ
 - Midnight toast""",
-            category="",
+            category="Community",
             created_at=datetime(2026, 10, 31, tzinfo=UTC),
             starts_at=datetime(2026, 11, 1, tzinfo=UTC),
             ends_at=datetime(2026, 11, 2, tzinfo=UTC),
@@ -1263,7 +1263,7 @@ Join us for an **elegant evening** of dinner, dancing, and live entertainment.
 ## Tickets
 - General Admission: $75
 - VIP Table: $500 (seats 8)""",
-            category="",
+            category="Music",
             created_at=datetime(2026, 11, 3, tzinfo=UTC),
             starts_at=datetime(2026, 11, 4, tzinfo=UTC),
             ends_at=datetime(2026, 11, 5, tzinfo=UTC),
@@ -1283,7 +1283,7 @@ A full-day conference featuring **industry leaders** and networking opportunitie
 - Digital Transformation
 - Sustainable Business
 - Leadership in Uncertain Times""",
-            category="",
+            category="Technology",
             created_at=datetime(2026, 11, 6, tzinfo=UTC),
             starts_at=datetime(2026, 11, 7, tzinfo=UTC),
             ends_at=datetime(2026, 11, 8, tzinfo=UTC),
