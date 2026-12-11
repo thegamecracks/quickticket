@@ -45,7 +45,7 @@ export default function EventsPage() {
 
   if (searchClient && !isError && !failed) {
     return (
-      <PageLayout title="Events">
+      <PageLayout className="max-w-7xl" title="Events">
         <EventSearch key={attempt} searchClient={searchClient} onUnavailable={handleSearchUnavailable} />
       </PageLayout>
     );

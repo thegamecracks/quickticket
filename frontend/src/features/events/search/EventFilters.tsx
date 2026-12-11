@@ -157,7 +157,7 @@ function DateRangeFilter({ error, setError }: DateRangeFilterProps) {
   return (
     <fieldset>
       <legend className="mb-3 text-sm font-semibold">Date Range</legend>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2">
         <label className="text-xs text-muted">
           From
           <input
