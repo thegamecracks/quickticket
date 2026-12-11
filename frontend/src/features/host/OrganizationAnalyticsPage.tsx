@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
 
 import { useGetOrganization, useGetTicketsSoldSeries, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
@@ -10,8 +10,37 @@ import { useEntityId } from '../../lib/useEntityId';
 import { usePageTitle } from '../../lib/usePageTitle';
 import TicketsSoldChart from './TicketsSoldChart';
 
-/** Rolling window of daily totals to chart, in days. */
-const ANALYTICS_WINDOW_DAYS = 30;
+/** Rolling window presets offered by the range control, in days. */
+const DAY_RANGES = [7, 30, 90, 365] as const;
+type DayRange = (typeof DAY_RANGES)[number];
+
+const DEFAULT_DAYS: DayRange = 30;
+
+/** The `?days=` value, falling back to the default for anything unsupported. */
+function parseDays(value: string | null): DayRange {
+  const days = Number(value);
+  return (DAY_RANGES as readonly number[]).includes(days) ? (days as DayRange) : DEFAULT_DAYS;
+}
+
+/** Segmented control choosing how much history to chart. */
+function DayRangeControl({ value, onChange }: { value: DayRange; onChange: (days: DayRange) => void }) {
+  return (
+    <fieldset className="join">
+      <legend className="sr-only">Time range</legend>
+      {DAY_RANGES.map((days) => (
+        <button
+          key={days}
+          type="button"
+          className={`btn btn-sm join-item ${days === value ? 'btn-active btn-primary' : ''}`}
+          aria-pressed={days === value}
+          onClick={() => onChange(days)}
+        >
+          {days}d
+        </button>
+      ))}
+    </fieldset>
+  );
+}
 
 /**
  * Tickets sold for an organization the signed-in user administers: a total for
@@ -38,12 +67,23 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
   });
   const canView = isOrganizationAdministrator(organizationId);
 
-  const series = useGetTicketsSoldSeries(
-    { organizationId },
-    { days: ANALYTICS_WINDOW_DAYS },
-    { query: { enabled: canView } },
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const days = parseDays(searchParams.get('days'));
+
+  const series = useGetTicketsSoldSeries({ organizationId }, { days }, { query: { enabled: canView } });
   const organization = useGetOrganization({ organizationId }, { query: { enabled: canView } });
+
+  const selectDays = (next: DayRange) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === DEFAULT_DAYS) {
+      params.delete('days');
+    } else {
+      params.set('days', String(next));
+    }
+    setSearchParams(params, { replace: true });
+  };
+
+  const rangeControl = <DayRangeControl value={days} onChange={selectDays} />;
 
   usePageTitle('Analytics');
 
@@ -86,7 +126,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
 
   if (series.isPending) {
     return (
-      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }} actions={rangeControl}>
         <SkeletonRows rows={4} />
       </PageLayout>
     );
@@ -103,7 +143,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
           : 'Unable to load analytics. Please try again later.';
 
     return (
-      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }} actions={rangeControl}>
         <div role="alert" className="alert alert-error">
           {message}
         </div>
@@ -119,7 +159,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
   const { metadata, summary, points } = series.data;
 
   return (
-    <PageLayout title="Analytics" back={{ to: '/myOrganization' }}>
+    <PageLayout title="Analytics" back={{ to: '/myOrganization' }} actions={rangeControl}>
       <div className="space-y-10">
         {organization.data && <p className="-mt-2 text-base-content/70">{organization.data.display_name}</p>}
 
@@ -132,14 +172,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
         </section>
 
         <section className="space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Tickets sold over time</h2>
-            <p className="text-sm text-base-content/70">
-              {points.length === 0
-                ? 'No daily totals yet.'
-                : `Each bar is one day, ${points.length} ${points.length === 1 ? 'day' : 'days'} in all.`}
-            </p>
-          </div>
+          <h2 className="text-lg font-semibold">Tickets sold over time</h2>
           {summary.tickets_sold === 0 && <p className="text-base-content/70">No tickets were sold in this period.</p>}
           <div className="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm sm:p-6">
             <TicketsSoldChart points={points} />
