@@ -48,10 +48,10 @@ export default function Navbar() {
                 <a href="/myEvents">My Events</a>
               </li>
               <li>
-                <a href="/myOrganization">My Organization</a>
+                <a href="/myVenues">My Venues</a>
               </li>
               <li>
-                <a href="/myVenues">My Venues</a>
+                <a href="/myOrganization">My Organization</a>
               </li>
               <li>
                 <a href="/myTickets">My Tickets</a>
