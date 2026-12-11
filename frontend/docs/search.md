@@ -63,6 +63,13 @@ The details that are easy to undo by accident:
 - Category, venue location, date, and price filters are InstantSearch
   refinements. Venue location filters on the searchable `venue.location_name`
   facet.
+- Price tiers use `useNumericMenu`, and the date range writes refinements
+  through `setIndexUiState` while keeping `useRange` mounted to translate the
+  uiState into filters. The Range connector's own `refine` is unusable here:
+  it validates the requested bounds against the current results' facet
+  statistics, so a range past the newest visible event or a tier above the
+  top visible price is silently dropped, and it reports unrefined bounds as
+  `±Infinity`, which no fixed tier can match.
 - `PAGE_SIZE` is passed as `hitsPerPage`, and the adapter requests one hit more
   so it can tell whether another page exists.
 
