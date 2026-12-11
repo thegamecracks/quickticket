@@ -119,9 +119,13 @@ function VenueLocationFilter({ query, setQuery }: VenueLocationFilterProps) {
   );
 }
 
-function DateRangeFilter() {
+type DateRangeFilterProps = {
+  error: string;
+  setError: (value: string) => void;
+};
+
+function DateRangeFilter({ error, setError }: DateRangeFilterProps) {
   const { start, refine } = useRange({ attribute: EVENT_ATTRIBUTES.startsAt });
-  const [error, setError] = useState('');
   const from = epochToDateInput(start[0]);
   const to = epochToDateInput(start[1]);
 
@@ -203,7 +207,8 @@ function PriceTierFilter() {
 }
 
 export default function EventFilters() {
-  const [resetVersion, setResetVersion] = useState(0);
+  const [venueQuery, setVenueQuery] = useState('');
+  const [dateError, setDateError] = useState('');
   const { uiState } = useInstantSearch<EventSearchUiState>();
   const { clear } = useSearchBox();
   const { refine: clearFilters, canRefine } = useClearRefinements({
@@ -222,7 +227,8 @@ export default function EventFilters() {
     clear();
     clearFilters();
     refineSort(NEWEST_FIRST_INDEX);
-    setResetVersion((current) => current + 1);
+    setVenueQuery('');
+    setDateError('');
   };
 
   return (
@@ -239,8 +245,8 @@ export default function EventFilters() {
         </button>
       </div>
       <div className="space-y-6">
-        <DateRangeFilter key={`date-${resetVersion}`} />
-        <VenueLocationFilter key={`venue-${resetVersion}`} />
+        <DateRangeFilter error={dateError} setError={setDateError} />
+        <VenueLocationFilter query={venueQuery} setQuery={setVenueQuery} />
         <PriceTierFilter />
         <CategoryFilter />
       </div>
