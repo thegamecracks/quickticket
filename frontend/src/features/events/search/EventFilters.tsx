@@ -25,6 +25,11 @@ function CategoryFilter() {
     attribute: EVENT_ATTRIBUTES.category,
     operator: 'or',
     limit: 100,
+    // The default order puts refined values first, which reorders the list
+    // while it is used. Plain count order stays put: the disjunctive facet
+    // query keeps the category counts unfiltered by the category refinement
+    // itself, so they only move when the other filters change.
+    sortBy: ['count:desc'],
   });
   const options = mergeSelectedFacetValues(items, selected);
 
