@@ -4,8 +4,9 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import JSON, TypeDecorator
+from sqlalchemy import JSON, Column, ForeignKey, MetaData, Table, TypeDecorator, Uuid, text
 from sqlalchemy.dialects import mysql, postgresql, sqlite
+from sqlalchemy.schema import CreateTable
 
 from quickticket.models import MoneySerializer, PointSerializer
 from quickticket.models.types import MimeType, MimeTypeSerializer, TZDateTime
@@ -132,3 +133,41 @@ def test_type_decorator_json_dialects(cls: type[TypeDecorator]) -> None:
     impl = serializer.load_dialect_impl(sqlite.dialect())
     assert isinstance(impl, JSON)
     assert not isinstance(impl, postgresql.JSONB)
+
+
+@pytest.mark.parametrize("cls", [MoneySerializer, PointSerializer])
+def test_type_decorator_round_trips_none(cls: type[TypeDecorator]) -> None:
+    serializer = cls()
+
+    assert serializer.process_bind_param(None, sqlite.dialect()) is None
+    assert serializer.process_result_value(None, sqlite.dialect()) is None
+
+
+def test_postgres_uuid_columns_get_uuidv7_default() -> None:
+    metadata = MetaData()
+    table = Table(
+        "widgets",
+        metadata,
+        Column("id", Uuid, primary_key=True),
+        Column("nullable_id", Uuid, nullable=True),
+        Column("defaulted_id", Uuid, primary_key=True, server_default=text("gen_random_uuid()")),
+        Column("parent_id", Uuid, ForeignKey("widgets.id"), nullable=False),
+        Column("plain_id", Uuid, nullable=False),
+    )
+
+    ddl = str(CreateTable(table).compile(dialect=postgresql.dialect()))
+    columns = {
+        line.strip().split(" ", 1)[0]: line
+        for line in ddl.splitlines()
+        if line.strip().startswith(("id ", "nullable_id", "defaulted_id", "parent_id", "plain_id"))
+    }
+
+    assert "DEFAULT uuidv7()" in columns["id"]
+    assert "DEFAULT" not in columns["nullable_id"]
+    assert "DEFAULT gen_random_uuid()" in columns["defaulted_id"]
+    assert "DEFAULT" not in columns["parent_id"]
+    assert "DEFAULT" not in columns["plain_id"]
+
+
+def test_bare_uuid_type_compiles_without_default() -> None:
+    assert Uuid().compile(dialect=postgresql.dialect()) == "UUID"
