@@ -1,179 +1,151 @@
-import axios from 'axios';
-import { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
+
+import { useGetOrganization, useGetTicketsSoldSeries, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonRows } from '../../components/Skeleton';
-import { api } from '../../lib/api';
+import { apiErrorStatus } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
-import { formatCalendarDate, formatMoney } from '../../lib/general';
-import { isOrganizationAdministrator } from '../account/types';
-import type { OrganizationResponse, TicketsSoldAnalytics } from '../organizations/types';
+import { formatCalendarDate } from '../../lib/general';
+import { useEntityId } from '../../lib/useEntityId';
+import { usePageTitle } from '../../lib/usePageTitle';
 import TicketsSoldChart from './TicketsSoldChart';
 
-const STRIPE_PAYMENTS_URL = 'https://dashboard.stripe.com/payments';
-
-type AnalyticsError = 'forbidden' | 'missing' | 'load';
+/** Rolling window of daily totals to chart, in days. */
+const ANALYTICS_WINDOW_DAYS = 30;
 
 /**
- * Organization analytics for the organizer who owns it: tickets sold per day
- * over the last month, earnings from those tickets, and a link to Stripe for
- * payouts and fees.
+ * Tickets sold for an organization the signed-in user administers: a total for
+ * the period and one bar per day.
  */
 export default function OrganizationAnalyticsPage() {
-  const { id } = useParams<{ id: string }>();
-  const { user, login } = useAuth();
+  const organizationId = useEntityId();
+  // The route is /organization/:id/analytics, so this only redirects on a malformed URL.
+  if (!organizationId) {
+    return <Navigate to="/myOrganization" replace />;
+  }
+  return <OrganizationAnalyticsView organizationId={organizationId} />;
+}
+
+function OrganizationAnalyticsView({ organizationId }: { organizationId: string }) {
+  const { user, login, isOrganizationAdministrator } = useAuth();
   const location = useLocation();
 
-  const canView = isOrganizationAdministrator(user, id ?? '');
-  const [analytics, setAnalytics] = useState<{ id: string; data: TicketsSoldAnalytics } | null>(null);
-  const [orgName, setOrgName] = useState<{ id: string; name: string } | null>(null);
-  const [error, setError] = useState<{ id: string; kind: AnalyticsError } | null>(null);
+  // The provider derives `isOrganizationAdministrator` from these memberships, so
+  // an unresolved query would read as "not an administrator" and show the
+  // permission error before membership is known.
+  const { isPending: membersPending } = useProfileOrganizationMembers({
+    query: { enabled: user != null },
+  });
+  const canView = isOrganizationAdministrator(organizationId);
 
-  useEffect(() => {
-    if (!id || !canView) return;
+  const series = useGetTicketsSoldSeries(
+    { organizationId },
+    { days: ANALYTICS_WINDOW_DAYS },
+    { query: { enabled: canView } },
+  );
+  const organization = useGetOrganization({ organizationId }, { query: { enabled: canView } });
 
-    let active = true;
+  usePageTitle('Analytics');
 
-    const load = async () => {
-      try {
-        const [analyticsResponse, organizationResponse] = await Promise.all([
-          api.get<TicketsSoldAnalytics>(`/organizations/${id}/analytics/tickets-sold`),
-          api.get<OrganizationResponse>(`/organizations/${id}`).catch(() => null),
-        ]);
-        if (!active) return;
+  if (user === undefined || (user != null && membersPending)) {
+    return (
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
+        <SkeletonRows rows={4} />
+      </PageLayout>
+    );
+  }
 
-        setAnalytics({ id, data: analyticsResponse.data });
-        setOrgName(organizationResponse ? { id, name: organizationResponse.data.display_name } : null);
-        setError(null);
-      } catch (requestError) {
-        if (!active) return;
-
-        setAnalytics(null);
-        setOrgName(null);
-        if (axios.isAxiosError(requestError) && requestError.response?.status === 403) {
-          setError({ id, kind: 'forbidden' });
-        } else if (axios.isAxiosError(requestError) && requestError.response?.status === 404) {
-          setError({ id, kind: 'missing' });
-        } else {
-          setError({ id, kind: 'load' });
-        }
-      }
-    };
-
-    void load();
-
-    return () => {
-      active = false;
-    };
-  }, [id, canView]);
-
-  const signIn = () => {
-    login(`${window.location.origin}${location.pathname}`);
-  };
-
-  const visible = analytics && analytics.id === id ? analytics.data : null;
-  const visibleName = orgName && orgName.id === id ? orgName.name : null;
-  const activeError = error && error.id === id ? error.kind : null;
-  const dayCount = visible?.points.length ?? 0;
-
-  return (
-    <PageLayout title="Analytics" back={{ to: '/myOrganization' }}>
-      {user === undefined && <SkeletonRows rows={4} />}
-
-      {user === null && (
+  if (!user) {
+    return (
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
         <div className="rounded-xl border border-base-300 bg-base-200 px-6 py-12 text-center">
           <h2 className="text-xl font-semibold">Sign in to view analytics</h2>
-          <p className="mt-2 text-base-content/70">
-            Only an organizer can view an organization's ticket sales and earnings.
-          </p>
-          <button type="button" className="btn btn-primary mt-5" onClick={signIn}>
+          <p className="mt-2 text-base-content/70">Only an organizer can view an organization's ticket sales.</p>
+          <button
+            type="button"
+            className="btn btn-primary mt-5"
+            onClick={() => login(`${window.location.origin}${location.pathname}`)}
+          >
             Sign in
           </button>
         </div>
-      )}
+      </PageLayout>
+    );
+  }
 
-      {user && !id && (
-        <div role="alert" className="alert alert-error">
-          This organization could not be found.
-        </div>
-      )}
-
-      {user && id && !canView && (
-        <div role="alert" className="alert alert-error">
-          Only an organizer of this organization can view its analytics.
-        </div>
-      )}
-
-      {canView && activeError === 'forbidden' && (
+  // The backend enforces the same rule; this just avoids a doomed request.
+  if (!canView) {
+    return (
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
         <div role="alert" className="alert alert-error">
           Only an organizer of this organization can view its analytics.
         </div>
-      )}
+      </PageLayout>
+    );
+  }
 
-      {canView && activeError === 'missing' && (
+  if (series.isPending) {
+    return (
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
+        <SkeletonRows rows={4} />
+      </PageLayout>
+    );
+  }
+
+  const status = apiErrorStatus(series.error);
+
+  if (series.isError || !series.data) {
+    const message =
+      status === 403
+        ? 'Only an organizer of this organization can view its analytics.'
+        : status === 404
+          ? 'This organization could not be found.'
+          : 'Unable to load analytics. Please try again later.';
+
+    return (
+      <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
         <div role="alert" className="alert alert-error">
-          This organization could not be found.
+          {message}
         </div>
-      )}
+        {status !== 403 && status !== 404 && (
+          <button type="button" className="btn btn-primary mt-4" onClick={() => void series.refetch()}>
+            Try again
+          </button>
+        )}
+      </PageLayout>
+    );
+  }
 
-      {canView && activeError === 'load' && (
-        <div role="alert" className="alert alert-error">
-          Unable to load analytics. Please try again later.
-        </div>
-      )}
+  const { metadata, summary, points } = series.data;
 
-      {canView && !visible && !activeError && <SkeletonRows rows={4} />}
+  return (
+    <PageLayout title="Analytics" back={{ to: '/myOrganization' }}>
+      <div className="space-y-10">
+        {organization.data && <p className="-mt-2 text-base-content/70">{organization.data.display_name}</p>}
 
-      {visible && (
-        <div className="space-y-10">
-          {visibleName && <p className="-mt-2 text-base-content/70">{visibleName}</p>}
+        <section className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+          <h2 className="text-sm font-medium text-base-content/70">Tickets sold</h2>
+          <p className="mt-1 text-3xl font-bold tabular-nums">{summary.tickets_sold.toLocaleString('en-US')}</p>
+          <p className="mt-1 text-sm text-base-content/70">
+            {formatCalendarDate(metadata.starts_at)} - {formatCalendarDate(metadata.ends_at)}
+          </p>
+        </section>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <section className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-              <h2 className="text-sm font-medium text-base-content/70">Tickets sold</h2>
-              <p className="mt-1 text-3xl font-bold tabular-nums">{visible.tickets_sold.toLocaleString('en-US')}</p>
-              <p className="mt-1 text-sm text-base-content/70">
-                {formatCalendarDate(visible.starts_on)} – {formatCalendarDate(visible.ends_on)}
-              </p>
-            </section>
-
-            <section className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-              <h2 className="text-sm font-medium text-base-content/70">Earnings</h2>
-              {visible.earnings.length === 0 ? (
-                <p className="mt-1 text-2xl font-bold">None</p>
-              ) : (
-                <ul className="mt-1 space-y-1">
-                  {visible.earnings.map((money) => (
-                    <li key={money.currency} className="text-2xl font-bold tabular-nums">
-                      {formatMoney(money)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-2 text-sm text-base-content/70">
-                What attendees paid for tickets. Payouts, refunds, and fees are in Stripe.
-              </p>
-              <a href={STRIPE_PAYMENTS_URL} target="_blank" rel="noopener noreferrer" className="btn btn-outline mt-4">
-                View earnings in Stripe
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </section>
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Tickets sold over time</h2>
+            <p className="text-sm text-base-content/70">
+              {points.length === 0
+                ? 'No daily totals yet.'
+                : `Each bar is one day, ${points.length} ${points.length === 1 ? 'day' : 'days'} in all.`}
+            </p>
           </div>
-
-          <section className="space-y-4">
-            <div>
-              <h2 className="text-lg font-semibold">Tickets sold over time</h2>
-              <p className="text-sm text-base-content/70">
-                {dayCount === 0 ? 'No daily totals yet.' : `Each bar is one day, ${dayCount} days in all.`}
-              </p>
-            </div>
-            {visible.tickets_sold === 0 && <p className="text-base-content/70">No tickets were sold in this period.</p>}
-            <div className="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm sm:p-6">
-              <TicketsSoldChart points={visible.points} />
-            </div>
-          </section>
-        </div>
-      )}
+          {summary.tickets_sold === 0 && <p className="text-base-content/70">No tickets were sold in this period.</p>}
+          <div className="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm sm:p-6">
+            <TicketsSoldChart points={points} />
+          </div>
+        </section>
+      </div>
     </PageLayout>
   );
 }
