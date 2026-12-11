@@ -72,7 +72,7 @@ omit = ["src/quickticket/alembic/*"]
 entrypoint = "quickticket.app:app"
 
 [tool.pytest]
-addopts = ["--cov", "--cov-report=term"]
+addopts = ["--cov", "--cov-report=term", "-n", "2", "--dist", "loadscope"]
 anyio_mode = "auto"
 injectable_autouse_cleanup = false
 
