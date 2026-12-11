@@ -225,6 +225,7 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 | [pyinstrument](https://pyinstrument.readthedocs.io/en/latest/guide.html#profile-a-web-request-in-fastapi) | Sampling profiler                 |
 |                                                              [pytest](https://docs.pytest.org/en/stable/) | Test framework                    |
 |                                                [pytest-cov](https://pytest-cov.readthedocs.io/en/latest/) | Pytest coverage plugin            |
+|                                            [pytest-xdist](https://pytest-xdist.readthedocs.io/en/latest/) | Pytest parallel execution         |
 |                                           [redis](https://redis.io/docs/latest/develop/clients/redis-py/) | Redis client                      |
 |                                                            [rich](https://rich.readthedocs.io/en/stable/) | Rich text formatting              |
 |                                                                      [ruff](https://docs.astral.sh/ruff/) | Lint and format                   |
