@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  useClearRefinements,
   useInstantSearch,
   useNumericMenu,
   useRange,
@@ -15,7 +14,7 @@ import {
   mergeSelectedFacetValues,
   PRICE_TIERS,
 } from './filters';
-import type { EventSearchUiState } from './routing';
+import { type EventSearchUiState, hasEventRefinements, withDateRange, withoutRefinements } from './routing';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
 function CategoryFilter() {
@@ -124,8 +123,16 @@ type DateRangeFilterProps = {
   setError: (value: string) => void;
 };
 
+/**
+ * The date range. Refinements are written straight into the uiState instead of
+ * the Range connector's `refine`, which validates the requested bounds against
+ * the current results' facet stats and silently drops a range beyond them: a
+ * `To` date after the newest visible event would never apply. `useRange` stays
+ * mounted to turn that uiState into filters and to report the current bounds.
+ */
 function DateRangeFilter({ error, setError }: DateRangeFilterProps) {
-  const { start, refine } = useRange({ attribute: EVENT_ATTRIBUTES.startsAt });
+  const { start } = useRange({ attribute: EVENT_ATTRIBUTES.startsAt });
+  const { setIndexUiState } = useInstantSearch<EventSearchUiState>();
   const from = epochToDateInput(start[0]);
   const to = epochToDateInput(start[1]);
 
@@ -144,7 +151,7 @@ function DateRangeFilter({ error, setError }: DateRangeFilterProps) {
     }
 
     setError('');
-    refine([fromEpoch, toEpoch]);
+    setIndexUiState((indexState) => withDateRange(indexState, fromEpoch, toEpoch));
   };
 
   return (
@@ -218,23 +225,15 @@ function PriceTierFilter() {
 export default function EventFilters() {
   const [venueQuery, setVenueQuery] = useState('');
   const [dateError, setDateError] = useState('');
-  const { uiState } = useInstantSearch<EventSearchUiState>();
+  const { uiState, setIndexUiState } = useInstantSearch<EventSearchUiState>();
   const { clear } = useSearchBox();
-  const { refine: clearFilters, canRefine } = useClearRefinements({
-    includedAttributes: [
-      EVENT_ATTRIBUTES.category,
-      EVENT_ATTRIBUTES.venueLocation,
-      EVENT_ATTRIBUTES.startsAt,
-      EVENT_ATTRIBUTES.ticketPrice,
-    ],
-  });
   const { refine: refineSort } = useSortBy({ items: SORT_OPTIONS });
   const query = uiState[EVENTS_INDEX]?.query ?? '';
   const sort = uiState[EVENTS_INDEX]?.sortBy;
 
   const reset = () => {
     clear();
-    clearFilters();
+    setIndexUiState(withoutRefinements);
     refineSort(NEWEST_FIRST_INDEX);
     setVenueQuery('');
     setDateError('');
@@ -247,7 +246,7 @@ export default function EventFilters() {
         <button
           type="button"
           className="btn btn-ghost btn-sm"
-          disabled={!canRefine && !query.trim() && sort === NEWEST_FIRST_INDEX}
+          disabled={!hasEventRefinements(uiState[EVENTS_INDEX]) && !query.trim() && sort === NEWEST_FIRST_INDEX}
           onClick={reset}
         >
           Reset

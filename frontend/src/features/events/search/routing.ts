@@ -5,9 +5,10 @@ import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from
  * The subset of InstantSearch's `UiState` this page reads and writes.
  * react-instantsearch does not export that type, so it is mirrored here.
  */
-type EventIndexUiState = {
+export type EventIndexUiState = {
   query?: string;
   sortBy?: string;
+  page?: number;
   refinementList?: Record<string, string[]>;
   range?: Record<string, string>;
   numericMenu?: Record<string, string>;
@@ -117,6 +118,49 @@ function writeDateRange(params: URLSearchParams, range: [number | undefined, num
 
 export function defaultSort(query: string): string {
   return query.trim() ? EVENTS_INDEX : NEWEST_FIRST_INDEX;
+}
+
+/** Whether the events index state carries any refinement. */
+export function hasEventRefinements(state: EventIndexUiState | undefined): boolean {
+  if (!state) return false;
+  const lists = Object.values(state.refinementList ?? {});
+  const menus = Object.values(state.numericMenu ?? {});
+  const ranges = Object.values(state.range ?? {});
+  return (
+    lists.some((values) => values.length > 0) ||
+    menus.some((value) => value !== '' && value !== ':') ||
+    ranges.some((value) => value !== '' && value !== ':')
+  );
+}
+
+/**
+ * Replace the date-range refinement of the events index state, resetting the
+ * page so the narrowed results start over.
+ */
+export function withDateRange(
+  state: EventIndexUiState,
+  fromEpoch: number | undefined,
+  toEpoch: number | undefined,
+): EventIndexUiState {
+  const range = { ...state.range };
+  if (fromEpoch === undefined && toEpoch === undefined) {
+    delete range[EVENT_ATTRIBUTES.startsAt];
+  } else {
+    range[EVENT_ATTRIBUTES.startsAt] = rangeString(fromEpoch, toEpoch);
+  }
+  const next: EventIndexUiState = { ...state, range };
+  delete next.page;
+  return next;
+}
+
+/** Drop every refinement from the events index state, keeping the query and sort. */
+export function withoutRefinements(state: EventIndexUiState): EventIndexUiState {
+  const next: EventIndexUiState = { ...state };
+  delete next.refinementList;
+  delete next.range;
+  delete next.numericMenu;
+  delete next.page;
+  return next;
 }
 
 export function searchStateFromUrl(url: URL): EventSearchUiState {
