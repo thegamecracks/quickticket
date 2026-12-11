@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { dateInputToEpoch, endDateInputToEpoch } from './filters';
 import { searchStateFromUrl, searchStateToUrl } from './routing';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, PRICE_LOW_TO_HIGH_INDEX } from './types';
 
@@ -13,7 +14,7 @@ describe('event search routing', () => {
           [EVENT_ATTRIBUTES.venueLocation]: ["O'Brien & Sons"],
         },
         range: {
-          [EVENT_ATTRIBUTES.startsAt]: '1768017600:1773460800',
+          [EVENT_ATTRIBUTES.startsAt]: `${dateInputToEpoch('2026-01-10')}:${endDateInputToEpoch('2026-03-14')}`,
           [EVENT_ATTRIBUTES.ticketPrice]: '2500:5000',
         },
       },
@@ -24,6 +25,29 @@ describe('event search routing', () => {
     const parsed = searchStateFromUrl(new URL(next, url));
 
     expect(parsed).toEqual(state);
+  });
+
+  test('stores date bounds as calendar dates, not epochs', () => {
+    const state = {
+      [EVENTS_INDEX]: {
+        range: {
+          [EVENT_ATTRIBUTES.startsAt]: `${dateInputToEpoch('2026-01-10')}:${endDateInputToEpoch('2026-03-14')}`,
+        },
+      },
+    };
+
+    const url = new URL('https://quickticket.test/events');
+    const next = new URL(searchStateToUrl(url, state), url);
+
+    expect(next.searchParams.get('from')).toBe('2026-01-10');
+    expect(next.searchParams.get('to')).toBe('2026-03-14');
+  });
+
+  test('keeps a single date bound', () => {
+    const url = new URL('https://quickticket.test/events?from=2026-01-10');
+    const parsed = searchStateFromUrl(url);
+
+    expect(parsed[EVENTS_INDEX].range?.[EVENT_ATTRIBUTES.startsAt]).toBe(`${dateInputToEpoch('2026-01-10')}:`);
   });
 
   test('uses the existing default ordering for a query or empty search', () => {

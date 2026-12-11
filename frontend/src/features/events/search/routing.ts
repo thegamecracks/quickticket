@@ -1,3 +1,4 @@
+import { dateInputToEpoch, endDateInputToEpoch, epochToDateInput } from './filters';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
 type EventIndexUiState = {
@@ -41,6 +42,24 @@ function rangeString(min: number | undefined, max: number | undefined): string {
   return `${min ?? ''}:${max ?? ''}`;
 }
 
+function readDateRange(params: URLSearchParams): [number | undefined, number | undefined] | undefined {
+  const from = params.has(FROM_PARAM) ? dateInputToEpoch(params.get(FROM_PARAM) ?? '') : undefined;
+  const to = params.has(TO_PARAM) ? endDateInputToEpoch(params.get(TO_PARAM) ?? '') : undefined;
+  if (from === undefined && to === undefined) return undefined;
+  return [from, to];
+}
+
+/** Write the range's epoch bounds as the calendar dates they represent. */
+function writeDateRange(params: URLSearchParams, range: [number | undefined, number | undefined] | undefined): void {
+  const from = range ? epochToDateInput(range[0]) : '';
+  const to = range ? epochToDateInput(range[1]) : '';
+
+  if (from) params.set(FROM_PARAM, from);
+  else params.delete(FROM_PARAM);
+  if (to) params.set(TO_PARAM, to);
+  else params.delete(TO_PARAM);
+}
+
 function defaultSort(query: string): string {
   return query.trim() ? EVENTS_INDEX : NEWEST_FIRST_INDEX;
 }
@@ -51,11 +70,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   const sort = params.get(SORT_PARAM);
   const categories = params.getAll(CATEGORY_PARAM);
   const locations = params.getAll(VENUE_PARAM);
-  const dateRange = parseRange(
-    params.has(FROM_PARAM) || params.has(TO_PARAM)
-      ? `${params.get(FROM_PARAM) ?? ''}:${params.get(TO_PARAM) ?? ''}`
-      : null,
-  );
+  const dateRange = readDateRange(params);
   const priceRange = parseRange(
     params.has(PRICE_MIN_PARAM) || params.has(PRICE_MAX_PARAM)
       ? `${params.get(PRICE_MIN_PARAM) ?? ''}:${params.get(PRICE_MAX_PARAM) ?? ''}`
@@ -102,15 +117,7 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   next.searchParams.delete(VENUE_PARAM);
   for (const location of locations) next.searchParams.append(VENUE_PARAM, location);
 
-  if (dateRange) {
-    if (dateRange[0] !== undefined) next.searchParams.set(FROM_PARAM, String(dateRange[0]));
-    else next.searchParams.delete(FROM_PARAM);
-    if (dateRange[1] !== undefined) next.searchParams.set(TO_PARAM, String(dateRange[1]));
-    else next.searchParams.delete(TO_PARAM);
-  } else {
-    next.searchParams.delete(FROM_PARAM);
-    next.searchParams.delete(TO_PARAM);
-  }
+  writeDateRange(next.searchParams, dateRange);
 
   if (priceRange) {
     if (priceRange[0] !== undefined) next.searchParams.set(PRICE_MIN_PARAM, String(priceRange[0]));
