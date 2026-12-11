@@ -459,3 +459,45 @@ async def test_edit_organization_rejects_unknown_field(
     fetched = await client.get(f"/api/organizations/{organization.id}")
     assert fetched.status_code == 200
     assert fetched.json()["display_name"] == organization.display_name
+
+
+async def test_get_organization_not_found(client: AsyncClient) -> None:
+    response = await client.get("/api/organizations/00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found"}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("DELETE", "/api/organizations/{org}"),
+        ("PATCH", "/api/organizations/{org}/members/{user}"),
+        ("DELETE", "/api/organizations/{org}/members/{user}"),
+        ("POST", "/api/organizations/invites?organization_id={org}&user_id={user}"),
+        ("GET", "/api/organizations/invites/{invite}?organization_id={org}&user_id={user}"),
+        (
+            "POST",
+            "/api/organizations/invites/{invite}/accept?organization_id={org}&user_id={user}",
+        ),
+        (
+            "POST",
+            "/api/organizations/invites/{invite}/reject?organization_id={org}&user_id={user}",
+        ),
+    ],
+)
+async def test_deprecated_organization_routes_return_501(
+    client: AsyncClient,
+    method: str,
+    path: str,
+) -> None:
+    response = await client.request(
+        method,
+        path.format(
+            org="00000000-0000-0000-0000-000000000001",
+            user="00000000-0000-0000-0000-000000000002",
+            invite="00000000-0000-0000-0000-000000000003",
+        ),
+    )
+
+    assert response.status_code == 501

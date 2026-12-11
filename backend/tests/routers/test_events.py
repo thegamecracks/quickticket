@@ -1817,3 +1817,9 @@ async def test_edit_event_rejects_negative_ticket_price_alongside_valid_changes(
     data = fetched.json()
     assert data["display_name"] == event.display_name
     assert data["ticket_price"] == event.ticket_price.model_dump()
+
+
+async def test_delete_event_not_implemented(client: AsyncClient) -> None:
+    response = await client.delete("/api/events/00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 501

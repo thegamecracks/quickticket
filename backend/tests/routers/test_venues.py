@@ -935,3 +935,9 @@ async def test_edit_venue_rejects_unknown_location_coords_field(
     data = fetched.json()
     assert data["display_name"] == venue.display_name
     assert data["location_coords"] == venue.location_coords.model_dump()
+
+
+async def test_delete_venue_not_implemented(client: AsyncClient) -> None:
+    response = await client.delete("/api/venues/00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 501
