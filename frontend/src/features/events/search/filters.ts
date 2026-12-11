@@ -1,4 +1,22 @@
-export const CATEGORY_OPTIONS = ['Music', 'Sports', 'Comedy', 'Food & Drink', 'Arts & Culture', 'Technology'] as const;
+export type FacetItem = {
+  value: string;
+  label: string;
+  count: number;
+  isRefined: boolean;
+};
+
+/**
+ * Add selected values the facet no longer returns, so a value restored from the
+ * URL stays visible and can be unchecked.
+ */
+export function mergeSelectedFacetValues(items: FacetItem[], selected: string[]): FacetItem[] {
+  const present = new Set(items.map((item) => item.value));
+  const missing = selected
+    .filter((value) => !present.has(value))
+    .map((value) => ({ value, label: value, count: 0, isRefined: true }));
+
+  return [...items, ...missing];
+}
 
 export type PriceTier = {
   id: 'any' | 'free' | 'under-25' | '25-50' | '50-plus';

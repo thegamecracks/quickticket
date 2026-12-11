@@ -8,10 +8,10 @@ import {
   useSortBy,
 } from 'react-instantsearch';
 import {
-  CATEGORY_OPTIONS,
   dateInputToEpoch,
   endDateInputToEpoch,
   epochToDateInput,
+  mergeSelectedFacetValues,
   PRICE_TIERS,
   priceTierForRange,
 } from './filters';
@@ -20,38 +20,43 @@ import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from
 
 function CategoryFilter() {
   const { uiState } = useInstantSearch<EventSearchUiState>();
+  const selected = uiState[EVENTS_INDEX]?.refinementList?.[EVENT_ATTRIBUTES.category] ?? [];
   const { items, refine } = useRefinementList({
     attribute: EVENT_ATTRIBUTES.category,
     operator: 'or',
-    limit: CATEGORY_OPTIONS.length,
+    limit: 100,
   });
-  const selected = uiState[EVENTS_INDEX]?.refinementList?.[EVENT_ATTRIBUTES.category] ?? [];
-  const counts = new Map(items.map((item) => [item.value, item.count]));
+  const options = mergeSelectedFacetValues(items, selected);
 
   return (
     <fieldset>
       <legend className="mb-3 text-sm font-semibold">Categories</legend>
       <div className="space-y-2">
-        {CATEGORY_OPTIONS.map((category) => (
-          <label key={category} className="flex cursor-pointer items-center gap-3 text-sm">
+        {options.map((category) => (
+          <label key={category.value} className="flex cursor-pointer items-center gap-3 text-sm">
             <input
               type="checkbox"
               className="checkbox checkbox-sm"
-              checked={selected.includes(category)}
-              onChange={() => refine(category)}
+              checked={category.isRefined}
+              onChange={() => refine(category.value)}
             />
-            <span>{category}</span>
-            {counts.has(category) && <span className="ml-auto text-xs text-muted">{counts.get(category)}</span>}
+            <span>{category.label}</span>
+            {category.count > 0 && <span className="ml-auto text-xs text-muted">{category.count}</span>}
           </label>
         ))}
+        {options.length === 0 && <p className="text-xs text-muted">No categories yet.</p>}
       </div>
     </fieldset>
   );
 }
 
-function VenueLocationFilter() {
+type VenueLocationFilterProps = {
+  query: string;
+  setQuery: (value: string) => void;
+};
+
+function VenueLocationFilter({ query, setQuery }: VenueLocationFilterProps) {
   const { uiState } = useInstantSearch<EventSearchUiState>();
-  const [query, setQuery] = useState('');
   const { items, refine, searchForItems } = useRefinementList({
     attribute: EVENT_ATTRIBUTES.venueLocation,
     operator: 'or',

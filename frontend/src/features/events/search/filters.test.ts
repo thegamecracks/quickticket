@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { dateInputToEpoch, endDateInputToEpoch, epochToDateInput, priceTierForRange } from './filters';
+import {
+  dateInputToEpoch,
+  endDateInputToEpoch,
+  epochToDateInput,
+  mergeSelectedFacetValues,
+  priceTierForRange,
+} from './filters';
 
 describe('event filter helpers', () => {
   test('maps price ranges to the displayed tiers', () => {
@@ -31,5 +37,14 @@ describe('event filter helpers', () => {
     expect(epochToDateInput(Number.NEGATIVE_INFINITY)).toBe('');
     expect(epochToDateInput(Number.POSITIVE_INFINITY)).toBe('');
     expect(epochToDateInput(Number.NaN)).toBe('');
+  });
+
+  test('keeps selected facet values the index no longer returns', () => {
+    const items = [{ value: 'Music', label: 'Music', count: 3, isRefined: false }];
+
+    expect(mergeSelectedFacetValues(items, ['Music', 'Art'])).toEqual([
+      items[0],
+      { value: 'Art', label: 'Art', count: 0, isRefined: true },
+    ]);
   });
 });
