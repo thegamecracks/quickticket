@@ -33,12 +33,12 @@ flowchart LR
 | ------------------------------------------------ | ------------------------------------------------------------------- |
 | `src/lib/search.ts`                              | `useSearchClient()`: reads the config, keeps one adapter per config |
 | `features/events/EventsPage.tsx`                 | picks search or feed, remounts search on retry, owns the notice     |
-| `features/events/search/EventSearch.tsx`         | `InstantSearch`, search, filters, sorting, and the offline watcher  |
+| `features/events/search/EventSearch.tsx`         | `InstantSearch`, search, default ordering, and the offline watcher  |
 | `features/events/search/EventFilters.tsx`        | category, venue location, date, and price refinements               |
-| `features/events/search/EventSort.tsx`           | time/price sorting                                                  |
+| `features/events/search/EventSort.tsx`           | the sort menu                                                       |
 | `features/events/search/EventSearchResults.tsx`  | infinite hits, and Meilisearch's own errors shown inline            |
 | `features/events/search/routing.ts`              | search, filter, and sort state in the address bar                   |
-| `features/events/search/types.ts`                | index names, the hit shape, `toEventCardEvent`                      |
+| `features/events/search/types.ts`                | index names, sort options, filter attributes, and the hit shape     |
 | `features/events/search/errors.ts`               | tells an answer from Meilisearch apart from a transport failure     |
 | `features/events/search/SearchOfflineNotice.tsx` | the "offline" notice and its retry                                  |
 | `features/events/EventFeed.tsx`                  | the REST fallback, which has no search of its own                   |
@@ -57,8 +57,9 @@ The details that are easy to undo by accident:
   filter, and sort parameters with `replaceState` (search-as-you-type should
   not fill the history) and listens for `popstate` to read them back.
 - Ordering is the index name, not a parameter. `@meilisearch/instant-meilisearch`
-  ignores Algolia's `sortBy`, so the page switches among `events` and
-  attribute-suffixed indexes for relevance, newest, event time, and price.
+  ignores Algolia's `sortBy` and reads the `attribute:direction` suffix after
+  the first colon of the index name, so the page changes that suffix for
+  relevance, newest, event time, and price without provisioning more indexes.
 - Category, venue location, date, and price filters are InstantSearch
   refinements. Venue location filters on the searchable `venue.location_name`
   facet.
@@ -113,6 +114,8 @@ uv run quickticket search reindex
   and reports how many documents it indexed and pruned.
 - Any direct database write needs a reindex. Routes that create or update an
   event dispatch their own sync through the worker, so they do not.
+- Seeded events cycle through a sample of categories (Music, Technology, Art,
+  Food, and Community), so the category facet has values to filter.
 
 ### Run the app
 
@@ -170,6 +173,10 @@ exists.
   container can still fail.
 - **Empty index**: Meilisearch running with an unprovisioned or empty index
   renders an empty list, not an error. Run `init-indexes` and `reindex`.
+- **Re-run `init-indexes` after filterable changes.** `venue.location_name`
+  only became filterable with the venue location filter, and Meilisearch
+  reindexes when filterable attributes change. An index created before that
+  change rejects venue refinement until `quickticket search init-indexes` runs.
 - **A missing index is an error, not a fallback.** Searching an index that was
   never provisioned renders "Search failed: … `events` not found"; the page
   keeps its search UI, because the fallback is for Meilisearch being
@@ -179,18 +186,17 @@ exists.
 - **No `venues`/`organizations` indexes**: the search key may search them, but
   nothing creates or fills them, so a query against either fails with
   `index_not_found`.
-- **Ordering is an index name.** The adapter ignores Algolia's `sortBy` search
-  parameter and only reads the `attribute:direction` suffix of the index, so
-  the empty-query ordering is `events:created_at:desc` and a query goes back to
-  plain `events` for relevance.
+- **Ordering is an index name, not a parameter.** The adapter ignores Algolia's
+  `sortBy` search parameter and splits the index name at its first colon into
+  the index UID and a `sort` value, so `events:created_at:desc` searches
+  `events` sorted by `created_at` descending. No attribute-suffixed indexes are
+  provisioned; the sortable attributes already live on `events`.
 - **The document shape differs from the API**: timestamps are epoch seconds
   and `venue` is embedded and slim. `src/features/events/search/types.ts` maps
   a hit to `EventCardEvent` before rendering.
 - **No pagination widget**: results use `useInfiniteHits` with the shared
   `LoadMoreButton`, so the adapter's scroll-mode page estimate is never
   displayed.
-- **The dataset has no categories**: its events carry `category: ""`, so the
-  category facet has no values until the dataset gains categories.
 - **Price filters ignore currency.** Tiers such as "Under $25" compare the raw
   `ticket_price.amount` in the event's own currency's smallest unit, and their
   dollar labels assume a single currency. The seeded dataset is all CAD; with
