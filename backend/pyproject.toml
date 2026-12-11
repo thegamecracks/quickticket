@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "quickticket"
-version = "0.1.0"
+version = "1.0.0"
 readme = "README.md"
 authors = [
     { name = "thegamecracks", email = "61257169+thegamecracks@users.noreply.github.com" },
