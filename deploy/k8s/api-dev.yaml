@@ -68,6 +68,31 @@ spec:
                   name: quickticket-secret-dev
                   key: BACKEND__SEARCH__MASTER_API_KEY
                   optional: false
+            # S3 (garage)
+            - name: BACKEND__S3__URL
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__S3__URL
+                  optional: false
+            - name: BACKEND__S3__REGION
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__S3__REGION
+                  optional: false
+            - name: BACKEND__S3__ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__S3__ACCESS_KEY
+                  optional: false
+            - name: BACKEND__S3__SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__S3__SECRET_KEY
+                  optional: false
             - name: BACKEND__SECURITY__ALLOWED_HOSTS
               value: '["qt-dev.aerosol.dev"]'
             # Stripe: unset settings mean checkout and the webhook answer 503
