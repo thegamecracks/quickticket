@@ -23,6 +23,36 @@ export const calcTimeMediumRange = (startDate: string, endDate: string): string 
   return `${formatTimeMedium(startDate)} - ${formatTimeMedium(endDate)}`;
 };
 
+/** Parse `YYYY-MM-DD` as a local calendar date. `new Date('YYYY-MM-DD')` is UTC midnight. */
+export const parseCalendarDate = (isoDate: string): Date => {
+  const [year, month, day] = isoDate.slice(0, 10).split('-').map(Number);
+  return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1);
+};
+
+// e.g. Nov 10, 2026
+export const formatCalendarDate = (isoDate: string): string => {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parseCalendarDate(isoDate));
+};
+
+// e.g. Nov 10
+export const formatCalendarDateShort = (isoDate: string): string => {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(parseCalendarDate(isoDate));
+};
+
+// e.g. Nov
+export const formatMonthShort = (isoDate: string): string => {
+  return new Intl.DateTimeFormat('en-US', { month: 'short' }).format(parseCalendarDate(isoDate));
+};
+
+// e.g. Nov 2026
+export const formatMonthYearShort = (isoDate: string): string => {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(parseCalendarDate(isoDate));
+};
+
 /** Formats a Money amount, e.g. { amount: 2500, currency: 'CAD' } -> '$25.00'.
  * Divides by the currency's minor unit (2 for most, 0 for JPY-like, 3 for BHD-like). */
 export const formatMoney = (money: Money): string => {

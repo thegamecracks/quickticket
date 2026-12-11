@@ -36,4 +36,8 @@ export const eventEditPath = (entity: EntityRef) => editPath('events', entity);
 export const venueEditPath = (entity: EntityRef) => editPath('venue', entity);
 export const organizationEditPath = (entity: EntityRef) => editPath('organization', entity);
 
+export function organizationAnalyticsPath(entity: EntityRef): string {
+  return `/organization/${toShortId(entity.id)}/analytics`;
+}
+
 export const ticketPath = (ticketId: string) => `/myTickets/${toShortId(ticketId)}`;
