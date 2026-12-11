@@ -12,7 +12,6 @@ from rich.logging import RichHandler
 
 from quickticket.logging import (
     LogVerbosity,
-    _ColourFormatter,
     is_docker,
     setup_logging,
     stream_supports_colour,
@@ -156,6 +155,16 @@ class _Stream:
         return self.tty
 
 
+def colour_formatter(monkeypatch: pytest.MonkeyPatch) -> logging.Formatter:
+    """Configure a coloured docker handler and return its formatter."""
+    monkeypatch.setattr("quickticket.logging.is_docker", lambda: True)
+    monkeypatch.setattr("quickticket.logging.stream_supports_colour", lambda _: True)
+    setup_logging(verbosity=LogVerbosity.MINIMAL)
+    formatter = logging.getLogger().handlers[-1].formatter
+    assert formatter is not None
+    return formatter
+
+
 @pytest.mark.parametrize(
     ("level", "colour"),
     [
@@ -166,20 +175,26 @@ class _Stream:
         (logging.CRITICAL, "\x1b[41m"),
     ],
 )
-def test_colour_formatter_colours_each_level(level: int, colour: str) -> None:
+def test_colour_formatter_colours_each_level(
+    level: int,
+    colour: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     record = logging.LogRecord("quickticket", level, __file__, 1, "hello", None, None)
 
-    output = _ColourFormatter().format(record)
+    output = colour_formatter(monkeypatch).format(record)
 
     assert colour in output
     assert record.levelname in output
     assert "hello" in output
 
 
-def test_colour_formatter_falls_back_to_debug_colour() -> None:
+def test_colour_formatter_falls_back_to_debug_colour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     record = logging.LogRecord("quickticket", 5, __file__, 1, "hello", None, None)
 
-    output = _ColourFormatter().format(record)
+    output = colour_formatter(monkeypatch).format(record)
 
     assert "\x1b[40;1m" in output
 
@@ -188,7 +203,9 @@ def _raise_boom() -> None:
     raise RuntimeError("boom")
 
 
-def test_colour_formatter_prints_tracebacks_in_red() -> None:
+def test_colour_formatter_prints_tracebacks_in_red(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     try:
         _raise_boom()
     except RuntimeError:
@@ -196,7 +213,7 @@ def test_colour_formatter_prints_tracebacks_in_red() -> None:
 
     record = logging.LogRecord("quickticket", logging.ERROR, __file__, 1, "failed", None, exc_info)
 
-    output = _ColourFormatter().format(record)
+    output = colour_formatter(monkeypatch).format(record)
 
     assert "\x1b[31m" in output
     assert "RuntimeError: boom" in output
