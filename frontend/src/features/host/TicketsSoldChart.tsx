@@ -1,5 +1,5 @@
+import type { TicketsSoldPoint } from '../../api/model';
 import { formatCalendarDateShort } from '../../lib/general';
-import type { TicketsSoldPoint } from '../organizations/types';
 
 const WIDTH = 640;
 const HEIGHT = 240;
