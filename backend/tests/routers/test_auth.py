@@ -15,16 +15,18 @@ from urllib.parse import parse_qs, urlparse
 import anyio
 import pytest
 from authlib.integrations.base_client import OAuthError
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.datastructures import State
 from httpx2 import AsyncClient, Response as HTTPResponse
 from joserfc.errors import ExpiredTokenError, JoseError
 from pydantic import HttpUrl
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from starlette.requests import Request
 
 from quickticket.dependencies.auth import OptionalUserDep
 from quickticket.dependencies.auth.provider import get_openid_provider
+from quickticket.dependencies.auth.redirects import get_post_redirect_uri
 from quickticket.dependencies.auth.tokens import AccessToken, IdToken, TokenValidator
 from quickticket.dependencies.auth.users import TokenRefresher, get_token_refresher, get_user
 from quickticket.dependencies.db import (
@@ -1123,3 +1125,106 @@ async def test_validate_not_found_without_builtin_frontend(
 ) -> None:
     response = await client.get("/api/auth/validate")
     assert response.status_code == 404
+
+
+async def test_login_rejects_disallowed_redirect_uri(
+    client: AsyncClient,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+) -> None:
+    auth.user = None
+
+    response = await client.post(
+        "/api/auth/login",
+        params={"redirect_uri": "https://evil.example/"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid redirect_uri= query parameter"}
+
+
+async def test_login_accepts_allowed_redirect_uri(
+    client: AsyncClient,
+    auth: AuthController,
+    openid_provider: OpenIDProvider,
+    auth_settings: Settings,
+) -> None:
+    auth.user = None
+
+    response = await client.post(
+        "/api/auth/login",
+        params={"redirect_uri": "https://test/events"},
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("https://idp.example/authorize?")
+
+
+def make_request() -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [],
+            "scheme": "https",
+            "server": ("test", 443),
+        },
+    )
+
+
+async def test_post_redirect_rejects_disallowed_cookie() -> None:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(
+            default_redirect_uri="https://test/",
+            redirect_uris=[HttpUrl("https://test/*")],
+        ),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await get_post_redirect_uri(
+            settings=settings,
+            request=make_request(),
+            redirect_cookie=HttpUrl("https://evil.example/"),
+        )
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Invalid oauth-post-redirect cookie"
+
+
+async def test_post_redirect_accepts_allowed_cookie() -> None:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(
+            default_redirect_uri="https://test/",
+            redirect_uris=[HttpUrl("https://test/*")],
+        ),
+    )
+
+    url = await get_post_redirect_uri(
+        settings=settings,
+        request=make_request(),
+        redirect_cookie=HttpUrl("https://test/events"),
+    )
+
+    assert str(url) == "https://test/events"
+
+
+async def test_post_redirect_uses_default_without_cookie() -> None:
+    settings = Settings(
+        _env_file=None,
+        frontend=FrontendSettings(
+            default_redirect_uri="https://test/",
+            redirect_uris=[HttpUrl("https://test/*")],
+        ),
+    )
+
+    url = await get_post_redirect_uri(
+        settings=settings,
+        request=make_request(),
+        redirect_cookie=None,
+    )
+
+    assert str(url) == "https://test/"
