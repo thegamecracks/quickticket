@@ -5,7 +5,7 @@ import EventCard from '../../components/EventCard';
 import EventCardSkeleton from '../../components/EventCardSkeleton';
 import PageLayout from '../../components/PageLayout';
 import { Pagination } from '../../components/Pagination';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonButton } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { eventEditPath } from '../../lib/entityPaths';
 import { isAdministrator } from '../../lib/organizations';
@@ -24,7 +24,7 @@ export default function MyEventsPage() {
   if (user === undefined || (user != null && membersPending)) {
     return (
       <PageLayout title="My Events">
-        <SkeletonRows rows={3} />
+        <MyEventsPageSkeleton />
       </PageLayout>
     );
   }
@@ -128,7 +128,7 @@ function MyEventsList({ organizationId }: { organizationId: string }) {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: PAGE_SIZE }, (_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: identical static placeholders
-                <EventCardSkeleton key={i} />
+                <EventCardSkeleton key={i} withEdit />
               ))}
             </div>
           </div>
@@ -194,5 +194,25 @@ function MyEventsList({ organizationId }: { organizationId: string }) {
         <Pagination currentPage={page} totalPages={totalPages} onChangePage={setPage} />
       </div>
     </PageLayout>
+  );
+}
+
+/** Mirrors the page's own loading state (create button, search, card grid)
+ * so the auth and data loading phases look the same. */
+function MyEventsPageSkeleton() {
+  return (
+    <div className="space-y-6" aria-live="polite">
+      <span className="sr-only">Loading your events...</span>
+      <div className="flex justify-end" aria-hidden="true">
+        <SkeletonButton width="w-36" />
+      </div>
+      <div className="skeleton h-10 w-full rounded-field" aria-hidden="true" />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+        {Array.from({ length: PAGE_SIZE }, (_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: identical static placeholders
+          <EventCardSkeleton key={i} withEdit />
+        ))}
+      </div>
+    </div>
   );
 }

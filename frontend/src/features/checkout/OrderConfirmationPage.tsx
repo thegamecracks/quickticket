@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useGetPurchaseOrder } from '../../api';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonText } from '../../components/Skeleton';
 import { apiErrorStatus } from '../../lib/apiErrors';
 import { eventPath } from '../../lib/entityPaths';
 import { formatMoney } from '../../lib/general';
@@ -72,7 +71,7 @@ function OrderConfirmationView({ eventId, orderId }: { eventId: string; orderId:
 
   return (
     <PageLayout title="Order Confirmation" back={{ to: '/events' }}>
-      {isPending && <SkeletonText lines={4} />}
+      {isPending && <OrderConfirmationSkeleton />}
 
       {isError && (
         <div role="alert" className="alert alert-error">
@@ -134,5 +133,32 @@ function OrderConfirmationView({ eventId, orderId }: { eventId: string; orderId:
         </div>
       )}
     </PageLayout>
+  );
+}
+
+/** Mirrors the settled page (success alert + order summary card) so the
+ * confirmation keeps its shape while the order status resolves. */
+function OrderConfirmationSkeleton() {
+  return (
+    <div className="mt-2 space-y-4" aria-live="polite">
+      <span className="sr-only">Loading your order...</span>
+      <div role="status" className="alert" aria-hidden="true">
+        <div className="skeleton h-5 w-72" />
+      </div>
+      <div className="card bg-base-200" aria-hidden="true">
+        <div className="card-body">
+          <div className="skeleton h-7 w-40" />
+          <div className="flex justify-between">
+            <div className="skeleton h-5 w-24" />
+            <div className="skeleton h-5 w-16" />
+          </div>
+          <div className="skeleton h-4 w-72" />
+          <div className="card-actions justify-end">
+            <div className="skeleton h-10 w-36 rounded-field" />
+            <div className="skeleton h-10 w-28 rounded-field" />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -4,7 +4,6 @@ import { useCreateCheckout, useGetEvent, useGetEventTicketsSold } from '../../ap
 import GoogleMap from '../../components/GoogleMap';
 import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import ViewDirectionsButton from '../../components/ViewDirectionsButton';
 import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
@@ -78,7 +77,7 @@ function EventDetailView({ id }: { id: string }) {
   if (isPending) {
     return (
       <PageLayout fallbackTitle="Events" back={{ to: '/events' }}>
-        <SkeletonText lines={6} />
+        <EventDetailSkeleton />
       </PageLayout>
     );
   }
@@ -165,10 +164,7 @@ function EventDetailView({ id }: { id: string }) {
               </h3>
               {event.venue.location_coords && (
                 <>
-                  <GoogleMap
-                    latitude={event.venue.location_coords.lat}
-                    longitude={event.venue.location_coords.lng}
-                  />
+                  <GoogleMap latitude={event.venue.location_coords.lat} longitude={event.venue.location_coords.lng} />
                   <ViewDirectionsButton
                     latitude={event.venue.location_coords.lat}
                     longitude={event.venue.location_coords.lng}
@@ -251,5 +247,66 @@ function EventDetailView({ id }: { id: string }) {
         </div>
       )}
     </PageLayout>
+  );
+}
+
+/** Mirrors the loaded detail page (banner, two columns, tickets card) so
+ * the layout is already in place when the event arrives. */
+function EventDetailSkeleton() {
+  return (
+    <div className="mt-2" aria-live="polite">
+      <span className="sr-only">Loading event...</span>
+      <div aria-hidden="true">
+        <figure>
+          <div className="skeleton h-48 w-full rounded-none" />
+        </figure>
+
+        <div className="flex lg:flex-row flex-col mt-4 max-lg:gap-4">
+          <div className="flex-1 space-y-4">
+            <div className="skeleton h-7 w-28" />
+            <div className="space-y-3">
+              <div className="skeleton h-4 w-11/12" />
+              <div className="skeleton h-4 w-5/6" />
+              <div className="skeleton h-4 w-2/3" />
+            </div>
+          </div>
+          <div className="flex-1 space-y-4">
+            <div className="skeleton h-5 w-40" />
+            <div className="skeleton h-8 w-64" />
+            <div className="skeleton h-80 w-full" />
+            <div className="mt-3 space-y-2">
+              <div className="skeleton h-4 w-44" />
+              <div className="flex flex-wrap gap-2">
+                <div className="skeleton h-10 w-36 rounded-field" />
+                <div className="skeleton h-10 w-40 rounded-field" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="skeleton h-5 w-56" />
+          <div className="skeleton h-5 w-44" />
+        </div>
+
+        <div className="card mt-4 bg-base-200">
+          <div className="card-body">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="skeleton h-7 w-24" />
+              <div className="skeleton h-6 w-32 rounded-selector" />
+            </div>
+            <div className="skeleton h-5 w-44" />
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="w-full max-w-xs">
+                <div className="skeleton mb-1 h-4 w-14" />
+                <div className="skeleton h-10 w-full rounded-field" />
+              </div>
+              <div className="skeleton h-10 w-40 rounded-field" />
+            </div>
+            <div className="skeleton h-5 w-3/4" />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

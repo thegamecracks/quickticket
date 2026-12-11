@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 
 import { useGetOrganization, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonListRow } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
 import { venueEditPath, venuePath } from '../../lib/entityPaths';
@@ -14,7 +14,11 @@ export default function MyVenuesPage() {
   const { user } = useAuth();
   usePageTitle('My Venues');
 
-  const { data: members, isPending, isError } = useProfileOrganizationMembers({
+  const {
+    data: members,
+    isPending,
+    isError,
+  } = useProfileOrganizationMembers({
     query: { enabled: user != null },
   });
 
@@ -23,7 +27,7 @@ export default function MyVenuesPage() {
   if (user === undefined || (user != null && isPending)) {
     return (
       <PageLayout fallbackTitle="My Venues">
-        <SkeletonRows rows={3} />
+        <MyVenuesSkeleton />
       </PageLayout>
     );
   }
@@ -52,13 +56,12 @@ export default function MyVenuesPage() {
 }
 
 function MyVenuesView({ organizationId }: { organizationId: string }) {
-  const { data: org, isPending, isError, refetch } =
-    useGetOrganization({ organizationId });
+  const { data: org, isPending, isError, refetch } = useGetOrganization({ organizationId });
 
   if (isPending) {
     return (
       <PageLayout fallbackTitle="My Venues">
-        <SkeletonRows rows={3} />
+        <MyVenuesSkeleton />
       </PageLayout>
     );
   }
@@ -67,11 +70,7 @@ function MyVenuesView({ organizationId }: { organizationId: string }) {
     return (
       <PageLayout fallbackTitle="My Venues">
         <p>Unable to load your venues.</p>
-        <button
-          type="button"
-          className="btn btn-primary mt-4"
-          onClick={() => void refetch()}
-        >
+        <button type="button" className="btn btn-primary mt-4" onClick={() => void refetch()}>
           Try again
         </button>
       </PageLayout>
@@ -81,9 +80,7 @@ function MyVenuesView({ organizationId }: { organizationId: string }) {
   return (
     <PageLayout title="My Venues" fallbackTitle="My Venues">
       {org.venues.length === 0 ? (
-        <p className="text-base-content/70">
-          No venues have been added yet.
-        </p>
+        <p className="text-base-content/70">No venues have been added yet.</p>
       ) : (
         <ul className="list">
           {org.venues.map((venue) => (
@@ -96,9 +93,7 @@ function MyVenuesView({ organizationId }: { organizationId: string }) {
                 />
               </figure>
 
-              <div className="max-sm:col-start-2">
-                {venue.display_name}
-              </div>
+              <div className="max-sm:col-start-2">{venue.display_name}</div>
 
               <div className="max-sm:col-start-2! max-sm:row-start-2! flex flex-wrap items-center gap-2 self-start sm:self-center">
                 <Link to={venuePath(venue)} className="btn btn-outline btn-primary">
@@ -113,5 +108,19 @@ function MyVenuesView({ organizationId }: { organizationId: string }) {
         </ul>
       )}
     </PageLayout>
+  );
+}
+
+/** Mirrors the venues list — a few rows with View/Edit actions. */
+function MyVenuesSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading your venues...</span>
+      <ul className="list">
+        <SkeletonListRow />
+        <SkeletonListRow />
+        <SkeletonListRow />
+      </ul>
+    </div>
   );
 }

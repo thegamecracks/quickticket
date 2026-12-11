@@ -4,13 +4,12 @@ import { Link } from 'react-router';
 import { getGetOrganizationQueryOptions, useProfileOrganizationMembers } from '../../api';
 import type { OrganizationRead, ProfileOrganizationMember } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonRows } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { organizationEditPath, organizationPath } from '../../lib/entityPaths';
 import { formatDateLong } from '../../lib/general';
 import { isAdministrator } from '../../lib/organizations';
 import { usePageTitle } from '../../lib/usePageTitle';
-import SavedLocationsCard from './SavedLocationsCard';
+import SavedLocationsCard, { SavedLocationsCardSkeleton } from './SavedLocationsCard';
 import ThemeSelect from './ThemeSelect';
 
 function organizationMemberPath(
@@ -38,7 +37,7 @@ export default function AccountSettingsPage() {
   if (user === undefined || (user != null && membersPending)) {
     return (
       <PageLayout fallbackTitle="Account Settings">
-        <SkeletonRows rows={3} />
+        <AccountSettingsSkeleton />
       </PageLayout>
     );
   }
@@ -148,5 +147,57 @@ export default function AccountSettingsPage() {
         <SavedLocationsCard />
       </div>
     </PageLayout>
+  );
+}
+
+/** Mirrors the settings page (Appearance, Account, Saved Locations cards)
+ * while the profile resolves. */
+function AccountSettingsSkeleton() {
+  return (
+    <div className="space-y-5" aria-live="polite">
+      <span className="sr-only">Loading your settings...</span>
+      <div className="space-y-5" aria-hidden="true">
+        <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
+          <div className="border-b border-base-300 pb-3">
+            <div className="skeleton h-6 w-28" />
+            <div className="skeleton mt-1 h-4 w-72" />
+          </div>
+
+          <div className="grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-[10rem_1fr]">
+            <div className="skeleton h-5 w-14" />
+            <div className="max-w-xs">
+              <div className="skeleton h-11 w-full rounded-lg" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-[10rem_1fr]">
+            <div className="skeleton h-4 w-14" />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="skeleton h-8 w-24 rounded-field" />
+              <div className="skeleton h-8 w-28 rounded-field" />
+              <div className="skeleton h-8 w-24 rounded-field" />
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
+          <div className="border-b border-base-300 pb-3">
+            <div className="skeleton h-6 w-20" />
+            <div className="skeleton mt-1 h-4 w-64" />
+          </div>
+
+          <div className="grid grid-cols-1 items-baseline gap-x-6 gap-y-3 sm:grid-cols-[10rem_1fr]">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className="contents">
+                <div className="skeleton h-4 w-20" />
+                <div className="skeleton h-4 w-40" />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <SavedLocationsCardSkeleton />
+      </div>
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { useGetOrganization, useProfileOrganizationMembers } from '../../api';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonButton, SkeletonListRow } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
 import {
@@ -32,8 +32,8 @@ export default function MyOrganizationPage() {
 
   if (user === undefined || (user != null && membersPending)) {
     return (
-      <PageLayout fallbackTitle="My Organization">
-        <SkeletonRows rows={3} />
+      <PageLayout fallbackTitle="My Organization" actions={<SkeletonButton width="w-36" />}>
+        <MyOrganizationSkeleton />
       </PageLayout>
     );
   }
@@ -68,8 +68,8 @@ function MyOrganizationView({ organizationId }: { organizationId: string }) {
 
   if (isPending) {
     return (
-      <PageLayout fallbackTitle="My Organization">
-        <SkeletonRows rows={4} />
+      <PageLayout fallbackTitle="My Organization" actions={<SkeletonButton width="w-36" />}>
+        <MyOrganizationSkeleton />
       </PageLayout>
     );
   }
@@ -185,5 +185,36 @@ function MyOrganizationView({ organizationId }: { organizationId: string }) {
         </section>
       </div>
     </PageLayout>
+  );
+}
+
+/** Mirrors the organization page (analytics button, Venues and Events
+ * sections) for both the auth and the organization loading phases. */
+function MyOrganizationSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading your organization...</span>
+      <div className="space-y-10" aria-hidden="true">
+        <div>
+          <SkeletonButton width="w-36" />
+        </div>
+
+        <section className="space-y-4">
+          <div className="skeleton h-6 w-20" />
+          <ul className="list">
+            <SkeletonListRow />
+            <SkeletonListRow />
+          </ul>
+        </section>
+
+        <section className="space-y-4">
+          <div className="skeleton h-6 w-20" />
+          <ul className="list">
+            <SkeletonListRow infoLines={1} />
+            <SkeletonListRow infoLines={1} />
+          </ul>
+        </section>
+      </div>
+    </div>
   );
 }

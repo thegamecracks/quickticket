@@ -5,7 +5,6 @@ import EventListItem from '../../components/EventListItem';
 import GoogleMap from '../../components/GoogleMap';
 import Markdown from '../../components/Markdown';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonText } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import ViewDirectionsButton from '../../components/ViewDirectionsButton';
 import { useAuth } from '../../lib/auth';
@@ -44,7 +43,7 @@ function VenuePageView({ id }: { id: string }) {
   if (isPending) {
     return (
       <PageLayout fallbackTitle="Venue" back={{ to: '/events' }}>
-        <SkeletonText lines={6} />
+        <VenuePageSkeleton />
       </PageLayout>
     );
   }
@@ -101,14 +100,8 @@ function VenuePageView({ id }: { id: string }) {
               </h3>
               {venue.location_coords && (
                 <>
-                  <GoogleMap
-                    latitude={venue.location_coords.lat}
-                    longitude={venue.location_coords.lng}
-                  />
-                  <ViewDirectionsButton
-                    latitude={venue.location_coords.lat}
-                    longitude={venue.location_coords.lng}
-                  />
+                  <GoogleMap latitude={venue.location_coords.lat} longitude={venue.location_coords.lng} />
+                  <ViewDirectionsButton latitude={venue.location_coords.lat} longitude={venue.location_coords.lng} />
                 </>
               )}
             </div>
@@ -143,5 +136,78 @@ function VenuePageView({ id }: { id: string }) {
         </div>
       </div>
     </PageLayout>
+  );
+}
+
+/** Mirrors the venue page (banner, two columns, event lists) so the layout
+ * holds while the venue loads. */
+function VenuePageSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading venue...</span>
+      <div aria-hidden="true">
+        <figure className="mb-4">
+          <div className="skeleton h-48 w-full rounded-xl" />
+        </figure>
+        <div className="skeleton h-8 w-72 max-sm:w-full" />
+        <div className="skeleton mt-1 h-8 w-48 sm:hidden" />
+        <div className="mt-2">
+          <div className="flex lg:flex-row flex-col gap-8">
+            <div className="flex-1">
+              <div className="skeleton h-7 w-28" />
+              <div className="mt-3 space-y-3">
+                <div className="skeleton h-4 w-full" />
+                <div className="skeleton h-4 w-11/12" />
+                <div className="skeleton h-4 w-3/4" />
+              </div>
+            </div>
+            <div className="flex-1">
+              <div className="skeleton h-7 w-48" />
+              <div className="skeleton h-80 w-full" />
+              <div className="mt-3 space-y-2">
+                <div className="skeleton h-4 w-44" />
+                <div className="flex flex-wrap gap-2">
+                  <div className="skeleton h-10 w-36 rounded-field" />
+                  <div className="skeleton h-10 w-40 rounded-field" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8">
+            <div className="skeleton h-7 w-56" />
+            <ul className="list">
+              <VenueEventRowSkeleton />
+              <VenueEventRowSkeleton />
+            </ul>
+          </div>
+          <div className="mt-8">
+            <div className="skeleton h-7 w-48" />
+            <ul className="list">
+              <VenueEventRowSkeleton />
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One EventListItem-shaped row: poster, three text lines, and a View button. */
+function VenueEventRowSkeleton() {
+  return (
+    <li className="list-row items-center gap-4" aria-hidden="true">
+      <figure className="h-20 w-32 shrink-0 overflow-hidden rounded-lg bg-base-300">
+        <div className="skeleton h-full w-full rounded-none" />
+      </figure>
+      <div className="space-y-2">
+        <div className="skeleton h-5 w-48" />
+        <div className="skeleton h-4 w-40" />
+        <div className="skeleton h-4 w-28" />
+      </div>
+      <div>
+        <div className="skeleton h-10 w-20 rounded-field" />
+      </div>
+    </li>
   );
 }

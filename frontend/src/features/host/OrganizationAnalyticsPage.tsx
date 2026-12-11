@@ -5,7 +5,6 @@ import { Navigate, useLocation, useSearchParams } from 'react-router';
 import { getGetTicketsQueryKey, getTickets, useGetOrganization, useGetTicketsSoldSeries } from '../../api';
 import type { TicketRead } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonRows } from '../../components/Skeleton';
 import { apiErrorStatus } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
 import { formatCalendarDate, formatMoney } from '../../lib/general';
@@ -156,7 +155,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
   if (user === undefined) {
     return (
       <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
-        <SkeletonRows rows={4} />
+        <AnalyticsSkeleton />
       </PageLayout>
     );
   }
@@ -206,7 +205,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
   if (series.isPending) {
     return (
       <PageLayout fallbackTitle="Analytics" back={{ to: '/myOrganization' }}>
-        <SkeletonRows rows={4} />
+        <AnalyticsSkeleton />
       </PageLayout>
     );
   }
@@ -222,7 +221,7 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
 
   const chartBody = (failure: string, chart: React.ReactNode) =>
     ticketsQuery.isPending ? (
-      <SkeletonRows rows={3} />
+      <ChartSkeleton />
     ) : ticketsQuery.isError ? (
       <p className="text-base-content/70">{failure}</p>
     ) : (
@@ -284,5 +283,58 @@ function OrganizationAnalyticsView({ organizationId }: { organizationId: string 
         </section>
       </div>
     </PageLayout>
+  );
+}
+
+/** Mirrors the analytics page: two stat cards and the two chart sections. */
+function AnalyticsSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading analytics...</span>
+      <div className="space-y-10" aria-hidden="true">
+        <div className="skeleton -mt-2 h-5 w-48" />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <StatCardSkeleton />
+          <StatCardSkeleton />
+        </div>
+
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="skeleton h-6 w-48" />
+            <div className="skeleton h-8 w-48 rounded-field" />
+          </div>
+          <ChartSkeleton />
+        </section>
+
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="skeleton h-6 w-44" />
+            <div className="skeleton h-8 w-48 rounded-field" />
+          </div>
+          <ChartSkeleton />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** One of the summary stat cards: label, big number, date range. */
+function StatCardSkeleton() {
+  return (
+    <section className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm" aria-hidden="true">
+      <div className="skeleton h-5 w-24" />
+      <div className="skeleton mt-1 h-9 w-28" />
+      <div className="skeleton mt-1 h-5 w-44" />
+    </section>
+  );
+}
+
+/** One chart card at the charts' fixed h-72 height. */
+function ChartSkeleton() {
+  return (
+    <div className="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm sm:p-6" aria-hidden="true">
+      <div className="skeleton h-72 w-full" />
+    </div>
   );
 }
