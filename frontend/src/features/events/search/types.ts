@@ -23,6 +23,14 @@ export const SORT_OPTIONS: { label: string; value: string }[] = [
   { label: 'Price: high to low', value: PRICE_HIGH_TO_LOW_INDEX },
 ];
 
+/** The document paths the event search refines and ranges on. */
+export const EVENT_ATTRIBUTES = {
+  category: 'category',
+  venueLocation: 'venue.location_name',
+  startsAt: 'starts_at',
+  ticketPrice: 'ticket_price.amount',
+} as const;
+
 /**
  * The subset of an `events` index document the results list needs. Unlike
  * `EventRead`, timestamps are epoch seconds and `venue` is a slim embedded

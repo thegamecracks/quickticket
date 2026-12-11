@@ -16,21 +16,16 @@ import {
   priceTierForRange,
 } from './filters';
 import type { EventSearchUiState } from './routing';
-import { EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
-
-const CATEGORY_ATTRIBUTE = 'category';
-const LOCATION_ATTRIBUTE = 'venue.location_name';
-const STARTS_AT_ATTRIBUTE = 'starts_at';
-const PRICE_ATTRIBUTE = 'ticket_price.amount';
+import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
 function CategoryFilter() {
   const { uiState } = useInstantSearch<EventSearchUiState>();
   const { items, refine } = useRefinementList({
-    attribute: CATEGORY_ATTRIBUTE,
+    attribute: EVENT_ATTRIBUTES.category,
     operator: 'or',
     limit: CATEGORY_OPTIONS.length,
   });
-  const selected = uiState[EVENTS_INDEX]?.refinementList?.[CATEGORY_ATTRIBUTE] ?? [];
+  const selected = uiState[EVENTS_INDEX]?.refinementList?.[EVENT_ATTRIBUTES.category] ?? [];
   const counts = new Map(items.map((item) => [item.value, item.count]));
 
   return (
@@ -58,11 +53,11 @@ function LocationFilter() {
   const { uiState } = useInstantSearch<EventSearchUiState>();
   const [query, setQuery] = useState('');
   const { items, refine, searchForItems } = useRefinementList({
-    attribute: LOCATION_ATTRIBUTE,
+    attribute: EVENT_ATTRIBUTES.venueLocation,
     operator: 'or',
     limit: 10,
   });
-  const selected = uiState[EVENTS_INDEX]?.refinementList?.[LOCATION_ATTRIBUTE] ?? [];
+  const selected = uiState[EVENTS_INDEX]?.refinementList?.[EVENT_ATTRIBUTES.venueLocation] ?? [];
 
   const updateQuery = (value: string) => {
     setQuery(value);
@@ -120,7 +115,7 @@ function LocationFilter() {
 }
 
 function DateRangeFilter() {
-  const { start, refine } = useRange({ attribute: STARTS_AT_ATTRIBUTE });
+  const { start, refine } = useRange({ attribute: EVENT_ATTRIBUTES.startsAt });
   const [error, setError] = useState('');
   const from = epochToDateInput(start[0]);
   const to = epochToDateInput(start[1]);
@@ -178,7 +173,7 @@ function DateRangeFilter() {
 }
 
 function PriceTierFilter() {
-  const { start, refine } = useRange({ attribute: PRICE_ATTRIBUTE, precision: 0 });
+  const { start, refine } = useRange({ attribute: EVENT_ATTRIBUTES.ticketPrice, precision: 0 });
   const selected = priceTierForRange(start[0], start[1]);
 
   return (
@@ -207,7 +202,12 @@ export default function EventFilters() {
   const { uiState } = useInstantSearch<EventSearchUiState>();
   const { clear } = useSearchBox();
   const { refine: clearFilters, canRefine } = useClearRefinements({
-    includedAttributes: [CATEGORY_ATTRIBUTE, LOCATION_ATTRIBUTE, STARTS_AT_ATTRIBUTE, PRICE_ATTRIBUTE],
+    includedAttributes: [
+      EVENT_ATTRIBUTES.category,
+      EVENT_ATTRIBUTES.venueLocation,
+      EVENT_ATTRIBUTES.startsAt,
+      EVENT_ATTRIBUTES.ticketPrice,
+    ],
   });
   const { refine: refineSort } = useSortBy({ items: SORT_OPTIONS });
   const query = uiState[EVENTS_INDEX]?.query ?? '';

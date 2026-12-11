@@ -1,4 +1,4 @@
-import { EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
+import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
 type EventIndexUiState = {
   query?: string;
@@ -50,7 +50,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   const query = params.get(SEARCH_PARAM) ?? '';
   const sort = params.get(SORT_PARAM);
   const categories = params.getAll(CATEGORY_PARAM);
-  const location = params.get(LOCATION_PARAM);
+  const location = params.getAll(LOCATION_PARAM);
   const dateRange = parseRange(
     params.has(FROM_PARAM) || params.has(TO_PARAM)
       ? `${params.get(FROM_PARAM) ?? ''}:${params.get(TO_PARAM) ?? ''}`
@@ -63,12 +63,12 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   );
 
   const refinementList: Record<string, string[]> = {};
-  if (categories.length > 0) refinementList.category = categories;
-  if (location) refinementList['venue.location_name'] = [location];
+  if (categories.length > 0) refinementList[EVENT_ATTRIBUTES.category] = categories;
+  if (location.length > 0) refinementList[EVENT_ATTRIBUTES.venueLocation] = location;
 
   const range: Record<string, string> = {};
-  if (dateRange) range.starts_at = rangeString(...dateRange);
-  if (priceRange) range['ticket_price.amount'] = rangeString(...priceRange);
+  if (dateRange) range[EVENT_ATTRIBUTES.startsAt] = rangeString(...dateRange);
+  if (priceRange) range[EVENT_ATTRIBUTES.ticketPrice] = rangeString(...priceRange);
 
   const state: EventIndexUiState = {
     query,
@@ -85,10 +85,10 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   const state = firstIndexState(uiState);
   const query = (state.query ?? '').trim();
   const sort = state.sortBy;
-  const categories = state.refinementList?.category ?? [];
-  const locations = state.refinementList?.['venue.location_name'] ?? [];
-  const dateRange = parseRange(state.range?.starts_at ?? null);
-  const priceRange = parseRange(state.range?.['ticket_price.amount'] ?? null);
+  const categories = state.refinementList?.[EVENT_ATTRIBUTES.category] ?? [];
+  const locations = state.refinementList?.[EVENT_ATTRIBUTES.venueLocation] ?? [];
+  const dateRange = parseRange(state.range?.[EVENT_ATTRIBUTES.startsAt] ?? null);
+  const priceRange = parseRange(state.range?.[EVENT_ATTRIBUTES.ticketPrice] ?? null);
 
   if (query) next.searchParams.set(SEARCH_PARAM, query);
   else next.searchParams.delete(SEARCH_PARAM);
@@ -99,8 +99,12 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   next.searchParams.delete(CATEGORY_PARAM);
   for (const category of categories) next.searchParams.append(CATEGORY_PARAM, category);
 
-  if (locations[0]) next.searchParams.set(LOCATION_PARAM, locations[0]);
-  else next.searchParams.delete(LOCATION_PARAM);
+  if (locations.length > 0) {
+    next.searchParams.delete(LOCATION_PARAM);
+    for (const location of locations) next.searchParams.append(LOCATION_PARAM, location);
+  } else {
+    next.searchParams.delete(LOCATION_PARAM);
+  }
 
   if (dateRange) {
     if (dateRange[0] !== undefined) next.searchParams.set(FROM_PARAM, String(dateRange[0]));

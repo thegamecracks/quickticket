@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { searchStateFromUrl, searchStateToUrl } from './routing';
-import { EVENTS_INDEX, PRICE_LOW_TO_HIGH_INDEX } from './types';
+import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, PRICE_LOW_TO_HIGH_INDEX } from './types';
 
 describe('event search routing', () => {
   test('round-trips filters and special characters', () => {
@@ -9,12 +9,12 @@ describe('event search routing', () => {
         query: 'Rock & Roll?!',
         sortBy: PRICE_LOW_TO_HIGH_INDEX,
         refinementList: {
-          category: ['Music', 'Comedy'],
-          'venue.location_name': ["O'Brien & Sons"],
+          [EVENT_ATTRIBUTES.category]: ['Music', 'Comedy'],
+          [EVENT_ATTRIBUTES.venueLocation]: ["O'Brien & Sons"],
         },
         range: {
-          starts_at: '1768017600:1773460800',
-          'ticket_price.amount': '2500:5000',
+          [EVENT_ATTRIBUTES.startsAt]: '1768017600:1773460800',
+          [EVENT_ATTRIBUTES.ticketPrice]: '2500:5000',
         },
       },
     };
@@ -28,7 +28,7 @@ describe('event search routing', () => {
 
   test('uses the existing default ordering for a query or empty search', () => {
     expect(searchStateFromUrl(new URL('https://quickticket.test/events'))[EVENTS_INDEX].sortBy).toBe(
-      'events:created_at:desc',
+      NEWEST_FIRST_INDEX,
     );
     expect(searchStateFromUrl(new URL('https://quickticket.test/events?search=music'))[EVENTS_INDEX].sortBy).toBe(
       EVENTS_INDEX,
@@ -40,7 +40,7 @@ describe('event search routing', () => {
       new URL('https://quickticket.test/events?sort=invalid&from=abc&priceMin=invalid'),
     );
 
-    expect(parsed[EVENTS_INDEX].sortBy).toBe('events:created_at:desc');
+    expect(parsed[EVENTS_INDEX].sortBy).toBe(NEWEST_FIRST_INDEX);
     expect(parsed[EVENTS_INDEX].range).toBeUndefined();
   });
 });
