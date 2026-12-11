@@ -11,7 +11,6 @@ describe('event search routing', () => {
         sortBy: PRICE_LOW_TO_HIGH_INDEX,
         refinementList: {
           [EVENT_ATTRIBUTES.category]: ['Music', 'Comedy'],
-          [EVENT_ATTRIBUTES.venueLocation]: ["O'Brien & Sons"],
         },
         range: {
           [EVENT_ATTRIBUTES.startsAt]: `${dateInputToEpoch('2026-01-10')}:${endDateInputToEpoch('2026-03-14')}`,
@@ -69,6 +68,31 @@ describe('event search routing', () => {
     expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMax')).toBe('0');
   });
 
+  test('round-trips a geo refinement', () => {
+    const state = {
+      [EVENTS_INDEX]: {
+        query: '',
+        sortBy: NEWEST_FIRST_INDEX,
+        geo: { label: 'Toronto, ON, Canada', lat: 43.65, lng: -79.38, radiusKm: 25 },
+      },
+    };
+
+    const url = new URL('https://quickticket.test/events');
+    const next = new URL(searchStateToUrl(url, state), url);
+
+    expect(next.searchParams.get('near')).toBe('Toronto, ON, Canada');
+    expect(next.searchParams.get('lat')).toBe('43.65');
+    expect(next.searchParams.get('lng')).toBe('-79.38');
+    expect(next.searchParams.get('radius')).toBe('25');
+    expect(searchStateFromUrl(next)).toEqual(state);
+  });
+
+  test('drops a geo refinement with invalid coordinates', () => {
+    const parsed = searchStateFromUrl(new URL('https://quickticket.test/events?near=Nowhere&lat=999&lng=-79.38'));
+
+    expect(parsed[EVENTS_INDEX].geo).toBeUndefined();
+  });
+
   test('uses the existing default ordering for a query or empty search', () => {
     expect(searchStateFromUrl(new URL('https://quickticket.test/events'))[EVENTS_INDEX].sortBy).toBe(
       NEWEST_FIRST_INDEX,
@@ -78,33 +102,14 @@ describe('event search routing', () => {
     );
   });
 
-  test('keeps every venue filter value in the URL', () => {
-    const state = {
-      [EVENTS_INDEX]: {
-        refinementList: {
-          [EVENT_ATTRIBUTES.venueLocation]: ['Massey Hall', 'Harbourfront Centre'],
-        },
-      },
-    };
-
-    const url = new URL('https://quickticket.test/events');
-    const next = searchStateToUrl(url, state);
-    const parsed = searchStateFromUrl(new URL(next, url));
-
-    expect(new URL(next, url).searchParams.getAll('venue')).toEqual(['Massey Hall', 'Harbourfront Centre']);
-    expect(parsed[EVENTS_INDEX].refinementList?.[EVENT_ATTRIBUTES.venueLocation]).toEqual([
-      'Massey Hall',
-      'Harbourfront Centre',
-    ]);
-  });
-
   test('drops invalid sort and range values', () => {
     const parsed = searchStateFromUrl(
-      new URL('https://quickticket.test/events?sort=invalid&from=abc&priceMin=invalid'),
+      new URL('https://quickticket.test/events?sort=invalid&from=abc&priceMin=invalid&near=Nowhere'),
     );
 
     expect(parsed[EVENTS_INDEX].sortBy).toBe(NEWEST_FIRST_INDEX);
     expect(parsed[EVENTS_INDEX].range).toBeUndefined();
     expect(parsed[EVENTS_INDEX].numericMenu).toBeUndefined();
+    expect(parsed[EVENTS_INDEX].geo).toBeUndefined();
   });
 });

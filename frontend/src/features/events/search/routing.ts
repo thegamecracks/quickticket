@@ -1,4 +1,5 @@
 import { dateInputToEpoch, endDateInputToEpoch, epochToDateInput } from './filters';
+import { DEFAULT_GEO_RADIUS_KM, type EventGeoRefinement } from './geo';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
 /**
@@ -12,6 +13,7 @@ export type EventIndexUiState = {
   refinementList?: Record<string, string[]>;
   range?: Record<string, string>;
   numericMenu?: Record<string, string>;
+  geo?: EventGeoRefinement;
 };
 
 export type EventSearchUiState = Record<string, EventIndexUiState>;
@@ -19,7 +21,10 @@ export type EventSearchUiState = Record<string, EventIndexUiState>;
 const SEARCH_PARAM = 'search';
 const SORT_PARAM = 'sort';
 const CATEGORY_PARAM = 'category';
-const VENUE_PARAM = 'venue';
+const NEAR_PARAM = 'near';
+const LAT_PARAM = 'lat';
+const LNG_PARAM = 'lng';
+const RADIUS_PARAM = 'radius';
 const FROM_PARAM = 'from';
 const TO_PARAM = 'to';
 const PRICE_MIN_PARAM = 'priceMin';
@@ -105,6 +110,35 @@ function readDateRange(params: URLSearchParams): [number | undefined, number | u
   return [from, to];
 }
 
+function readGeoRefinement(params: URLSearchParams): EventGeoRefinement | undefined {
+  const label = params.get(NEAR_PARAM);
+  const latParam = params.get(LAT_PARAM);
+  const lngParam = params.get(LNG_PARAM);
+  if (!label || latParam === null || lngParam === null) return undefined;
+
+  const lat = Number(latParam);
+  const lng = Number(lngParam);
+  const radiusKm = Number(params.get(RADIUS_PARAM) ?? DEFAULT_GEO_RADIUS_KM);
+  if (!Number.isFinite(lat) || Math.abs(lat) > 90) return undefined;
+  if (!Number.isFinite(lng) || Math.abs(lng) > 180) return undefined;
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 500) return undefined;
+
+  return { label, lat, lng, radiusKm };
+}
+
+function writeGeoRefinement(params: URLSearchParams, geo: EventGeoRefinement | undefined): void {
+  if (geo) {
+    params.set(NEAR_PARAM, geo.label);
+    params.set(LAT_PARAM, String(geo.lat));
+    params.set(LNG_PARAM, String(geo.lng));
+    params.set(RADIUS_PARAM, String(geo.radiusKm));
+  } else {
+    for (const param of [NEAR_PARAM, LAT_PARAM, LNG_PARAM, RADIUS_PARAM]) {
+      params.delete(param);
+    }
+  }
+}
+
 /** Write the range's epoch bounds as the calendar dates they represent. */
 function writeDateRange(params: URLSearchParams, range: [number | undefined, number | undefined] | undefined): void {
   const from = range ? epochToDateInput(range[0]) : '';
@@ -129,7 +163,8 @@ export function hasEventRefinements(state: EventIndexUiState | undefined): boole
   return (
     lists.some((values) => values.length > 0) ||
     menus.some((value) => value !== '' && value !== ':') ||
-    ranges.some((value) => value !== '' && value !== ':')
+    ranges.some((value) => value !== '' && value !== ':') ||
+    state.geo !== undefined
   );
 }
 
@@ -159,6 +194,7 @@ export function withoutRefinements(state: EventIndexUiState): EventIndexUiState 
   delete next.refinementList;
   delete next.range;
   delete next.numericMenu;
+  delete next.geo;
   delete next.page;
   return next;
 }
@@ -168,13 +204,12 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   const query = params.get(SEARCH_PARAM) ?? '';
   const sort = params.get(SORT_PARAM);
   const categories = params.getAll(CATEGORY_PARAM);
-  const locations = params.getAll(VENUE_PARAM);
   const dateRange = readDateRange(params);
   const priceRange = readRange(params, PRICE_MIN_PARAM, PRICE_MAX_PARAM);
+  const geo = readGeoRefinement(params);
 
   const refinementList: Record<string, string[]> = {};
   if (categories.length > 0) refinementList[EVENT_ATTRIBUTES.category] = categories;
-  if (locations.length > 0) refinementList[EVENT_ATTRIBUTES.venueLocation] = locations;
 
   const range: Record<string, string> = {};
   if (dateRange) range[EVENT_ATTRIBUTES.startsAt] = rangeString(...dateRange);
@@ -190,6 +225,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   if (Object.keys(refinementList).length > 0) state.refinementList = refinementList;
   if (Object.keys(range).length > 0) state.range = range;
   if (Object.keys(numericMenu).length > 0) state.numericMenu = numericMenu;
+  if (geo) state.geo = geo;
 
   return { [EVENTS_INDEX]: state };
 }
@@ -200,7 +236,6 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   const query = (state.query ?? '').trim();
   const sort = state.sortBy;
   const categories = state.refinementList?.[EVENT_ATTRIBUTES.category] ?? [];
-  const locations = state.refinementList?.[EVENT_ATTRIBUTES.venueLocation] ?? [];
   const dateRange = parseRange(state.range?.[EVENT_ATTRIBUTES.startsAt] ?? null);
   const priceRange = menuValueToPriceRange(state.numericMenu?.[EVENT_ATTRIBUTES.ticketPrice] ?? '');
 
@@ -213,9 +248,7 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   next.searchParams.delete(CATEGORY_PARAM);
   for (const category of categories) next.searchParams.append(CATEGORY_PARAM, category);
 
-  next.searchParams.delete(VENUE_PARAM);
-  for (const location of locations) next.searchParams.append(VENUE_PARAM, location);
-
+  writeGeoRefinement(next.searchParams, state.geo);
   writeDateRange(next.searchParams, dateRange);
   writeRange(next.searchParams, PRICE_MIN_PARAM, PRICE_MAX_PARAM, priceRange);
 

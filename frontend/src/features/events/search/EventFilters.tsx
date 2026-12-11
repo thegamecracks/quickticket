@@ -14,6 +14,7 @@ import {
   mergeSelectedFacetValues,
   PRICE_TIERS,
 } from './filters';
+import GeoLocationFilter from './GeoLocationFilter';
 import { type EventSearchUiState, hasEventRefinements, withDateRange, withoutRefinements } from './routing';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
@@ -45,75 +46,6 @@ function CategoryFilter() {
         ))}
         {options.length === 0 && <p className="text-xs text-muted">No categories yet.</p>}
       </div>
-    </fieldset>
-  );
-}
-
-type VenueLocationFilterProps = {
-  query: string;
-  setQuery: (value: string) => void;
-};
-
-function VenueLocationFilter({ query, setQuery }: VenueLocationFilterProps) {
-  const { uiState } = useInstantSearch<EventSearchUiState>();
-  const { items, refine, searchForItems } = useRefinementList({
-    attribute: EVENT_ATTRIBUTES.venueLocation,
-    operator: 'or',
-    limit: 10,
-  });
-  const selected = uiState[EVENTS_INDEX]?.refinementList?.[EVENT_ATTRIBUTES.venueLocation] ?? [];
-
-  const updateQuery = (value: string) => {
-    setQuery(value);
-    searchForItems(value);
-  };
-
-  return (
-    <fieldset>
-      <legend className="mb-3 text-sm font-semibold">Venue location</legend>
-      <input
-        type="search"
-        className="input input-bordered w-full"
-        placeholder="Search venue locations or cities"
-        value={query}
-        onChange={(event) => updateQuery(event.target.value)}
-        onFocus={() => searchForItems(query)}
-      />
-      {selected.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {selected.map((location) => (
-            <button
-              key={location}
-              type="button"
-              className="badge badge-primary gap-1"
-              onClick={() => refine(location)}
-              aria-label={`Remove ${location} venue location filter`}
-            >
-              {location}
-              <span aria-hidden="true">x</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {query.trim() && items.length > 0 && (
-        <fieldset className="mt-2 space-y-1">
-          <legend className="sr-only">Location suggestions</legend>
-          {items.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              className={`btn btn-ghost btn-sm w-full justify-between ${item.isRefined ? 'btn-active' : ''}`}
-              onClick={() => {
-                refine(item.value);
-                setQuery(item.value);
-              }}
-            >
-              <span>{item.label}</span>
-              <span className="text-xs text-muted">{item.count}</span>
-            </button>
-          ))}
-        </fieldset>
-      )}
     </fieldset>
   );
 }
@@ -223,7 +155,6 @@ function PriceTierFilter() {
 }
 
 export default function EventFilters() {
-  const [venueQuery, setVenueQuery] = useState('');
   const [dateError, setDateError] = useState('');
   const { uiState, setIndexUiState } = useInstantSearch<EventSearchUiState>();
   const { clear } = useSearchBox();
@@ -235,7 +166,6 @@ export default function EventFilters() {
     clear();
     setIndexUiState(withoutRefinements);
     refineSort(NEWEST_FIRST_INDEX);
-    setVenueQuery('');
     setDateError('');
   };
 
@@ -254,7 +184,7 @@ export default function EventFilters() {
       </div>
       <div className="space-y-6">
         <DateRangeFilter error={dateError} setError={setDateError} />
-        <VenueLocationFilter query={venueQuery} setQuery={setVenueQuery} />
+        <GeoLocationFilter />
         <PriceTierFilter />
         <CategoryFilter />
       </div>

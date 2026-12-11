@@ -60,9 +60,14 @@ The details that are easy to undo by accident:
   ignores Algolia's `sortBy` and reads the `attribute:direction` suffix after
   the first colon of the index name, so the page changes that suffix for
   relevance, newest, event time, and price without provisioning more indexes.
-- Category, venue location, date, and price filters are InstantSearch
-  refinements. Venue location filters on the searchable `venue.location_name`
-  facet.
+- Category, date, and price filters are InstantSearch refinements. The venue
+  location filter is a Places autocomplete narrowed to a Meilisearch
+  `_geoRadius` around the picked place, injected through `Configure filters`
+  because `_geoRadius` is the only expression that may use the reserved `_geo`
+  coordinates. It needs a `MapsProvider` with the `places` library, shares
+  through `near`/`lat`/`lng`/`radius` URL params, and shows no counts because
+  a radius has no facet to count. Events at venues without coordinates never
+  match a radius.
 - Price tiers use `useNumericMenu`, and the date range writes refinements
   through `setIndexUiState` while keeping `useRange` mounted to translate the
   uiState into filters. The Range connector's own `refine` is unusable here:

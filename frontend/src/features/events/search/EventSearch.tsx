@@ -1,6 +1,7 @@
 import type { InstantMeiliSearchInstance } from '@meilisearch/instant-meilisearch';
 import { useEffect, useRef } from 'react';
 import { Configure, InstantSearch, SearchBox, useInstantSearch, useSearchBox, useSortBy } from 'react-instantsearch';
+import MapsProvider from '../../../components/MapsProvider';
 import { PAGE_SIZE } from '../../../lib/pagination';
 import EventFilters from './EventFilters';
 import EventSearchResults from './EventSearchResults';
@@ -78,7 +79,9 @@ export default function EventSearch({ searchClient, onUnavailable }: EventSearch
       />
       <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <aside>
-          <EventFilters />
+          <MapsProvider libraries={['places']}>
+            <EventFilters />
+          </MapsProvider>
         </aside>
         <section className="min-w-0">
           <div className="mb-5 flex justify-end">
