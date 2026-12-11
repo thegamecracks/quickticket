@@ -12,20 +12,29 @@ CLI command group rather than by module, so command group `search` lives in
 A seam is the public boundary a test observes through. Tests live at these
 seams, so a refactor that preserves behavior leaves the suite passing.
 
-| Seam                                                                  | Catches                                                                                                                                                        | Misses                                                |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| HTTP routes under `/api`                                              | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                        | middleware order, app wiring                          |
-| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`, `delete` | image processing, dedupe, object key layout, best-effort cleanup                                                                                               | request validation                                    |
-| `get_request_limits`                                                  | rule matching (method, route shape, root path) given a supplied rule table                                                                                     | enforcement (covered by the 429 tests)                |
-| Paging params and `assert_keyset_walk`                                | filter bounds, keyset continuity, page invariants                                                                                                              | per-endpoint ordering                                 |
-| Auth routes, driven with the client's cookie jar                      | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session        | JWT signatures and claims (faked at `TokenValidator`) |
-| `get_cookie_session` (stub `Request`)                                 | which attributes are written back to the session, cleared login removal, malformed session reset                                                               | cookie transport, encryption, middleware order        |
-| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send`     | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                        | real SMTP auth/TLS handshake, log wording             |
-| `send_ticket_receipt(ticket_id).run()`                                | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                            | dispatch/serialization, worker retry policy           |
-| `sync_event(event_id).run()`                                          | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write and failed-task errors | dispatch/serialization, worker retry policy           |
-| `SearchIndexer.flush()`                                               | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                                    | dependency scope, commit ordering (covered by routes) |
-| `SearchClient` operations                                             | retry classification (5xx, 429, transport), deadline exhaustion, expected 404/409, master-key and malformed translation, task waiting and its failures         | per-policy reconcile branches, document shape         |
-| `quickticket search` commands via `CliRunner`                         | settings from env, the unconfigured guard, the settings the backend is built with, `SearchError` as exit code 1                                                | a real Meilisearch, process exit codes, log output    |
+| Seam                                                                  | Catches                                                                                                                                                        | Misses                                                  |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| HTTP routes under `/api`                                              | status codes, payloads, unknown-field rejection, authorization, cookies                                                                                        | middleware order, app wiring                            |
+| App factories, middleware, and error handlers                         | middleware order and options, profiling, entity-not-found status codes, engine overrides                                                                       | a real Uvicorn process                                  |
+| Builtin frontend pages                                                | rendered page content for anonymous and authenticated users                                                                                                    | template internals                                      |
+| `StripeService` (over a fake client)                                  | wire parameters, signature verification, refund idempotency key, unconfigured 503                                                                              | the Stripe SDK transport                                |
+| `TokenValidator` (real RSA-signed JWTs)                               | signature, issuer, audience, expiry, required claims, email verification                                                                                       | provider discovery and JWKS fetching                    |
+| Redirect URI dependencies                                             | allowed, default, and rejected login/post-logout targets                                                                                                       | cookie encryption and transport                         |
+| Cache backends and `get_cache`                                        | Redis adapter calls, SQLite delete/pop, URL selection, unsupported schemes                                                                                     | a real Redis server                                     |
+| `get_object_store`                                                    | store type and config per URL, unconfigured 501, state cache                                                                                                   | real cloud storage                                      |
+| `get_async_sessionmaker`                                              | SQLite request-scoped vs. engine-bound sessionmaker                                                                                                            | actual Postgres connections                             |
+| `setup_logging`, `stream_supports_colour`                             | verbosity levels, handler and formatter choice, ANSI output, docker detection                                                                                  | a real terminal or docker environment                   |
+| `ImageService.upload_banner`, `upload_thumbnail`, `get_url`, `delete` | image processing, dedupe, object key layout, best-effort cleanup                                                                                               | request validation                                      |
+| `get_request_limits`                                                  | rule matching (method, route shape, root path) given a supplied rule table                                                                                     | enforcement (covered by the 429 tests)                  |
+| Paging params and `assert_keyset_walk`                                | filter bounds, keyset continuity, page invariants                                                                                                              | per-endpoint ordering                                   |
+| Auth routes, driven with the client's cookie jar                      | PKCE verifier against its challenge, state/nonce binding, session and flow cookies, registration side effects, token refresh, logout ending the session        | JWT signatures and claims (covered at `TokenValidator`) |
+| `get_cookie_session` (stub `Request`)                                 | which attributes are written back to the session, cleared login removal, malformed session reset                                                               | cookie transport, encryption, middleware order          |
+| `get_email_sender`, `SMTPEmailSender.send`, `LogEmailSender.send`     | sender selection and caching, `From` handling, SMTP connection kwargs, TLS mode mapping, partial errors                                                        | real SMTP auth/TLS handshake, log wording               |
+| `send_ticket_receipt(ticket_id).run()`                                | eager loading, recipient/subject/parts, HTML escaping, unknown-ticket no-op, send-error propagation                                                            | dispatch/serialization, worker retry policy             |
+| `sync_event(event_id).run()`                                          | the document sent to Meilisearch (fields, epoch timestamps, `_geo`), delete on a missing row, unconfigured-search no-op, rejected-write and failed-task errors | dispatch/serialization, worker retry policy             |
+| `SearchIndexer.flush()`                                               | de-duplication by entity ID, clearing pending entities, logging dispatch failures without stopping the rest                                                    | dependency scope, commit ordering (covered by routes)   |
+| `SearchClient` operations                                             | retry classification (5xx, 429, transport), deadline exhaustion, expected 404/409, master-key and malformed translation, task waiting and its failures         | per-policy reconcile branches, document shape           |
+| `quickticket search` commands via `CliRunner`                         | settings from env, the unconfigured guard, the settings the backend is built with, `SearchError` as exit code 1                                                | a real Meilisearch, process exit codes, log output      |
 
 Assert through a seam: read the response body, or the value the service method
 returns. When a behavior is only visible behind a private helper, move the
@@ -37,7 +46,7 @@ To list the private imports from `src/` that the suite still makes:
 uv run ruff check --preview --select PLC2701 tests/
 ```
 
-Every hit is either a bug or one of the three accepted exceptions below.
+Every hit is either a bug or one of the four accepted exceptions below.
 
 Assert the behavior at the seam in the right column instead of at these
 internals:
@@ -50,15 +59,17 @@ internals:
 | `inspect.signature`, `str(stmt.compile(...))` | the behavior the signature or SQL enables                     |
 | `TokenValidator`, `OAuth2Client.fetch_token`  | the auth flow's outcome, with the provider faked at discovery |
 
-Three accepted exceptions, where no seam observes the behavior:
+Four accepted exceptions, where no seam observes the behavior:
 `_create_ratelimit_headers` in `tests/dependencies/test_ratelimits.py` (pure
 header math), the Postgres branch of `_build_storage_object_upsert` in
 `tests/dependencies/test_images.py` (production dialect; SQLite-backed tests
 never reach it, so the test asserts the compiled statement's `ON CONFLICT`
-clause instead), and `_get_tickets_sold_by_date` in
+clause instead), `_get_tickets_sold_by_date` in
 `tests/routers/test_analytics.py` (dialect result shapes; no route seam produces
 both, so the test stubs the session and feeds the helper an ISO string for
-SQLite and a `date` for psycopg).
+SQLite and a `date` for psycopg), and the Postgres UUID compiler in
+`tests/models/test_types.py` (production dialect; SQLite never emits the
+`uuidv7()` default, so the test compiles `CREATE TABLE` for Postgres).
 
 `ordered_collection` in `tests/routers/test_paging.py`, and `ordered_tickets`
 and `filtered_tickets` in `tests/routers/test_tickets.py`, are not private
@@ -72,13 +83,22 @@ still fail.
 
 Deliberate gaps, each a candidate seam when its area changes:
 
-- Auth: JWT decoding and claim validation in `dependencies/auth/tokens.py` are faked.
-- `worker.py`, `cli.py`'s `openapi` and `worker` commands, and task
-  serialization: `search init-key`, `search init-indexes`, `search reindex`,
+- `worker.py`, `cli.py`'s `worker` command, and task serialization:
+  `search init-key`, `search init-indexes`, `search reindex`,
   `send_ticket_receipt`, and `sync_event` are covered when run directly, and the
   events routes assert the tasks they dispatch, but no test runs a real worker.
   The autouse asynctasq fixtures below are the only coverage of the queue
   itself.
+- `_parse_token` in `dependencies/auth/tokens.py` is an unused helper.
+- The `AccessToken`-only registration branches in
+  `dependencies/auth/users.py` are unreachable while every route passes an
+  `IdToken`.
+- The abstract `JSONBSerializer` methods, and `assert_never()` in
+  `models/types.py`'s `TZDateTime` (it is called without its required
+  argument, so it raises `TypeError` rather than asserting).
+- The import-time model guard in `search/documents.py` and the organization
+  owner race in `routers/organizations.py`; the partial unique index is
+  asserted by `tests/alembic/test_schema.py`.
 - `models/tickets.py`: ticket counting is covered through
   `GET /events/{id}/tickets-sold`; the model has no direct tests.
 
