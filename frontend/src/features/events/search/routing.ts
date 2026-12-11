@@ -1,63 +1,155 @@
-import { EVENTS_INDEX, NEWEST_FIRST_INDEX } from './types';
+import { EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
-/** The query lives in `?search=` so the address bar stays shareable. */
+type EventIndexUiState = {
+  query?: string;
+  sortBy?: string;
+  refinementList?: Record<string, string[]>;
+  range?: Record<string, string>;
+};
+
+export type EventSearchUiState = Record<string, EventIndexUiState>;
+
 const SEARCH_PARAM = 'search';
+const SORT_PARAM = 'sort';
+const CATEGORY_PARAM = 'category';
+const LOCATION_PARAM = 'location';
+const FROM_PARAM = 'from';
+const TO_PARAM = 'to';
+const PRICE_MIN_PARAM = 'priceMin';
+const PRICE_MAX_PARAM = 'priceMax';
 
-/**
- * Route state is shaped like the index UI state (one entry per index) so that
- * `stateMapping` needs no extra types of its own. `sortBy` never reaches the
- * URL: it is derived from the query in `routeToState`.
- */
-type SearchUiState = Record<string, { query?: string; sortBy?: string }>;
+const SORT_VALUES: Set<string> = new Set(SORT_OPTIONS.map((option) => option.value));
 
-/** The query of the first index that has one. There is only ever one index. */
-function firstQuery(uiState: SearchUiState): string {
-  for (const indexState of Object.values(uiState)) {
-    if (indexState.query) return indexState.query;
+function firstIndexState(uiState: EventSearchUiState): EventIndexUiState {
+  return Object.values(uiState)[0] ?? {};
+}
+
+function parseRange(value: string | null): [number | undefined, number | undefined] | undefined {
+  if (!value) return undefined;
+
+  const parts = value.split(':');
+  if (parts.length !== 2) return undefined;
+
+  const min = parts[0] ? Number(parts[0]) : undefined;
+  const max = parts[1] ? Number(parts[1]) : undefined;
+  if ((parts[0] && !Number.isFinite(min)) || (parts[1] && !Number.isFinite(max))) return undefined;
+
+  return [min, max];
+}
+
+function rangeString(min: number | undefined, max: number | undefined): string {
+  return `${min ?? ''}:${max ?? ''}`;
+}
+
+function defaultSort(query: string): string {
+  return query.trim() ? EVENTS_INDEX : NEWEST_FIRST_INDEX;
+}
+
+export function searchStateFromUrl(url: URL): EventSearchUiState {
+  const params = url.searchParams;
+  const query = params.get(SEARCH_PARAM) ?? '';
+  const sort = params.get(SORT_PARAM);
+  const categories = params.getAll(CATEGORY_PARAM);
+  const location = params.get(LOCATION_PARAM);
+  const dateRange = parseRange(
+    params.has(FROM_PARAM) || params.has(TO_PARAM)
+      ? `${params.get(FROM_PARAM) ?? ''}:${params.get(TO_PARAM) ?? ''}`
+      : null,
+  );
+  const priceRange = parseRange(
+    params.has(PRICE_MIN_PARAM) || params.has(PRICE_MAX_PARAM)
+      ? `${params.get(PRICE_MIN_PARAM) ?? ''}:${params.get(PRICE_MAX_PARAM) ?? ''}`
+      : null,
+  );
+
+  const refinementList: Record<string, string[]> = {};
+  if (categories.length > 0) refinementList.category = categories;
+  if (location) refinementList['venue.location_name'] = [location];
+
+  const range: Record<string, string> = {};
+  if (dateRange) range.starts_at = rangeString(...dateRange);
+  if (priceRange) range['ticket_price.amount'] = rangeString(...priceRange);
+
+  const state: EventIndexUiState = {
+    query,
+    sortBy: sort && SORT_VALUES.has(sort) ? sort : defaultSort(query),
+  };
+  if (Object.keys(refinementList).length > 0) state.refinementList = refinementList;
+  if (Object.keys(range).length > 0) state.range = range;
+
+  return { [EVENTS_INDEX]: state };
+}
+
+export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string {
+  const next = new URL(url);
+  const state = firstIndexState(uiState);
+  const query = (state.query ?? '').trim();
+  const sort = state.sortBy;
+  const categories = state.refinementList?.category ?? [];
+  const locations = state.refinementList?.['venue.location_name'] ?? [];
+  const dateRange = parseRange(state.range?.starts_at ?? null);
+  const priceRange = parseRange(state.range?.['ticket_price.amount'] ?? null);
+
+  if (query) next.searchParams.set(SEARCH_PARAM, query);
+  else next.searchParams.delete(SEARCH_PARAM);
+
+  if (sort && sort !== defaultSort(query) && SORT_VALUES.has(sort)) next.searchParams.set(SORT_PARAM, sort);
+  else next.searchParams.delete(SORT_PARAM);
+
+  next.searchParams.delete(CATEGORY_PARAM);
+  for (const category of categories) next.searchParams.append(CATEGORY_PARAM, category);
+
+  if (locations[0]) next.searchParams.set(LOCATION_PARAM, locations[0]);
+  else next.searchParams.delete(LOCATION_PARAM);
+
+  if (dateRange) {
+    if (dateRange[0] !== undefined) next.searchParams.set(FROM_PARAM, String(dateRange[0]));
+    else next.searchParams.delete(FROM_PARAM);
+    if (dateRange[1] !== undefined) next.searchParams.set(TO_PARAM, String(dateRange[1]));
+    else next.searchParams.delete(TO_PARAM);
+  } else {
+    next.searchParams.delete(FROM_PARAM);
+    next.searchParams.delete(TO_PARAM);
   }
 
-  return '';
-}
+  if (priceRange) {
+    if (priceRange[0] !== undefined) next.searchParams.set(PRICE_MIN_PARAM, String(priceRange[0]));
+    else next.searchParams.delete(PRICE_MIN_PARAM);
+    if (priceRange[1] !== undefined) next.searchParams.set(PRICE_MAX_PARAM, String(priceRange[1]));
+    else next.searchParams.delete(PRICE_MAX_PARAM);
+  } else {
+    next.searchParams.delete(PRICE_MIN_PARAM);
+    next.searchParams.delete(PRICE_MAX_PARAM);
+  }
 
-function readUrl(): SearchUiState {
-  const query = new URLSearchParams(window.location.search).get(SEARCH_PARAM) ?? '';
-  return query ? { [EVENTS_INDEX]: { query } } : {};
-}
-
-function toUrl(uiState: SearchUiState): string {
-  const url = new URL(window.location.href);
-  const query = firstQuery(uiState).trim();
-
-  if (query) url.searchParams.set(SEARCH_PARAM, query);
-  else url.searchParams.delete(SEARCH_PARAM);
-
-  return `${url.pathname}${url.search}${url.hash}`;
+  return `${next.pathname}${next.search}${next.hash}`;
 }
 
 let stopListening: (() => void) | undefined;
 
 /**
- * InstantSearch `routing` for `/events`: typing writes the query to `?search=`
- * and browser back/forward reads it back. Writes replace the current entry
- * rather than pushing a new one — search-as-you-type should not fill the
- * history — and keep react-router's `history.state` intact.
+ * InstantSearch `routing` for `/events`: filters and sorting are shareable in
+ * the address bar. Writes replace the current entry rather than pushing a new
+ * one — search-as-you-type should not fill the history — and keep
+ * react-router's `history.state` intact.
  */
 export const searchRouting = {
   stateMapping: {
-    stateToRoute(uiState: SearchUiState): SearchUiState {
-      const query = firstQuery(uiState);
-      return query ? { [EVENTS_INDEX]: { query } } : {};
+    stateToRoute(uiState: EventSearchUiState): EventSearchUiState {
+      return uiState;
     },
-    routeToState(routeState: SearchUiState): SearchUiState {
-      const query = firstQuery(routeState);
-
-      // An empty box lists events newest first, matching the REST listing;
-      // once there is a query, relevance wins.
-      return { [EVENTS_INDEX]: { query, sortBy: query.trim() ? undefined : NEWEST_FIRST_INDEX } };
+    routeToState(routeState: EventSearchUiState): EventSearchUiState {
+      const state = firstIndexState(routeState);
+      return {
+        [EVENTS_INDEX]: {
+          ...state,
+          sortBy: state.sortBy ?? defaultSort(state.query ?? ''),
+        },
+      };
     },
   },
   router: {
-    onUpdate(callback: (routeState: SearchUiState) => void) {
+    onUpdate(callback: (routeState: EventSearchUiState) => void) {
       stopListening?.();
 
       const listener = () => callback(readUrl());
@@ -65,7 +157,7 @@ export const searchRouting = {
       stopListening = () => window.removeEventListener('popstate', listener);
     },
     read: readUrl,
-    write(routeState: SearchUiState) {
+    write(routeState: EventSearchUiState) {
       const next = toUrl(routeState);
       const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
@@ -80,3 +172,11 @@ export const searchRouting = {
     },
   },
 };
+
+function readUrl(): EventSearchUiState {
+  return searchStateFromUrl(new URL(window.location.href));
+}
+
+function toUrl(uiState: EventSearchUiState): string {
+  return searchStateToUrl(new URL(window.location.href), uiState);
+}

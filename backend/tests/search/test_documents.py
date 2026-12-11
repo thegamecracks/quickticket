@@ -162,6 +162,7 @@ async def test_index_spec_attributes_resolve_in_document(
         document = await load_document(session, event.id)
 
     settings = EVENTS_INDEX_SPEC.settings
+    assert "venue.location_name" in (settings.filterable_attributes or [])
     paths = [
         *(settings.searchable_attributes or []),
         *(settings.filterable_attributes or []),

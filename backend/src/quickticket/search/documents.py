@@ -85,7 +85,7 @@ class VenueDocument(_DocumentModel):
     id: Annotated[str, FILTERABLE]
     display_name: Annotated[str, SEARCHABLE]
     category: Annotated[str, FILTERABLE]
-    location_name: Annotated[str, SEARCHABLE]
+    location_name: Annotated[str, SEARCHABLE, FILTERABLE]
     location_coords: Point | None = None
 
 

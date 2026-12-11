@@ -1,0 +1,244 @@
+import { useState } from 'react';
+import {
+  useClearRefinements,
+  useInstantSearch,
+  useRange,
+  useRefinementList,
+  useSearchBox,
+  useSortBy,
+} from 'react-instantsearch';
+import {
+  CATEGORY_OPTIONS,
+  dateInputToEpoch,
+  endDateInputToEpoch,
+  epochToDateInput,
+  PRICE_TIERS,
+  priceTierForRange,
+} from './filters';
+import type { EventSearchUiState } from './routing';
+import { EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
+
+const CATEGORY_ATTRIBUTE = 'category';
+const LOCATION_ATTRIBUTE = 'venue.location_name';
+const STARTS_AT_ATTRIBUTE = 'starts_at';
+const PRICE_ATTRIBUTE = 'ticket_price.amount';
+
+function CategoryFilter() {
+  const { uiState } = useInstantSearch<EventSearchUiState>();
+  const { items, refine } = useRefinementList({
+    attribute: CATEGORY_ATTRIBUTE,
+    operator: 'or',
+    limit: CATEGORY_OPTIONS.length,
+  });
+  const selected = uiState[EVENTS_INDEX]?.refinementList?.[CATEGORY_ATTRIBUTE] ?? [];
+  const counts = new Map(items.map((item) => [item.value, item.count]));
+
+  return (
+    <fieldset>
+      <legend className="mb-3 text-sm font-semibold">Categories</legend>
+      <div className="space-y-2">
+        {CATEGORY_OPTIONS.map((category) => (
+          <label key={category} className="flex cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-sm"
+              checked={selected.includes(category)}
+              onChange={() => refine(category)}
+            />
+            <span>{category}</span>
+            {counts.has(category) && <span className="ml-auto text-xs text-muted">{counts.get(category)}</span>}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function LocationFilter() {
+  const { uiState } = useInstantSearch<EventSearchUiState>();
+  const [query, setQuery] = useState('');
+  const { items, refine, searchForItems } = useRefinementList({
+    attribute: LOCATION_ATTRIBUTE,
+    operator: 'or',
+    limit: 10,
+  });
+  const selected = uiState[EVENTS_INDEX]?.refinementList?.[LOCATION_ATTRIBUTE] ?? [];
+
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    searchForItems(value);
+  };
+
+  return (
+    <fieldset>
+      <legend className="mb-3 text-sm font-semibold">Location</legend>
+      <input
+        type="search"
+        className="input input-bordered w-full"
+        placeholder="Search venues or cities"
+        value={query}
+        onChange={(event) => updateQuery(event.target.value)}
+        onFocus={() => searchForItems(query)}
+      />
+      {selected.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {selected.map((location) => (
+            <button
+              key={location}
+              type="button"
+              className="badge badge-primary gap-1"
+              onClick={() => refine(location)}
+              aria-label={`Remove ${location} location filter`}
+            >
+              {location}
+              <span aria-hidden="true">x</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {query.trim() && items.length > 0 && (
+        <fieldset className="mt-2 space-y-1">
+          <legend className="sr-only">Location suggestions</legend>
+          {items.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={`btn btn-ghost btn-sm w-full justify-between ${item.isRefined ? 'btn-active' : ''}`}
+              onClick={() => {
+                refine(item.value);
+                setQuery(item.value);
+              }}
+            >
+              <span>{item.label}</span>
+              <span className="text-xs text-muted">{item.count}</span>
+            </button>
+          ))}
+        </fieldset>
+      )}
+    </fieldset>
+  );
+}
+
+function DateRangeFilter() {
+  const { start, refine } = useRange({ attribute: STARTS_AT_ATTRIBUTE });
+  const [error, setError] = useState('');
+  const from = epochToDateInput(start[0]);
+  const to = epochToDateInput(start[1]);
+
+  const updateRange = (nextFrom: string, nextTo: string) => {
+    const fromEpoch = nextFrom ? dateInputToEpoch(nextFrom) : undefined;
+    const toEpoch = nextTo ? endDateInputToEpoch(nextTo) : undefined;
+
+    if ((nextFrom && fromEpoch === undefined) || (nextTo && toEpoch === undefined)) {
+      setError('Enter valid dates.');
+      return;
+    }
+
+    if (fromEpoch !== undefined && toEpoch !== undefined && fromEpoch > toEpoch) {
+      setError('Start date must be on or before the end date.');
+      return;
+    }
+
+    setError('');
+    refine([fromEpoch, toEpoch]);
+  };
+
+  return (
+    <fieldset>
+      <legend className="mb-3 text-sm font-semibold">Date Range</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs text-muted">
+          From
+          <input
+            type="date"
+            className="input input-bordered mt-1 w-full"
+            value={from}
+            onChange={(event) => {
+              updateRange(event.target.value, to);
+            }}
+            aria-invalid={Boolean(error)}
+          />
+        </label>
+        <label className="text-xs text-muted">
+          To
+          <input
+            type="date"
+            className="input input-bordered mt-1 w-full"
+            value={to}
+            onChange={(event) => {
+              updateRange(from, event.target.value);
+            }}
+            aria-invalid={Boolean(error)}
+          />
+        </label>
+      </div>
+      {error && <p className="mt-2 text-xs text-error">{error}</p>}
+    </fieldset>
+  );
+}
+
+function PriceTierFilter() {
+  const { start, refine } = useRange({ attribute: PRICE_ATTRIBUTE, precision: 0 });
+  const selected = priceTierForRange(start[0], start[1]);
+
+  return (
+    <fieldset>
+      <legend className="mb-3 text-sm font-semibold">Price Tier</legend>
+      <div className="space-y-2">
+        {PRICE_TIERS.map((tier) => (
+          <label key={tier.id} className="flex cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="radio"
+              name="price-tier"
+              className="radio radio-sm"
+              checked={selected === tier.id}
+              onChange={() => refine([tier.min, tier.max])}
+            />
+            {tier.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export default function EventFilters() {
+  const [resetVersion, setResetVersion] = useState(0);
+  const { uiState } = useInstantSearch<EventSearchUiState>();
+  const { clear } = useSearchBox();
+  const { refine: clearFilters, canRefine } = useClearRefinements({
+    includedAttributes: [CATEGORY_ATTRIBUTE, LOCATION_ATTRIBUTE, STARTS_AT_ATTRIBUTE, PRICE_ATTRIBUTE],
+  });
+  const { refine: refineSort } = useSortBy({ items: SORT_OPTIONS });
+  const query = uiState[EVENTS_INDEX]?.query ?? '';
+  const sort = uiState[EVENTS_INDEX]?.sortBy;
+
+  const reset = () => {
+    clear();
+    clearFilters();
+    refineSort(NEWEST_FIRST_INDEX);
+    setResetVersion((current) => current + 1);
+  };
+
+  return (
+    <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+      <div className="mb-5 flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Filters</h2>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={!canRefine && !query.trim() && sort === NEWEST_FIRST_INDEX}
+          onClick={reset}
+        >
+          Reset
+        </button>
+      </div>
+      <div className="space-y-6">
+        <DateRangeFilter key={`date-${resetVersion}`} />
+        <LocationFilter key={`location-${resetVersion}`} />
+        <PriceTierFilter />
+        <CategoryFilter />
+      </div>
+    </div>
+  );
+}

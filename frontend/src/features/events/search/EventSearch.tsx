@@ -1,35 +1,13 @@
 import type { InstantMeiliSearchInstance } from '@meilisearch/instant-meilisearch';
 import { useEffect } from 'react';
-import { Configure, InstantSearch, SearchBox, useInstantSearch, useSearchBox, useSortBy } from 'react-instantsearch';
+import { Configure, InstantSearch, SearchBox, useInstantSearch } from 'react-instantsearch';
 import { PAGE_SIZE } from '../../../lib/pagination';
+import EventFilters from './EventFilters';
 import EventSearchResults from './EventSearchResults';
+import EventSort from './EventSort';
 import { getSearchApiErrorMessage } from './errors';
 import { searchRouting } from './routing';
-import { EVENTS_INDEX, NEWEST_FIRST_INDEX } from './types';
-
-/** The index names are the only sort values the adapter understands. */
-const SORT_OPTIONS = [
-  { label: 'Relevance', value: EVENTS_INDEX },
-  { label: 'Newest first', value: NEWEST_FIRST_INDEX },
-];
-
-/**
- * Keeps the ordering in step with the query: newest first while the box is
- * empty, relevance once there is something to rank. Sorting means switching
- * index names, so this is the headless `useSortBy` widget rather than a
- * `sortBy` search parameter.
- */
-function SearchOrdering() {
-  const { query } = useSearchBox();
-  const { currentRefinement, refine } = useSortBy({ items: SORT_OPTIONS });
-
-  useEffect(() => {
-    const target = query.trim() ? EVENTS_INDEX : NEWEST_FIRST_INDEX;
-    if (currentRefinement !== target) refine(target);
-  }, [query, currentRefinement, refine]);
-
-  return null;
-}
+import { EVENTS_INDEX } from './types';
 
 /**
  * Reports a search that failed without Meilisearch ever answering, which is
@@ -61,7 +39,6 @@ export default function EventSearch({ searchClient, onUnavailable }: EventSearch
   return (
     <InstantSearch indexName={EVENTS_INDEX} searchClient={searchClient} routing={searchRouting}>
       <SearchErrorWatcher onUnavailable={onUnavailable} />
-      <SearchOrdering />
       <Configure hitsPerPage={PAGE_SIZE} />
       <SearchBox
         placeholder="Search events..."
@@ -77,7 +54,17 @@ export default function EventSearch({ searchClient, onUnavailable }: EventSearch
           loadingIndicator: 'flex items-center px-2',
         }}
       />
-      <EventSearchResults />
+      <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <aside>
+          <EventFilters />
+        </aside>
+        <section className="min-w-0">
+          <div className="mb-5 flex justify-end">
+            <EventSort />
+          </div>
+          <EventSearchResults />
+        </section>
+      </div>
     </InstantSearch>
   );
 }

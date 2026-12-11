@@ -33,9 +33,11 @@ flowchart LR
 | ------------------------------------------------ | ------------------------------------------------------------------- |
 | `src/lib/search.ts`                              | `useSearchClient()`: reads the config, keeps one adapter per config |
 | `features/events/EventsPage.tsx`                 | picks search or feed, remounts search on retry, owns the notice     |
-| `features/events/search/EventSearch.tsx`         | `InstantSearch`, the search box, ordering, the offline watcher      |
+| `features/events/search/EventSearch.tsx`         | `InstantSearch`, search, filters, sorting, and the offline watcher  |
+| `features/events/search/EventFilters.tsx`        | category, location, date, and price refinements                     |
+| `features/events/search/EventSort.tsx`           | time/price sorting                                                  |
 | `features/events/search/EventSearchResults.tsx`  | infinite hits, and Meilisearch's own errors shown inline            |
-| `features/events/search/routing.ts`              | `?search=` in the address bar                                       |
+| `features/events/search/routing.ts`              | search, filter, and sort state in the address bar                   |
 | `features/events/search/types.ts`                | index names, the hit shape, `toEventCardEvent`                      |
 | `features/events/search/errors.ts`               | tells an answer from Meilisearch apart from a transport failure     |
 | `features/events/search/SearchOfflineNotice.tsx` | the "offline" notice and its retry                                  |
@@ -51,12 +53,14 @@ The details that are easy to undo by accident:
 - `501` is terminal: the deployment has no search settings, so retrying only
   delays the fallback. Every other config failure keeps TanStack Query's
   default retries, because a backend restart is transient.
-- The URL is the query's source of truth. `routing.ts` writes `?search=` with
-  `replaceState` (search-as-you-type should not fill the history) and listens
-  for `popstate` to read it back.
+- The URL is the search state's source of truth. `routing.ts` writes search,
+  filter, and sort parameters with `replaceState` (search-as-you-type should
+  not fill the history) and listens for `popstate` to read them back.
 - Ordering is the index name, not a parameter. `@meilisearch/instant-meilisearch`
-  ignores Algolia's `sortBy`, so the page switches between `events` and
-  `events:created_at:desc` to mean relevance and newest-first.
+  ignores Algolia's `sortBy`, so the page switches among `events` and
+  attribute-suffixed indexes for relevance, newest, event time, and price.
+- Category, location, date, and price filters are InstantSearch refinements.
+  Location uses the searchable venue location as a filterable facet.
 - `PAGE_SIZE` is passed as `hitsPerPage`, and the adapter requests one hit more
   so it can tell whether another page exists.
 
@@ -128,6 +132,11 @@ cd frontend && bun run dev
 | Description word (e.g. `champagne`)      | Events whose description matches, ranked by relevance         |
 | Nonsense query                           | "No events found."                                            |
 | Reset button                             | Query cleared, newest first again                             |
+| Category checkboxes                      | Only events in the selected categories remain                 |
+| Location search                          | Only events at matching venue/city values remain              |
+| Date range                               | Only events starting within the inclusive range remain        |
+| Price tiers                              | Only events in the selected cents-based tier remain           |
+| Sort by event time or price              | Hits reorder by the selected attribute and direction          |
 | `Load more`                              | Ten more hits per click, then "That's all the events"         |
 | Type, then check the address bar         | `?search=<query>`, restored on reload and on browser back     |
 | View Event                               | Navigates to `/events/:id`, detail loads from the API         |
@@ -179,8 +188,7 @@ exists.
 - **No pagination widget**: results use `useInfiniteHits` with the shared
   `LoadMoreButton`, so the adapter's scroll-mode page estimate is never
   displayed.
-- **The dataset has no categories**: its events carry `category: ""`, so a
-  facet widget added to the page would have nothing to refine until the
-  dataset gains categories.
+- **The dataset has no categories**: its events carry `category: ""`, so the
+  category facet has no values until the dataset gains categories.
 - **No sign-in needed**: the search key is search-only and public by design,
   so the page works signed out.
