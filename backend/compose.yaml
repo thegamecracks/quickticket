@@ -123,6 +123,7 @@ services:
       MEILI_ENV: "production"
       MEILI_NO_ANALYTICS: "true"
       MEILI_DB_PATH: "/meili_data/data"
+      MEILI_LOG_LEVEL: "WARN"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
       interval: 1s
