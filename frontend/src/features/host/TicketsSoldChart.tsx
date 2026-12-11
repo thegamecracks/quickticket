@@ -104,23 +104,27 @@ export default function TicketsSoldChart({ points }: { points: TicketsSoldPoint[
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <table className="sr-only">
-        <caption>Tickets sold per {bucket}</caption>
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Tickets sold</th>
-          </tr>
-        </thead>
-        <tbody>
-          {series.map((point) => (
-            <tr key={point.key}>
-              <td>{point.full}</td>
-              <td>{point.tickets_sold}</td>
+      {/* `sr-only` must sit on a div: a table treats height as a minimum, so the
+          class would leave it full-height and stretch the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>Tickets sold per {bucket}</caption>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Tickets sold</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {series.map((point) => (
+              <tr key={point.key}>
+                <td>{point.full}</td>
+                <td>{point.tickets_sold}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
