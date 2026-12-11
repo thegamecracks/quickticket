@@ -11,8 +11,9 @@ from quickticket.errors import (
     ImageDimensionsExceeded,
     ImageDimensionsTooSmall,
     ORMEntityNotFound,
+    UnauthorizedUser,
 )
-from quickticket.models import Venue
+from quickticket.models import User, Venue
 
 
 def test_orm_entity_not_found_formats_single_identifier() -> None:
@@ -131,3 +132,37 @@ def test_limits_reject_a_positional_limit(raise_if: Callable[..., None], value: 
     """
     with pytest.raises(TypeError):
         raise_if(value, value)
+
+
+def test_unauthorized_user_formats_message() -> None:
+    user = User(
+        display_name="Test User",
+        first_name="Test",
+        last_name="User",
+        email="test.user@example.com",
+    )
+
+    exc = UnauthorizedUser(user)
+
+    assert exc.user is user
+    assert str(exc) == f"User ({user.id}) is unauthorized"
+
+
+def test_file_size_too_small_treats_unknown_size_as_zero() -> None:
+    with pytest.raises(FileSizeTooSmall) as exc_info:
+        FileSizeTooSmall.raise_if_below(None, min_filesize=1024)
+
+    exc = exc_info.value
+    assert exc.filesize == 0
+    assert exc.min_filesize == 1024
+    assert str(exc) == "File size too small: 0B < 1,024B"
+
+
+def test_file_size_exceeded_treats_unknown_size_as_zero() -> None:
+    with pytest.raises(FileSizeExceeded) as exc_info:
+        FileSizeExceeded.raise_if_above(None, max_filesize=1024)
+
+    exc = exc_info.value
+    assert exc.filesize == 0
+    assert exc.max_filesize == 1024
+    assert str(exc) == "File size exceeded: 0B > 1,024B"
