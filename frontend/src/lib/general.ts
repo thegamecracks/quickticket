@@ -43,6 +43,16 @@ export const formatCalendarDateShort = (isoDate: string): string => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(parseCalendarDate(isoDate));
 };
 
+// e.g. Nov
+export const formatMonthShort = (isoDate: string): string => {
+  return new Intl.DateTimeFormat('en-US', { month: 'short' }).format(parseCalendarDate(isoDate));
+};
+
+// e.g. Nov 2026
+export const formatMonthYearShort = (isoDate: string): string => {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(parseCalendarDate(isoDate));
+};
+
 /** Formats a Money amount, e.g. { amount: 2500, currency: 'CAD' } -> '$25.00'.
  * Divides by the currency's minor unit (2 for most, 0 for JPY-like, 3 for BHD-like). */
 export const formatMoney = (money: Money): string => {
