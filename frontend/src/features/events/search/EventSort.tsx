@@ -6,7 +6,7 @@ export default function EventSort() {
 
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="font-medium">Sort by</span>
+      <span className="font-medium w-20">Sort by</span>
       <select
         className="select select-bordered select-sm"
         value={currentRefinement}
