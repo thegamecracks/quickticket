@@ -1,13 +1,34 @@
 import type { InstantMeiliSearchInstance } from '@meilisearch/instant-meilisearch';
-import { useEffect } from 'react';
-import { Configure, InstantSearch, SearchBox, useInstantSearch } from 'react-instantsearch';
+import { useEffect, useRef } from 'react';
+import { Configure, InstantSearch, SearchBox, useInstantSearch, useSearchBox, useSortBy } from 'react-instantsearch';
 import { PAGE_SIZE } from '../../../lib/pagination';
 import EventFilters from './EventFilters';
 import EventSearchResults from './EventSearchResults';
 import EventSort from './EventSort';
 import { getSearchApiErrorMessage } from './errors';
-import { searchRouting } from './routing';
-import { EVENTS_INDEX } from './types';
+import { defaultSort, searchRouting } from './routing';
+import { EVENTS_INDEX, SORT_OPTIONS } from './types';
+
+/**
+ * Keeps the ordering in step with the query: newest first while the box is
+ * empty, relevance once there is something to rank. It only follows the
+ * derived default while the current sort is still that default, so an explicit
+ * choice in the sort menu is never overridden. An explicit choice equal to the
+ * derived default is indistinguishable from it, and the URL omits it too.
+ */
+function SearchOrdering() {
+  const { query } = useSearchBox();
+  const { currentRefinement, refine } = useSortBy({ items: SORT_OPTIONS });
+  const autoSort = useRef(defaultSort(query));
+
+  useEffect(() => {
+    const next = defaultSort(query);
+    if (currentRefinement === autoSort.current) refine(next);
+    autoSort.current = next;
+  }, [query, currentRefinement, refine]);
+
+  return null;
+}
 
 /**
  * Reports a search that failed without Meilisearch ever answering, which is
@@ -39,6 +60,7 @@ export default function EventSearch({ searchClient, onUnavailable }: EventSearch
   return (
     <InstantSearch indexName={EVENTS_INDEX} searchClient={searchClient} routing={searchRouting}>
       <SearchErrorWatcher onUnavailable={onUnavailable} />
+      <SearchOrdering />
       <Configure hitsPerPage={PAGE_SIZE} />
       <SearchBox
         placeholder="Search events..."

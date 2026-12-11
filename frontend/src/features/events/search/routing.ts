@@ -60,7 +60,7 @@ function writeDateRange(params: URLSearchParams, range: [number | undefined, num
   else params.delete(TO_PARAM);
 }
 
-function defaultSort(query: string): string {
+export function defaultSort(query: string): string {
   return query.trim() ? EVENTS_INDEX : NEWEST_FIRST_INDEX;
 }
 
