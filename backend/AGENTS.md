@@ -11,9 +11,6 @@ uv run ty check              # type check
 uv run pytest -q --tb=short  # tests
 ```
 
-After running pytest, view missed code coverage with
-`uv run coverage report --skip-covered --skip-empty --show-missing`.
-
 ## Layout
 
 `src/quickticket/`:

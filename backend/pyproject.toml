@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "quickticket"
-version = "0.1.0"
+version = "1.0.0"
 readme = "README.md"
 authors = [
     { name = "thegamecracks", email = "61257169+thegamecracks@users.noreply.github.com" },
@@ -52,10 +52,16 @@ dev = [
     "coverage>=7.17.0",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.1",
     "time-machine>=3.6.0",
     "ty>=0.0.95",
 ]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 90
 
 [tool.coverage.run]
 branch = true
@@ -66,7 +72,7 @@ omit = ["src/quickticket/alembic/*"]
 entrypoint = "quickticket.app:app"
 
 [tool.pytest]
-addopts = ["--cov", "--cov-report="]
+addopts = ["--cov", "--cov-report=term", "-n", "2", "--dist", "loadscope"]
 anyio_mode = "auto"
 injectable_autouse_cleanup = false
 
