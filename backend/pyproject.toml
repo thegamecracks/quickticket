@@ -57,6 +57,10 @@ dev = [
     "ty>=0.0.95",
 ]
 
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
 [tool.coverage.run]
 branch = true
 source = ["src/"]
