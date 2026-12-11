@@ -191,5 +191,9 @@ exists.
   displayed.
 - **The dataset has no categories**: its events carry `category: ""`, so the
   category facet has no values until the dataset gains categories.
+- **Price filters ignore currency.** Tiers such as "Under $25" compare the raw
+  `ticket_price.amount` in the event's own currency's smallest unit, and their
+  dollar labels assume a single currency. The seeded dataset is all CAD; with
+  mixed currencies, price tiers and price sorting are not comparable.
 - **No sign-in needed**: the search key is search-only and public by design,
   so the page works signed out.
