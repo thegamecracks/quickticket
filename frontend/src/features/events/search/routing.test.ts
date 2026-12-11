@@ -35,6 +35,25 @@ describe('event search routing', () => {
     );
   });
 
+  test('keeps every venue filter value in the URL', () => {
+    const state = {
+      [EVENTS_INDEX]: {
+        refinementList: {
+          [EVENT_ATTRIBUTES.venueLocation]: ['Massey Hall', 'Harbourfront Centre'],
+        },
+      },
+    };
+
+    const url = new URL('https://quickticket.test/events');
+    const next = searchStateToUrl(url, state);
+    const parsed = searchStateFromUrl(new URL(next, url));
+
+    expect(parsed[EVENTS_INDEX].refinementList?.[EVENT_ATTRIBUTES.venueLocation]).toEqual([
+      'Massey Hall',
+      'Harbourfront Centre',
+    ]);
+  });
+
   test('drops invalid sort and range values', () => {
     const parsed = searchStateFromUrl(
       new URL('https://quickticket.test/events?sort=invalid&from=abc&priceMin=invalid'),

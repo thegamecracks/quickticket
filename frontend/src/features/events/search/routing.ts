@@ -99,12 +99,8 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   next.searchParams.delete(CATEGORY_PARAM);
   for (const category of categories) next.searchParams.append(CATEGORY_PARAM, category);
 
-  if (locations.length > 0) {
-    next.searchParams.delete(LOCATION_PARAM);
-    for (const location of locations) next.searchParams.append(LOCATION_PARAM, location);
-  } else {
-    next.searchParams.delete(LOCATION_PARAM);
-  }
+  next.searchParams.delete(LOCATION_PARAM);
+  for (const location of locations) next.searchParams.append(LOCATION_PARAM, location);
 
   if (dateRange) {
     if (dateRange[0] !== undefined) next.searchParams.set(FROM_PARAM, String(dateRange[0]));
