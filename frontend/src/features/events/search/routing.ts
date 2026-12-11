@@ -1,6 +1,10 @@
 import { dateInputToEpoch, endDateInputToEpoch, epochToDateInput } from './filters';
 import { EVENT_ATTRIBUTES, EVENTS_INDEX, NEWEST_FIRST_INDEX, SORT_OPTIONS } from './types';
 
+/**
+ * The subset of InstantSearch's `UiState` this page reads and writes.
+ * react-instantsearch does not export that type, so it is mirrored here.
+ */
 type EventIndexUiState = {
   query?: string;
   sortBy?: string;
@@ -34,8 +38,36 @@ function parseRange(value: string | null): [number | undefined, number | undefin
   const min = parts[0] ? Number(parts[0]) : undefined;
   const max = parts[1] ? Number(parts[1]) : undefined;
   if ((parts[0] && !Number.isFinite(min)) || (parts[1] && !Number.isFinite(max))) return undefined;
+  if (min === undefined && max === undefined) return undefined;
 
   return [min, max];
+}
+
+function readRange(
+  params: URLSearchParams,
+  minParam: string,
+  maxParam: string,
+): [number | undefined, number | undefined] | undefined {
+  return parseRange(
+    params.has(minParam) || params.has(maxParam) ? `${params.get(minParam) ?? ''}:${params.get(maxParam) ?? ''}` : null,
+  );
+}
+
+function writeRange(
+  params: URLSearchParams,
+  minParam: string,
+  maxParam: string,
+  range: [number | undefined, number | undefined] | undefined,
+): void {
+  if (range) {
+    if (range[0] !== undefined) params.set(minParam, String(range[0]));
+    else params.delete(minParam);
+    if (range[1] !== undefined) params.set(maxParam, String(range[1]));
+    else params.delete(maxParam);
+  } else {
+    params.delete(minParam);
+    params.delete(maxParam);
+  }
 }
 
 function rangeString(min: number | undefined, max: number | undefined): string {
@@ -71,11 +103,7 @@ export function searchStateFromUrl(url: URL): EventSearchUiState {
   const categories = params.getAll(CATEGORY_PARAM);
   const locations = params.getAll(VENUE_PARAM);
   const dateRange = readDateRange(params);
-  const priceRange = parseRange(
-    params.has(PRICE_MIN_PARAM) || params.has(PRICE_MAX_PARAM)
-      ? `${params.get(PRICE_MIN_PARAM) ?? ''}:${params.get(PRICE_MAX_PARAM) ?? ''}`
-      : null,
-  );
+  const priceRange = readRange(params, PRICE_MIN_PARAM, PRICE_MAX_PARAM);
 
   const refinementList: Record<string, string[]> = {};
   if (categories.length > 0) refinementList[EVENT_ATTRIBUTES.category] = categories;
@@ -118,16 +146,7 @@ export function searchStateToUrl(url: URL, uiState: EventSearchUiState): string 
   for (const location of locations) next.searchParams.append(VENUE_PARAM, location);
 
   writeDateRange(next.searchParams, dateRange);
-
-  if (priceRange) {
-    if (priceRange[0] !== undefined) next.searchParams.set(PRICE_MIN_PARAM, String(priceRange[0]));
-    else next.searchParams.delete(PRICE_MIN_PARAM);
-    if (priceRange[1] !== undefined) next.searchParams.set(PRICE_MAX_PARAM, String(priceRange[1]));
-    else next.searchParams.delete(PRICE_MAX_PARAM);
-  } else {
-    next.searchParams.delete(PRICE_MIN_PARAM);
-    next.searchParams.delete(PRICE_MAX_PARAM);
-  }
+  writeRange(next.searchParams, PRICE_MIN_PARAM, PRICE_MAX_PARAM, priceRange);
 
   return `${next.pathname}${next.search}${next.hash}`;
 }
