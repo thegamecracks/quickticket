@@ -16,7 +16,7 @@ import type { VenueRead, VenueUpdate } from '../../api/model';
 import MapsProvider from '../../components/MapsProvider';
 import PageLayout from '../../components/PageLayout';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
-import { SkeletonText } from '../../components/Skeleton';
+import { SkeletonButton, SkeletonField, SkeletonSectionCard } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { venuePath } from '../../lib/entityPaths';
 import { isAdministrator } from '../../lib/organizations';
@@ -151,7 +151,7 @@ function VenueEdit({
   if (isPending) {
     return (
       <PageLayout title="Edit Venue" back={{ to: venuePath({ id: venueId }) }}>
-        <SkeletonText lines={2} />
+        <VenueFormSkeleton />
       </PageLayout>
     );
   }
@@ -607,5 +607,50 @@ export default function VenueEditorPage({ venueId }: { venueId?: string }) {
     <MapsProvider libraries={['places']}>
       <VenueForm venueId={venueId} />
     </MapsProvider>
+  );
+}
+
+/** Mirrors the edit form (Venue Details and Location Information sections)
+ * while the venue loads. */
+function VenueFormSkeleton() {
+  return (
+    <div className="space-y-6" aria-live="polite">
+      <span className="sr-only">Loading the form...</span>
+      <div className="skeleton h-4 w-64" aria-hidden="true" />
+      <form className="space-y-5" aria-hidden="true">
+        <SkeletonSectionCard titleWidth="w-28" className="p-5 sm:p-6">
+          <div className="space-y-5">
+            <SkeletonField labelWidth="w-24" />
+            <SkeletonField labelWidth="w-24" multiline multilineHeight="h-32" counter />
+            <SkeletonField labelWidth="w-20" />
+          </div>
+        </SkeletonSectionCard>
+
+        <SkeletonSectionCard titleWidth="w-44" className="p-5 sm:p-6">
+          <div className="space-y-4">
+            <div>
+              <div className="skeleton mb-3 h-4 w-20" />
+              <div className="flex flex-wrap gap-6">
+                <div className="flex items-center gap-2">
+                  <div className="skeleton size-4 rounded-full" />
+                  <div className="skeleton h-4 w-28" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="skeleton size-4 rounded-full" />
+                  <div className="skeleton h-4 w-28" />
+                </div>
+              </div>
+            </div>
+            <SkeletonField labelWidth="w-16" />
+            <SkeletonField labelWidth="w-28" />
+          </div>
+        </SkeletonSectionCard>
+
+        <div className="flex flex-wrap justify-end gap-3">
+          <SkeletonButton width="w-20" />
+          <SkeletonButton width="w-36" />
+        </div>
+      </form>
+    </div>
   );
 }

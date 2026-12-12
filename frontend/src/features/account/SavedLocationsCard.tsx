@@ -11,7 +11,6 @@ import {
 import type { ProfileLocation } from '../../api/model';
 import MapsProvider from '../../components/MapsProvider';
 import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutocomplete';
-import { SkeletonRows } from '../../components/Skeleton';
 import { getActiveLocationId, setActiveLocationId } from '../../lib/activeLocation';
 import { useAuth } from '../../lib/auth';
 
@@ -165,7 +164,7 @@ export default function SavedLocationsCard() {
       </div>
 
       {isPending ? (
-        <SkeletonRows rows={2} />
+        <SavedLocationsRowsSkeleton rows={2} />
       ) : rows.length === 0 ? (
         <p className="text-sm text-muted">No saved locations yet.</p>
       ) : (
@@ -287,6 +286,56 @@ export default function SavedLocationsCard() {
           }}
         />
       )}
+    </section>
+  );
+}
+
+/** Mirrors the card while its locations load — the header stays real, so
+ * only the rows are placeholder. Rendered by the card itself. */
+export function SavedLocationsRowsSkeleton({ rows = 2 }: { rows?: number }) {
+  return (
+    <ul className="divide-y divide-base-300" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: identical static placeholder rows
+        <SavedLocationRowSkeleton key={i} />
+      ))}
+    </ul>
+  );
+}
+
+/** One location row: radio, name, address, and the row's small actions. */
+function SavedLocationRowSkeleton() {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+      <div className="skeleton size-5 rounded-full" />
+      <div className="min-w-0 flex-1">
+        <div className="skeleton h-5 w-32" />
+        <div className="skeleton mt-1 h-4 w-56" />
+      </div>
+      <div className="ml-auto flex items-center gap-2">
+        <div className="skeleton h-6 w-14 rounded-field" />
+        <div className="skeleton h-6 w-16 rounded-field" />
+      </div>
+    </li>
+  );
+}
+
+/** Mirrors the whole card (header and rows) for the settings page's loading
+ * state, where no real card exists yet. */
+export function SavedLocationsCardSkeleton({ rows = 2 }: { rows?: number }) {
+  return (
+    <section
+      className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6"
+      aria-hidden="true"
+    >
+      <div className="flex items-start justify-between gap-4 border-b border-base-300 pb-3">
+        <div>
+          <div className="skeleton h-6 w-36" />
+          <div className="skeleton mt-1 h-5 w-72" />
+        </div>
+        <div className="skeleton h-8 w-28 rounded-field" />
+      </div>
+      <SavedLocationsRowsSkeleton rows={rows} />
     </section>
   );
 }

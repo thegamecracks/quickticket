@@ -1,7 +1,7 @@
 import { Link, Navigate, useNavigate } from 'react-router';
 import { useGetOrganization } from '../../api';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonListRow } from '../../components/Skeleton';
 import SkeletonImage from '../../components/SkeletonImage';
 import { useAuth } from '../../lib/auth';
 import { organizationEditPath, venuePath } from '../../lib/entityPaths';
@@ -29,7 +29,7 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
   if (isPending) {
     return (
       <PageLayout fallbackTitle="Organization" back>
-        <SkeletonRows rows={4} />
+        <OrganizationSkeleton />
       </PageLayout>
     );
   }
@@ -81,5 +81,20 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
         ))}
       </ul>
     </PageLayout>
+  );
+}
+
+/** Mirrors the organization's venue list — rows with a single View action. */
+function OrganizationSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading organization...</span>
+      <ul className="list">
+        <SkeletonListRow actions="view" />
+        <SkeletonListRow actions="view" />
+        <SkeletonListRow actions="view" />
+        <SkeletonListRow actions="view" />
+      </ul>
+    </div>
   );
 }

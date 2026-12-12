@@ -10,7 +10,7 @@ import {
 } from '../../api';
 import type { OrganizationRead } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonText } from '../../components/Skeleton';
+import { SkeletonButton, SkeletonField, SkeletonSectionCard } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { isAdministrator } from '../../lib/organizations';
 
@@ -68,7 +68,7 @@ function OrganizationEdit({
   if (isPending) {
     return (
       <PageLayout title="Edit Organization" back={{ to: '/myOrganization' }}>
-        <SkeletonText lines={2} />
+        <OrganizationFormSkeleton />
       </PageLayout>
     );
   }
@@ -283,4 +283,24 @@ function OrganizationFormBody({
 /** Create/edit organization page. Pass `organizationId` to edit an existing organization. */
 export default function OrganizationEditorPage({ organizationId }: { organizationId?: string }) {
   return <OrganizationForm organizationId={organizationId} />;
+}
+
+/** Mirrors the edit form (intro line, name field, action buttons) while the
+ * organization loads. */
+function OrganizationFormSkeleton() {
+  return (
+    <div className="space-y-6" aria-live="polite">
+      <span className="sr-only">Loading the form...</span>
+      <div className="skeleton h-4 w-64" aria-hidden="true" />
+      <form className="space-y-5" aria-hidden="true">
+        <SkeletonSectionCard className="p-5 sm:p-6" header={false}>
+          <SkeletonField labelWidth="w-36" />
+        </SkeletonSectionCard>
+        <div className="flex flex-wrap justify-end gap-3">
+          <SkeletonButton width="w-20" />
+          <SkeletonButton width="w-36" />
+        </div>
+      </form>
+    </div>
+  );
 }

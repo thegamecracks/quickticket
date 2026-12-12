@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useGetOrganization, useProfileOrganizationMembers } from '../../api';
 import MapsProvider from '../../components/MapsProvider';
 import PageLayout from '../../components/PageLayout';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonButton, SkeletonField, SkeletonSectionCard } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { isAdministrator } from '../../lib/organizations';
 import { usePageTitle } from '../../lib/usePageTitle';
@@ -48,7 +48,7 @@ export default function EventCreationPage() {
   if (user === undefined || (user != null && membersPending)) {
     return (
       <FlowLayout stage="organization">
-        <SkeletonRows rows={3} />
+        <OrganizationStepSkeleton />
       </FlowLayout>
     );
   }
@@ -98,7 +98,7 @@ function EventWizard({ organizationId }: { organizationId: string }) {
   if (isPending) {
     return (
       <FlowLayout stage="venue">
-        <SkeletonRows rows={4} />
+        <VenueStepSkeleton />
       </FlowLayout>
     );
   }
@@ -231,5 +231,58 @@ function EventWizard({ organizationId }: { organizationId: string }) {
         />
       </MapsProvider>
     </FlowLayout>
+  );
+}
+
+/** A StepHeader-shaped block: title bar, optional action button, and the
+ * one-line description beneath. */
+function StepHeaderSkeleton({ titleWidth, actionWidth }: { titleWidth: string; actionWidth?: string }) {
+  return (
+    <div className="mb-6" aria-hidden="true">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className={`skeleton h-7 ${titleWidth}`} />
+        {actionWidth && <div className={`skeleton h-5 ${actionWidth} rounded-field`} />}
+      </div>
+      <div className="skeleton mt-1 h-4 w-96" />
+    </div>
+  );
+}
+
+/** The organization step while membership resolves: step header plus the
+ * embedded organization form (name field and submit button). */
+function OrganizationStepSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading...</span>
+      <StepHeaderSkeleton titleWidth="w-52" />
+      <form className="space-y-5" aria-hidden="true">
+        <SkeletonSectionCard className="p-5 sm:p-6" header={false}>
+          <SkeletonField labelWidth="w-36" />
+        </SkeletonSectionCard>
+        <div className="flex flex-wrap justify-end gap-3">
+          <SkeletonButton width="w-40" />
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** The venue step while the organization resolves: step header, the venue
+ * select card, and the Continue button. */
+function VenueStepSkeleton() {
+  return (
+    <div aria-live="polite">
+      <span className="sr-only">Loading...</span>
+      <div aria-hidden="true">
+        <StepHeaderSkeleton titleWidth="w-40" actionWidth="w-32" />
+        <div className="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-6">
+          <div className="skeleton mb-2 h-4 w-14" />
+          <div className="skeleton h-10 w-full rounded-field" />
+        </div>
+        <div className="mt-5 flex justify-end">
+          <SkeletonButton width="w-24" />
+        </div>
+      </div>
+    </div>
   );
 }
