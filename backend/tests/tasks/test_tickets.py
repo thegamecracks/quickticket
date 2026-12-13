@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from html.parser import HTMLParser
 from uuid import UUID
 
 import pytest
@@ -82,9 +83,14 @@ async def test_send_ticket_receipt_emails_owner(
 
     html = get_body(message, "html")
     assert receipt.event.display_name in html
-    assert f"<code>{receipt.ticket.id}</code>" in html
-    assert "<pre>" not in html
     assert "Successfully purchased ticket" in html
+
+    doc = parse_html(html)
+    assert doc.element_text("code") == str(receipt.ticket.id)
+    assert not doc.has_ancestor("pre", "p")
+    assert "light dark" in (doc.meta("color-scheme") or "")
+    assert "light dark" in (doc.meta("supported-color-schemes") or "")
+    assert doc.body_style["font-family"].endswith("sans-serif")
 
 
 async def test_send_ticket_receipt_escapes_event_name(
@@ -124,3 +130,110 @@ async def test_send_ticket_receipt_propagates_send_errors(
         await run_receipt(receipt.ticket.id)
 
     assert len(email_sender.messages) == 1
+
+
+VOID_ELEMENTS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "source",
+        "track",
+        "wbr",
+    },
+)
+
+
+@dataclass(kw_only=True)
+class Element:
+    tag: str
+    attrs: dict[str, str | None]
+    ancestors: tuple[str, ...]
+    text: str = ""
+
+
+class HtmlDocument(HTMLParser):
+    """A parsed HTML document, for asserting on its structure.
+
+    Models just enough of HTML to answer what the receipt tests ask: which
+    meta tags a document declares, how its body is styled, and what nests
+    inside what. Implied end tags are deliberately not applied, so the tree
+    mirrors the markup as written; that is what lets a test catch nesting a
+    browser would silently repair, such as a ``<pre>`` inside a ``<p>``.
+    """
+
+    def __init__(self, text: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.elements: list[Element] = []
+        self._open: list[Element] = []
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        element = Element(tag=tag, attrs=dict(attrs), ancestors=self._ancestor_tags())
+        self.elements.append(element)
+        if tag not in VOID_ELEMENTS:
+            self._open.append(element)
+
+    def handle_endtag(self, tag: str) -> None:
+        for index in range(len(self._open) - 1, -1, -1):
+            if self._open[index].tag == tag:
+                del self._open[index:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        if self._open:
+            self._open[-1].text += data
+
+    def _ancestor_tags(self) -> tuple[str, ...]:
+        return tuple(element.tag for element in self._open)
+
+    def find(self, tag: str) -> Element | None:
+        """Return the first element with this tag, if any."""
+        return next((element for element in self.elements if element.tag == tag), None)
+
+    def element_text(self, tag: str) -> str | None:
+        """Return the text of the first element with this tag, if any."""
+        element = self.find(tag)
+        return None if element is None else element.text
+
+    def has_ancestor(self, tag: str, ancestor: str) -> bool:
+        """Return whether any element is nested inside an ancestor element."""
+        return any(
+            element.tag == tag and ancestor in element.ancestors for element in self.elements
+        )
+
+    def meta(self, name: str) -> str | None:
+        """Return the content of a ``<meta name="...">`` tag, if declared."""
+        for element in self.elements:
+            if element.tag == "meta" and element.attrs.get("name") == name:
+                return element.attrs.get("content")
+        return None
+
+    @property
+    def body_style(self) -> dict[str, str]:
+        """Return the declarations of the body's inline style attribute."""
+        body = self.find("body")
+        return parse_style("" if body is None else body.attrs.get("style") or "")
+
+
+def parse_html(text: str) -> HtmlDocument:
+    """Parse rendered HTML so tests can assert on its structure."""
+    return HtmlDocument(text)
+
+
+def parse_style(style: str) -> dict[str, str]:
+    """Split a CSS declaration list into a mapping of property to value."""
+    declarations: dict[str, str] = {}
+    for declaration in style.split(";"):
+        name, separator, value = declaration.partition(":")
+        if separator and name.strip():
+            declarations[name.strip().lower()] = value.strip()
+    return declarations
