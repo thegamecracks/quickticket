@@ -24,6 +24,10 @@
 
 {# TODO: show QR code (GH #46) #}
 {# TODO: show link to view ticket on frontend #}
+{# TODO: show the purchase date, and for a ticket bought in an order, its
+   position in that order, e.g. "Ticket 1 of 3". Neither is exposed yet: the
+   dataset has no purchase orders, and tickets only get a created_at from the
+   database's insert timestamp. #}
 
 <p>Ticket ID: <code>{{ ticket.id }}</code></p>
 {% endblock content %}
