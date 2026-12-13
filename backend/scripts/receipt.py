@@ -20,13 +20,14 @@ agent-browser screenshot
 
 import argparse
 import random
-from collections.abc import Collection
 from uuid import UUID
 
 import anyio
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 
-from quickticket.models import TicketID
-from quickticket.templates import get_template
+from quickticket.models import Base, TicketID
+from quickticket.receipts import load_receipt_ticket, render_receipt
 from scripts._console import MarkdownHelpFormatter
 from tests.dataset import create_test_models
 
@@ -54,48 +55,34 @@ async def main() -> None:
     ticket_id: TicketID | None = args.ticket_id
 
     dataset = create_test_models()
-
-    if ticket_id is not None:
-        ticket = find(dataset.tickets, id=ticket_id)
-    else:
+    if ticket_id is None:
         rand = random.Random(seed)  # noqa: S311
-        ticket = rand.choice(dataset.tickets)
+        ticket_id = rand.choice(dataset.tickets).id
 
-    event = find(dataset.events, id=ticket.event_id)
-    venue = find(dataset.venues, id=event.venue_id)
-    user = find(dataset.users, id=ticket.user_id)
+    # Seed the same in-memory database the tests use, so that the relationships
+    # the template reads through are loaded by the session rather than wired by
+    # hand here.
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-    # The dataset only links entities by foreign key, so attach the resolved
-    # relationships that the template expects to read through.
-    event.venue = venue
-    ticket.event = event
-    ticket.user = user
+        make_session = async_sessionmaker(engine, expire_on_commit=False)
+        async with make_session.begin() as session:
+            dataset.add_all(session)
 
-    template = get_template("email/tickets/receipt.html.j2")
-    content = await template.render_async(ticket=ticket)
-    print(content)
+        async with make_session() as session:
+            ticket = await load_receipt_ticket(session, ticket_id)
+            if ticket is None:
+                raise SystemExit(f"No ticket in the test data has ID {ticket_id}")
 
-
-def find[K, V](elements: Collection[V], **attributes: K) -> V:
-    """Return the first value matching each attribute."""
-    missing = object()
-    for e in elements:
-        matched = True
-
-        for attr_name, expected in attributes.items():
-            e_value = getattr(e, attr_name, missing)
-            if e_value is missing:
-                matched = False
-                break
-            if e_value != expected:
-                matched = False
-                break
-
-        if matched:
-            return e
-
-    attrs = ", ".join(f"{k}={v}" for k, v in attributes.items())
-    raise ValueError(f"Failed to find element matching {attrs}")
+            print(await render_receipt(ticket))
+    finally:
+        await engine.dispose()
 
 
 if __name__ == "__main__":
