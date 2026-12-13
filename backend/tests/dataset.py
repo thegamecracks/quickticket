@@ -1295,19 +1295,19 @@ A full-day conference featuring **industry leaders** and networking opportunitie
             id=TicketID(UUID("d8ee2ce3-c2be-4d87-ac4b-14b0e803ef0a")),
             event_id=EventID(UUID("ad1d67bd-d92c-41e8-8494-c943eaaac05a")),
             user_id=UserID(UUID("cf43748d-f2fa-4763-8d7a-82c93b45c23f")),
-            paid_cost=Money(amount=0, currency=Currency.CAD),
+            paid_cost=Money(amount=2500, currency=Currency.CAD),
         ),
         Ticket(
             id=TicketID(UUID("e1e47cf5-30b7-4246-a848-070f2d0dffa2")),
             event_id=EventID(UUID("0e161235-9c40-45e6-b4cd-022fd852f6e6")),
             user_id=UserID(UUID("21658b93-8b33-4921-9b7b-715b34a1461a")),
-            paid_cost=Money(amount=0, currency=Currency.CAD),
+            paid_cost=Money(amount=1500, currency=Currency.CAD),
         ),
         Ticket(
             id=TicketID(UUID("8b8ddfb8-e77a-4e63-8481-941e62fe2e48")),
             event_id=EventID(UUID("0e161235-9c40-45e6-b4cd-022fd852f6e6")),
             user_id=UserID(UUID("2d63f888-8b83-4c38-9953-15f61347732e")),
-            paid_cost=Money(amount=0, currency=Currency.CAD),
+            paid_cost=Money(amount=5000, currency=Currency.CAD),
         ),
         Ticket(
             id=TicketID(UUID("d3f7c0a9-f9e0-492e-bf8d-3c20f65a06e6")),
