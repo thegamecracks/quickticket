@@ -93,6 +93,39 @@ spec:
                   name: quickticket-secret-dev
                   key: BACKEND__OPENID__DISCOVERY_URL
                   optional: false
+            # SMTP: the worker is where ticket emails are actually sent
+            # (tasks/tickets.py -> EmailSenderDep); without these the sender
+            # falls back to LogEmailSender. Same values as the API deployment.
+            - name: BACKEND__SMTP__HOST
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__HOST
+                  optional: false
+            - name: BACKEND__SMTP__PORT
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__PORT
+                  optional: false
+            - name: BACKEND__SMTP__USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__USERNAME
+                  optional: false
+            - name: BACKEND__SMTP__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__PASSWORD
+                  optional: false
+            - name: BACKEND__SMTP__FROM_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__FROM_EMAIL
+                  optional: false
             - name: FORCE_COLOR
               value: "1"
           resources:

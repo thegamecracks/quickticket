@@ -112,6 +112,39 @@ spec:
                   name: quickticket-secret-dev
                   key: BACKEND__STRIPE__WEBHOOK_SECRET
                   optional: false
+            # SMTP: unset settings make ticket emails fall back to
+            # LogEmailSender (log only). All values live in
+            # quickticket-secret-dev; port 465 implies implicit TLS.
+            - name: BACKEND__SMTP__HOST
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__HOST
+                  optional: false
+            - name: BACKEND__SMTP__PORT
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__PORT
+                  optional: false
+            - name: BACKEND__SMTP__USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__USERNAME
+                  optional: false
+            - name: BACKEND__SMTP__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__PASSWORD
+                  optional: false
+            - name: BACKEND__SMTP__FROM_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: quickticket-secret-dev
+                  key: BACKEND__SMTP__FROM_EMAIL
+                  optional: false
             - name: BACKEND__OPENID__CLIENT_ID
               valueFrom:
                 secretKeyRef:
