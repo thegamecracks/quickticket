@@ -73,7 +73,7 @@ async def test_send_ticket_receipt_emails_owner(
     assert len(email_sender.messages) == 1
     message = email_sender.messages[0]
     assert message["To"] == receipt.user.email
-    assert message["Subject"] == f"Ticket receipt for {receipt.event.display_name}"
+    assert message["Subject"] == f"Your ticket for {receipt.event.display_name}"
 
     plain = get_body(message, "plain")
     assert plain.strip() == (
@@ -84,9 +84,9 @@ async def test_send_ticket_receipt_emails_owner(
     html = get_body(message, "html")
     assert receipt.event.display_name in html
     assert f"Hi {receipt.user.first_name}," in html
-    assert "Successfully purchased ticket" in html
 
     doc = parse_html(html)
+    assert doc.element_text("title") == message["Subject"]
     assert doc.element_text("code") == str(receipt.ticket.id)
     assert not doc.has_ancestor("pre", "p")
     assert "light dark" in (doc.meta("color-scheme") or "")

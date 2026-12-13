@@ -33,7 +33,7 @@ async def send_ticket_receipt(
 
     message = EmailMessage()
     message["To"] = ticket.user.email
-    message["Subject"] = f"Ticket receipt for {ticket.event.display_name}"
+    message["Subject"] = f"Your ticket for {ticket.event.display_name}"
     message.set_content(
         f"You've successfully purchased a ticket for {ticket.event.display_name}! "
         f"Show HTML for full details.",

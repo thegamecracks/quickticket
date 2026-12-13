@@ -1,6 +1,6 @@
 {% extends "email/layout.html.j2" %}
-{% block title %}Successfully purchased ticket{% endblock %}
-{% block preheader %}Your ticket for {{ ticket.event.display_name }} — ticket ID {{ ticket.id }}{% endblock %}
+{% block title %}Your ticket for {{ ticket.event.display_name }}{% endblock %}
+{% block preheader %}Ticket ID {{ ticket.id }}{% endblock %}
 
 {% block content %}
 <h1>{{ ticket.event.display_name }}</h1>
