@@ -82,7 +82,8 @@ async def test_send_ticket_receipt_emails_owner(
 
     html = get_body(message, "html")
     assert receipt.event.display_name in html
-    assert str(receipt.ticket.id) in html
+    assert f"<code>{receipt.ticket.id}</code>" in html
+    assert "<pre>" not in html
     assert "Successfully purchased ticket" in html
 
 
