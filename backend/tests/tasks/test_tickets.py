@@ -76,10 +76,11 @@ async def test_send_ticket_receipt_emails_owner(
     assert message["Subject"] == f"Your ticket for {receipt.event.display_name}"
 
     plain = get_body(message, "plain")
-    assert plain.strip() == (
-        f"You've successfully purchased a ticket for {receipt.event.display_name}! "
-        "Show HTML for full details."
-    )
+    assert f"Your ticket for {receipt.event.display_name} is confirmed." in plain
+    assert "When: Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC" in plain
+    assert "Where: Éclair Events - Venue 1, 88 Granville St." in plain
+    assert "Total paid: $25.00" in plain
+    assert f"Ticket ID: {receipt.ticket.id}" in plain
 
     html = get_body(message, "html")
     assert receipt.event.display_name in html

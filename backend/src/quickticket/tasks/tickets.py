@@ -9,7 +9,12 @@ from fastapi_injectable import injectable
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.smtp import EmailSenderDep
 from quickticket.models import TicketID
-from quickticket.receipts import load_receipt_ticket, receipt_subject, render_receipt
+from quickticket.receipts import (
+    load_receipt_ticket,
+    receipt_subject,
+    render_receipt,
+    render_receipt_text,
+)
 
 log = logging.getLogger(__name__)
 
@@ -29,10 +34,7 @@ async def send_ticket_receipt(
     message = EmailMessage()
     message["To"] = ticket.user.email
     message["Subject"] = receipt_subject(ticket)
-    message.set_content(
-        f"You've successfully purchased a ticket for {ticket.event.display_name}! "
-        f"Show HTML for full details.",
-    )
+    message.set_content(render_receipt_text(ticket))
     message.add_alternative(await render_receipt(ticket), subtype="html")
 
     await email.send(message)

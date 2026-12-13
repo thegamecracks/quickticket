@@ -24,6 +24,7 @@ __all__ = (
     "load_receipt_ticket",
     "receipt_subject",
     "render_receipt",
+    "render_receipt_text",
     "venue_directions_url",
 )
 
@@ -120,3 +121,41 @@ def venue_directions_url(venue: Venue) -> str | None:
     if coords is None:
         return None
     return f"{MAPS_DIRECTIONS_URL}?api=1&destination={coords.lat},{coords.lng}"
+
+
+def render_receipt_text(ticket: Ticket) -> str:
+    """Render the plain text alternative of a ticket's receipt.
+
+    Clients that cannot render HTML get the same facts as the HTML receipt,
+    without any of its markup or styling.
+
+    :param ticket: The ticket to render, with its relationships loaded.
+    :returns: The plain text body of the receipt.
+    """
+    event = ticket.event
+    venue = event.venue
+
+    lines = [
+        f"Hi {ticket.user.first_name},",
+        "",
+        f"Your ticket for {event.display_name} is confirmed.",
+        "",
+        f"When: {format_event_time(event)}",
+        f"Where: {venue.display_name}, {venue.location_name}",
+    ]
+
+    directions_url = venue_directions_url(venue)
+    if directions_url is not None:
+        lines.append(f"Directions: {directions_url}")
+
+    lines += [
+        f"Organized by {venue.organization.display_name}",
+        "",
+        f"Total paid: {ticket.paid_cost}",
+        f"Ticket ID: {ticket.id}",
+        "",
+        "You received this email because you purchased a ticket with QuickTicket.",
+        "QuickTicket \u00b7 COMP231 Term Project",
+    ]
+
+    return "\n".join(lines)
