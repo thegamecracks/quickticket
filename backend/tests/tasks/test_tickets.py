@@ -92,6 +92,16 @@ async def test_send_ticket_receipt_emails_owner(
     assert "light dark" in (doc.meta("supported-color-schemes") or "")
     assert doc.body_style["font-family"].endswith("sans-serif")
 
+    preheader = next(
+        element
+        for element in doc.elements
+        if (element.attrs.get("style") or "").startswith("display: none")
+    )
+    assert str(receipt.ticket.id) in preheader.text
+    heading = doc.find("h1")
+    assert heading is not None
+    assert doc.elements.index(preheader) < doc.elements.index(heading)
+
 
 async def test_send_ticket_receipt_escapes_event_name(
     dataset: Dataset,

@@ -12,6 +12,13 @@
 </head>
 
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    {# Inbox clients scrape the first body text for the preview snippet, so the
+       preheader is authored here and hidden from the rendered message. The
+       padding characters keep the client from appending the body text to it. #}
+    <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">
+        {% block preheader %}{% endblock preheader %}
+        {% for _ in range(40) %}&#847;&zwnj;&nbsp;{% endfor %}
+    </div>
     <main>
         {% block content %}
         {% endblock content %}
