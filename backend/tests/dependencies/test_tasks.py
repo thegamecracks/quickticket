@@ -101,26 +101,55 @@ async def test_flush_keeps_dispatching_after_a_failure(
     assert "record('first')" in caplog.text
 
 
+async def test_flush_dispatches_always_queued_tasks_first(
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    dispatcher = TaskDispatcher()
+    dispatcher.on_success(record("receipt"))
+    dispatcher.always(record("sync"))
+
+    await dispatcher.flush()
+
+    assert dispatched_values(asynctasq_dispatcher) == ["sync", "receipt"]
+
+
+async def test_flush_always_dispatches_only_always_queued_tasks(
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    dispatcher = TaskDispatcher()
+    dispatcher.always(record("sync"))
+    dispatcher.on_success(record("receipt"))
+
+    await dispatcher.flush_always()
+
+    assert dispatched_values(asynctasq_dispatcher) == ["sync"]
+
+
 async def test_request_dispatches_its_queued_tasks(
     asynctasq_dispatcher: AsyncMock,
 ) -> None:
     dependency = get_task_dispatcher()
     dispatcher = await anext(dependency)
-    dispatcher.on_success(record("first"))
+    dispatcher.on_success(record("receipt"))
+    dispatcher.always(record("sync"))
 
     # Resuming past the yield is how a successful request finishes.
     with pytest.raises(StopAsyncIteration):
         await anext(dependency)
 
-    assert dispatched_values(asynctasq_dispatcher) == ["first"]
+    assert dispatched_values(asynctasq_dispatcher) == ["sync", "receipt"]
 
 
-async def test_failed_request_dispatches_nothing(asynctasq_dispatcher: AsyncMock) -> None:
+async def test_failed_request_dispatches_only_always_queued_tasks(
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    """A rolled-back request undoes the receipt, but not the search sync."""
     dependency = get_task_dispatcher()
     dispatcher = await anext(dependency)
-    dispatcher.on_success(record("first"))
+    dispatcher.always(record("sync"))
+    dispatcher.on_success(record("receipt"))
 
     with pytest.raises(RuntimeError, match="rolled back"):
         await dependency.athrow(RuntimeError("rolled back"))
 
-    asynctasq_dispatcher.dispatch.assert_not_called()
+    assert dispatched_values(asynctasq_dispatcher) == ["sync"]

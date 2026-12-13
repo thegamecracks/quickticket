@@ -2,12 +2,11 @@
 
 Covers the search-key dependency's fetch adapter — the instance-scoped cache
 key, the request it sends, and how a failed fetch surfaces — and the
-request-scoped indexer's dispatch behavior. The cache-aside policy itself is
+request-scoped indexer's queuing behavior. The cache-aside policy itself is
 covered by ``tests/cache/test_fetch.py``.
 
 """
 
-import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
@@ -17,10 +16,11 @@ import pytest
 from fastapi import HTTPException
 
 from quickticket.cache import cache_key
-from quickticket.dependencies.search import SearchIndexer, get_search_key
+from quickticket.dependencies.search import SearchIndexer, get_search_indexer, get_search_key
+from quickticket.dependencies.tasks import TaskDispatcher
 from quickticket.models import Event, EventID
 from quickticket.search import SEARCH_KEY_UID
-from quickticket.settings import SearchSettings
+from quickticket.settings import SearchSettings, Settings
 from tests.fixtures.cache import MakeCache
 from tests.search.fakes import FakeSearchBackend, a_key
 
@@ -91,53 +91,35 @@ async def test_get_search_key_reports_unavailable(
     assert failed.value.detail == "Search is unavailable"
 
 
-async def test_flush_dispatches_each_event_once(asynctasq_dispatcher: AsyncMock) -> None:
-    indexer = SearchIndexer()
+async def test_reindex_event_queues_each_event_once(asynctasq_dispatcher: AsyncMock) -> None:
+    dispatcher = TaskDispatcher()
+    indexer = SearchIndexer(dispatcher)
     event = make_event(FIRST_EVENT_ID)
 
     indexer.reindex_event(event)
     indexer.reindex_event(event)
-    await indexer.flush()
+    await dispatcher.flush()
 
     assert dispatched_event_ids(asynctasq_dispatcher) == [FIRST_EVENT_ID]
 
 
-async def test_flush_dispatches_every_event(asynctasq_dispatcher: AsyncMock) -> None:
-    indexer = SearchIndexer()
+async def test_reindex_event_queues_every_event(asynctasq_dispatcher: AsyncMock) -> None:
+    dispatcher = TaskDispatcher()
+    indexer = SearchIndexer(dispatcher)
 
     indexer.reindex_event(make_event(FIRST_EVENT_ID))
     indexer.reindex_event(make_event(SECOND_EVENT_ID))
-    await indexer.flush()
+    await dispatcher.flush()
 
     assert dispatched_event_ids(asynctasq_dispatcher) == [FIRST_EVENT_ID, SECOND_EVENT_ID]
 
 
-async def test_flush_clears_pending_events(asynctasq_dispatcher: AsyncMock) -> None:
-    indexer = SearchIndexer()
+async def test_unconfigured_search_queues_nothing(asynctasq_dispatcher: AsyncMock) -> None:
+    """Without an index to sync, an event write queues no task at all."""
+    dispatcher = TaskDispatcher()
+    indexer = await get_search_indexer(settings=Settings(_env_file=None), dispatcher=dispatcher)
+
     indexer.reindex_event(make_event(FIRST_EVENT_ID))
+    await dispatcher.flush()
 
-    await indexer.flush()
-    await indexer.flush()
-
-    assert dispatched_event_ids(asynctasq_dispatcher) == [FIRST_EVENT_ID]
-
-
-async def test_flush_logs_dispatch_failures(
-    asynctasq_dispatcher: AsyncMock,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    asynctasq_dispatcher.dispatch.side_effect = [
-        RuntimeError("The queue is down"),
-        "task-id-123",
-    ]
-    indexer = SearchIndexer()
-    indexer.reindex_event(make_event(FIRST_EVENT_ID))
-    indexer.reindex_event(make_event(SECOND_EVENT_ID))
-
-    with caplog.at_level(logging.ERROR):
-        await indexer.flush()
-
-    # A failed dispatch must not stop the remaining events from syncing.
-    assert dispatched_event_ids(asynctasq_dispatcher) == [FIRST_EVENT_ID, SECOND_EVENT_ID]
-    assert "Failed to dispatch an event sync" in caplog.text
-    assert str(FIRST_EVENT_ID) in caplog.text
+    assert dispatched_event_ids(asynctasq_dispatcher) == []
