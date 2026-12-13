@@ -36,10 +36,16 @@ case.
 Work a request must not wait for is queued on a request-scoped dependency and
 dispatched when its scope tears down, which is after the response is sent and
 after the function-scoped session has committed. `dependencies/tasks.py` is the
-general case: `TaskDispatcherDep.on_success(task)` collects asynctasq task
-instances (what calling a `@task` function returns) and `TaskDispatcher.flush()`
-dispatches them in order. Prefer it to awaiting `.dispatch()` inside a request,
-which hands the queue a task before the write it describes is visible.
+general case: `TaskDispatcherDep` collects asynctasq task instances (what
+calling a `@task` function returns) through `on_success()` or `always()` and
+`TaskDispatcher.flush()` dispatches them in order. Prefer it to awaiting
+`.dispatch()` inside a request, which hands the queue a task before the write it
+describes is visible.
+
+The two methods differ in what a failed request does. `on_success()` is for
+work that describes a write the rollback would undo, such as a receipt email;
+`always()` is for work that re-reads the database when it runs, such as a search
+document sync, so redoing it after a rollback converges.
 
 Tests replace dependencies through `app.dependency_overrides`; see
 [`testing.md`](testing.md) for which boundaries are seams.

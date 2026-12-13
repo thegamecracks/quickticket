@@ -162,12 +162,15 @@ by the settings update, so both the create and the reuse branch apply and wait
 for the same settings task, within `RETRY_DEADLINE`. Documents are written with
 the master key, since the search-only key cannot write.
 
-Routes that change an event call `SearchIndexer.reindex_event()`. The indexer is
-a request-scoped dependency, so its teardown runs after the response is sent,
-which is after the function-scoped session dependency has committed. The task
-therefore never races the transaction that produced the change. Teardown also
-runs for a request that rolls back, so a rolled-back entity may be re-synced;
-the task re-reads the database, which makes that harmless.
+Routes that change an event call `SearchIndexer.reindex_event()`. The indexer
+records the event ID and queues one `sync_event(event_id)` on the request's
+`TaskDispatcher` with `always()`, so the task is handed to the queue when the
+request's dependency scope tears down: after the response is sent, which is
+after the function-scoped session dependency has committed. The task therefore
+never races the transaction that produced the change. `always()` also dispatches
+for a request that rolls back, so a rolled-back entity may be re-synced; the
+task re-reads the database, which makes that harmless. An unconfigured search
+returns an indexer with no dispatcher, which records nothing.
 
 `sync_event` carries only the event ID, reads the event (with its venue and
 organization) when it runs, and replaces the whole document through

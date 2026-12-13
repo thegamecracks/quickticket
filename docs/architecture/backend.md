@@ -497,9 +497,13 @@ Routes queue them on `TaskDispatcherDep` (`dependencies/tasks.py`) instead of
 awaiting `.dispatch()` themselves: the request-scoped dispatcher hands them to
 the queue when its scope tears down, after the response is sent and after the
 function-scoped session has committed, so a task that re-reads what the request
-wrote never races the transaction that wrote it. A request that raises
-dispatches nothing, and a dispatch that fails is logged and dropped rather than
-failing a response that has already been sent.
+wrote never races the transaction that wrote it.
+
+The queueing call states the guarantee. `on_success()` dispatches only when the
+request did not raise, for work describing a write the rollback would undo, such
+as a receipt email. `always()` dispatches either way, for work that re-reads the
+database when it runs, such as a search document sync. A dispatch that fails is
+logged and dropped rather than failing a response that has already been sent.
 
 Tests replace the dispatcher and driver with autouse fixtures, so the suite
 never connects to a real queue. Route tests keep the real `TaskDispatcher` and
@@ -517,8 +521,9 @@ cache read rather than a request to Meilisearch.
 The write side is a rule every event write follows:
 
 1. A route that changes an event calls `SearchIndexerDep.reindex_event()`.
-2. The request-scoped indexer dispatches one `sync_event(event_id)` per changed
-   event when the request's dependency scope tears down.
+2. The request-scoped indexer queues one `sync_event(event_id)` per changed
+   event on the request's `TaskDispatcher` with `always()`, so it is dispatched
+   when the request's dependency scope tears down.
 3. That teardown runs after the response is sent and after the function-scoped
    session has committed, so the task never races the transaction.
 
