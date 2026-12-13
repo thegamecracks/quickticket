@@ -1,0 +1,71 @@
+"""Loading and rendering of ticket receipts.
+
+The receipt email is assembled in three places: the background task that
+sends it, the script that renders one for local preview, and the template
+itself. Keeping the template path, the subject, and the eager loading of
+every relationship the template reads through in one module stops those
+three from drifting apart.
+
+"""
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from quickticket.models import Ticket, TicketID
+from quickticket.templates import get_template
+
+__all__ = (
+    "TEMPLATE",
+    "load_receipt_ticket",
+    "receipt_subject",
+    "render_receipt",
+)
+
+TEMPLATE = "email/tickets/receipt.html.j2"
+"""The template rendering a ticket's HTML receipt."""
+
+
+def receipt_subject(ticket: Ticket) -> str:
+    """Return the subject line of a ticket's receipt.
+
+    The subject is derived from the same ticket as the receipt body so that it
+    cannot fall out of step with what the recipient reads.
+
+    :param ticket: The ticket the receipt is for.
+    :returns: The subject line for the receipt email.
+    """
+    return f"Your ticket for {ticket.event.display_name}"
+
+
+async def load_receipt_ticket(
+    session: AsyncSession,
+    ticket_id: TicketID,
+) -> Ticket | None:
+    """Load a ticket with the relationships its receipt reads through.
+
+    Async sessions cannot lazy-load, so a relationship the template follows
+    must be eager-loaded here first. The receipt script loads tickets the same
+    way, so extending the template only requires extending this list.
+
+    :param session: The session to load the ticket from.
+    :param ticket_id: The ID of the ticket to load.
+    :returns: The ticket, or :data:`None` if no ticket has that ID.
+    """
+    return await session.get(
+        Ticket,
+        ticket_id,
+        options=[
+            joinedload(Ticket.event),
+            joinedload(Ticket.user),
+        ],
+    )
+
+
+async def render_receipt(ticket: Ticket) -> str:
+    """Render the HTML receipt of a ticket.
+
+    :param ticket: The ticket to render, with its relationships loaded.
+    :returns: The rendered HTML document.
+    """
+    template = get_template(TEMPLATE)
+    return await template.render_async(ticket=ticket)

@@ -5,12 +5,11 @@ from email.message import EmailMessage
 
 from asynctasq import task
 from fastapi_injectable import injectable
-from sqlalchemy.orm import joinedload
 
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.smtp import EmailSenderDep
-from quickticket.models import Ticket, TicketID
-from quickticket.templates import get_template
+from quickticket.models import TicketID
+from quickticket.receipts import load_receipt_ticket, receipt_subject, render_receipt
 
 log = logging.getLogger(__name__)
 
@@ -22,24 +21,18 @@ async def send_ticket_receipt(
     session: AsyncSessionDep,
     email: EmailSenderDep,
 ) -> None:
-    ticket = await session.get(
-        Ticket,
-        ticket_id,
-        options=[joinedload(Ticket.event), joinedload(Ticket.user)],
-    )
+    ticket = await load_receipt_ticket(session, ticket_id)
     if ticket is None:
         log.debug("Invalid ticket ID received, ignoring")
         return
 
     message = EmailMessage()
     message["To"] = ticket.user.email
-    message["Subject"] = f"Your ticket for {ticket.event.display_name}"
+    message["Subject"] = receipt_subject(ticket)
     message.set_content(
         f"You've successfully purchased a ticket for {ticket.event.display_name}! "
         f"Show HTML for full details.",
     )
-    template = get_template("email/tickets/receipt.html.j2")
-    content = await template.render_async(ticket=ticket)
-    message.add_alternative(content, subtype="html")
+    message.add_alternative(await render_receipt(ticket), subtype="html")
 
     await email.send(message)
