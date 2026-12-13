@@ -2,8 +2,10 @@
 
 import json
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID
 
+from asynctasq import FunctionTask
 from httpx2 import AsyncClient, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -68,6 +70,27 @@ async def _count_tickets(make_session: async_sessionmaker[AsyncSession], event_i
         query = select(count()).select_from(Ticket).where(Ticket.event_id == event_id)
         result = await session.execute(query)
         return result.scalar_one()
+
+
+def dispatched_ticket_ids(dispatcher: AsyncMock) -> list[UUID]:
+    """Return the ticket IDs of every receipt the route queued for dispatch."""
+    ticket_ids = []
+    for call in dispatcher.dispatch.call_args_list:
+        queued = call.args[0]
+        assert isinstance(queued, FunctionTask)
+        (ticket_id,) = queued.args
+        assert isinstance(ticket_id, UUID)
+        ticket_ids.append(ticket_id)
+    return ticket_ids
+
+
+async def _ticket_ids(
+    make_session: async_sessionmaker[AsyncSession],
+    order: PurchaseOrder,
+) -> set[UUID]:
+    async with make_session.begin() as session:
+        query = select(Ticket.id).where(Ticket.order_id == order.id)
+        return set((await session.execute(query)).scalars())
 
 
 async def test_webhook_completes_paid_order(
@@ -172,6 +195,59 @@ async def test_webhook_is_idempotent(
         assert response.status_code == 200
 
     assert await _count_tickets(make_session, event.id) == 2
+
+
+async def test_webhook_dispatches_a_receipt_per_ticket(
+    client: AsyncClient,
+    auth: AuthController,
+    stripe_stub: StubStripeGateway,
+    make_session: async_sessionmaker[AsyncSession],
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    event = await create_paid_event(make_session)
+    order = await _create_pending_order(make_session, auth, event, stripe_session_id="cs_test_1")
+
+    response = await _post_webhook(
+        client,
+        stripe_checkout_event(
+            "checkout.session.completed",
+            "cs_test_1",
+            amount_total=5000,
+            payment_intent="pi_test_1",
+        ),
+    )
+    assert response.status_code == 200
+
+    receipts = dispatched_ticket_ids(asynctasq_dispatcher)
+    assert len(receipts) == 2
+    assert set(receipts) == await _ticket_ids(make_session, order)
+
+
+async def test_webhook_dispatches_no_receipt_for_a_replayed_session(
+    client: AsyncClient,
+    auth: AuthController,
+    stripe_stub: StubStripeGateway,
+    make_session: async_sessionmaker[AsyncSession],
+    asynctasq_dispatcher: AsyncMock,
+) -> None:
+    """Stripe resends events; a replay must not mail the buyer twice."""
+    event = await create_paid_event(make_session)
+    order = await _create_pending_order(make_session, auth, event, stripe_session_id="cs_test_1")
+
+    event_payload = stripe_checkout_event(
+        "checkout.session.completed",
+        "cs_test_1",
+        amount_total=5000,
+        payment_intent="pi_test_1",
+    )
+    for _ in range(2):
+        response = await _post_webhook(client, event_payload)
+        assert response.status_code == 200
+
+    assert set(dispatched_ticket_ids(asynctasq_dispatcher)) == await _ticket_ids(
+        make_session,
+        order,
+    )
 
 
 async def test_webhook_skips_unpaid_completed_session(
@@ -460,6 +536,7 @@ async def test_webhook_fails_and_refunds_oversold_order(
     auth: AuthController,
     stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
+    asynctasq_dispatcher: AsyncMock,
 ) -> None:
     """A paid order that no longer fits the event is refunded, not fulfilled."""
     event = await create_paid_event(make_session, amount=2500, max_attendees=1)
@@ -513,6 +590,11 @@ async def test_webhook_fails_and_refunds_oversold_order(
     assert await _count_tickets(make_session, event.id) == 1
     assert stripe_stub.refunded_payment_intents == ["pi_2"]
     assert stripe_stub.refund_idempotency_keys == [f"refund-{second.id}"]
+    # Only the order that issued a ticket gets a receipt.
+    assert set(dispatched_ticket_ids(asynctasq_dispatcher)) == await _ticket_ids(
+        make_session,
+        first,
+    )
 
 
 async def test_webhook_fails_and_refunds_amount_mismatch(
@@ -520,6 +602,7 @@ async def test_webhook_fails_and_refunds_amount_mismatch(
     auth: AuthController,
     stripe_stub: StubStripeGateway,
     make_session: async_sessionmaker[AsyncSession],
+    asynctasq_dispatcher: AsyncMock,
 ) -> None:
     event = await create_paid_event(make_session)
     order = await _create_pending_order(make_session, auth, event, stripe_session_id="cs_test_1")
@@ -542,3 +625,4 @@ async def test_webhook_fails_and_refunds_amount_mismatch(
     assert await _count_tickets(make_session, event.id) == 0
     assert stripe_stub.refunded_payment_intents == ["pi_test_1"]
     assert stripe_stub.refund_idempotency_keys == [f"refund-{order.id}"]
+    assert dispatched_ticket_ids(asynctasq_dispatcher) == []
