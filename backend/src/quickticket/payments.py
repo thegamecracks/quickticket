@@ -23,11 +23,13 @@ from quickticket.models import (
     PurchaseOrderStatus,
     Ticket,
 )
+from quickticket.tasks.tickets import send_ticket_receipt
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from quickticket.dependencies.stripe import StripeGateway
+    from quickticket.dependencies.tasks import TaskDispatcher
     from quickticket.models import User
 
 __all__ = (
@@ -145,6 +147,7 @@ def build_checkout_session_params(
 async def complete_purchase_order(
     session: AsyncSession,
     stripe: StripeGateway,
+    dispatcher: TaskDispatcher,
     checkout_session: Mapping[str, Any],
 ) -> PurchaseOrder | None:
     """Fulfill a purchase order after its Stripe checkout session was paid.
@@ -152,6 +155,10 @@ async def complete_purchase_order(
     Idempotent: replays of the same webhook event find the order in a
     non-pending state and return without issuing tickets again. Returns the
     order if one matched the session, otherwise ``None``.
+
+    Every issued ticket is queued for a receipt email. The dispatcher hands the
+    tasks to the queue once the request's transaction has committed, so a
+    receipt never describes a ticket the rollback removed.
     """
     order = await _get_order_by_session_id(session, checkout_session["id"])
     if order is None:
@@ -206,17 +213,17 @@ async def complete_purchase_order(
     # docs/architecture/backend.md#payments-and-purchase-orders.
     base_cost, remainder = divmod(amount_total, order.quantity)
     for index in range(order.quantity):
-        session.add(
-            Ticket(
-                event_id=order.event_id,
-                user_id=order.user_id,
-                paid_cost=Money(
-                    amount=base_cost + (1 if index < remainder else 0),
-                    currency=currency.upper(),
-                ),
-                order_id=order.id,
+        ticket = Ticket(
+            event_id=order.event_id,
+            user_id=order.user_id,
+            paid_cost=Money(
+                amount=base_cost + (1 if index < remainder else 0),
+                currency=currency.upper(),
             ),
+            order_id=order.id,
         )
+        session.add(ticket)
+        dispatcher.on_success(send_ticket_receipt(ticket.id))
 
     order.status = PurchaseOrderStatus.COMPLETED
     order.completed_at = datetime.now(UTC)
@@ -262,6 +269,7 @@ _FAIL_CHECKOUT_EVENT_STATUSES: Mapping[str, PurchaseOrderStatus] = {
 async def handle_checkout_session_event(
     session: AsyncSession,
     stripe: StripeGateway,
+    dispatcher: TaskDispatcher,
     event_type: str,
     checkout_session: Mapping[str, Any],
 ) -> None:
@@ -278,7 +286,7 @@ async def handle_checkout_session_event(
         # A completed session can still be unpaid for delayed-notification
         # payment methods; wait for its async success event instead.
         if checkout_session.get("payment_status") != "unpaid":
-            await complete_purchase_order(session, stripe, checkout_session)
+            await complete_purchase_order(session, stripe, dispatcher, checkout_session)
     elif status := _FAIL_CHECKOUT_EVENT_STATUSES.get(event_type):
         await fail_purchase_order(session, checkout_session["id"], status)
 

@@ -12,6 +12,7 @@ from stripe import StripeError
 
 from quickticket.dependencies.db import AsyncSessionDep
 from quickticket.dependencies.stripe import StripeServiceDep
+from quickticket.dependencies.tasks import TaskDispatcherDep
 from quickticket.payments import handle_checkout_session_event
 
 router = APIRouter(tags=["Webhooks"])
@@ -23,6 +24,7 @@ async def stripe_webhook(
     request: Request,
     session: AsyncSessionDep,
     stripe: StripeServiceDep,
+    dispatcher: TaskDispatcherDep,
 ) -> JSONResponse:
     """Receive Stripe webhook events and fulfill purchase orders.
 
@@ -30,7 +32,8 @@ async def stripe_webhook(
     buyers are not guaranteed to return after paying. The route's job is
     transport only: verify the signature, normalize the SDK event, and hand
     ``checkout.session.*`` events to the payments layer, which owns the
-    event-type dispatch.
+    event-type dispatch. Receipt emails are queued on the dispatcher, so they
+    leave once this request's transaction has committed.
     """
     payload = await request.body()
     signature = request.headers.get("stripe-signature")
@@ -49,6 +52,12 @@ async def stripe_webhook(
     # checkout.session.* belongs to purchase orders, and only the payments
     # layer knows what each type means.
     if event_type.startswith("checkout.session."):
-        await handle_checkout_session_event(session, stripe, event_type, checkout_session)
+        await handle_checkout_session_event(
+            session,
+            stripe,
+            dispatcher,
+            event_type,
+            checkout_session,
+        )
 
     return JSONResponse({"received": True})
