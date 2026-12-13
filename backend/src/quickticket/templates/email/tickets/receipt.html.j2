@@ -13,6 +13,13 @@
 
 <p>When: <strong>{{ event_time }}</strong></p>
 
+<p>Where: <strong>{{ ticket.event.venue.display_name }}</strong><br />
+{{ ticket.event.venue.location_name }}</p>
+
+{% if directions_url %}
+<p><a href="{{ directions_url }}">View directions</a></p>
+{% endif %}
+
 <p>Total paid: <strong>{{ ticket.paid_cost }}</strong></p>
 
 {# TODO: show QR code (GH #46) #}

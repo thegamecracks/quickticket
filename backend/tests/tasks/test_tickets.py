@@ -87,8 +87,12 @@ async def test_send_ticket_receipt_emails_owner(
     assert receipt.event.category in html
     assert "Total paid: <strong>$25.00</strong>" in html
     assert "When: <strong>Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC</strong>" in html
+    assert "Where: <strong>Éclair Events - Venue 1</strong><br />\n88 Granville St." in html
 
     doc = parse_html(html)
+    assert "https://www.google.com/maps/dir/?api=1&destination=42.9694548,-81.2127519" in {
+        element.attrs.get("href") for element in doc.elements if element.tag == "a"
+    }
     assert doc.element_text("title") == message["Subject"]
     assert doc.element_text("code") == str(receipt.ticket.id)
     assert not doc.has_ancestor("pre", "p")

@@ -14,7 +14,7 @@ from babel.dates import format_datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from quickticket.models import Event, Ticket, TicketID
+from quickticket.models import Event, Ticket, TicketID, Venue
 from quickticket.models.money import DISPLAY_LOCALE
 from quickticket.templates import get_template
 
@@ -24,6 +24,7 @@ __all__ = (
     "load_receipt_ticket",
     "receipt_subject",
     "render_receipt",
+    "venue_directions_url",
 )
 
 TEMPLATE = "email/tickets/receipt.html.j2"
@@ -32,6 +33,7 @@ TEMPLATE = "email/tickets/receipt.html.j2"
 EVENT_TIME_FORMAT = "EEE, MMM d, y, h:mm a"
 EVENT_END_TIME_FORMAT = "h:mm a"
 TIME_RANGE_SEPARATOR = "\N{EN DASH}"
+MAPS_DIRECTIONS_URL = "https://www.google.com/maps/dir/"
 
 
 def receipt_subject(ticket: Ticket) -> str:
@@ -64,7 +66,7 @@ async def load_receipt_ticket(
         Ticket,
         ticket_id,
         options=[
-            joinedload(Ticket.event),
+            joinedload(Ticket.event).joinedload(Event.venue),
             joinedload(Ticket.user),
         ],
     )
@@ -80,6 +82,7 @@ async def render_receipt(ticket: Ticket) -> str:
     return await template.render_async(
         ticket=ticket,
         event_time=format_event_time(ticket.event),
+        directions_url=venue_directions_url(ticket.event.venue),
     )
 
 
@@ -103,3 +106,17 @@ def format_event_time(event: Event) -> str:
     end = format_datetime(ends_at, end_format, locale=DISPLAY_LOCALE)
 
     return f"{start} {TIME_RANGE_SEPARATOR} {end} UTC"
+
+
+def venue_directions_url(venue: Venue) -> str | None:
+    """Return a link to directions to a venue, if it has a location.
+
+    A venue without a location is virtual, so there is nowhere to point at.
+
+    :param venue: The venue to link directions to.
+    :returns: The directions URL, or :data:`None` for a virtual venue.
+    """
+    coords = venue.location_coords
+    if coords is None:
+        return None
+    return f"{MAPS_DIRECTIONS_URL}?api=1&destination={coords.lat},{coords.lng}"

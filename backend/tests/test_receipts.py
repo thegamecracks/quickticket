@@ -5,8 +5,8 @@ from uuid import UUID
 
 import pytest
 
-from quickticket.models import Event, VenueID
-from quickticket.receipts import format_event_time
+from quickticket.models import Event, OrganizationID, Point, Venue, VenueID
+from quickticket.receipts import format_event_time, venue_directions_url
 
 
 def make_event(*, starts_at: datetime, ends_at: datetime) -> Event:
@@ -17,6 +17,17 @@ def make_event(*, starts_at: datetime, ends_at: datetime) -> Event:
         category="Music",
         starts_at=starts_at,
         ends_at=ends_at,
+    )
+
+
+def make_venue(*, location_coords: Point | None) -> Venue:
+    return Venue(
+        organization_id=OrganizationID(UUID(int=0)),
+        display_name="Éclair Events",
+        description="",
+        category="",
+        location_name="88 Granville St.",
+        location_coords=location_coords,
     )
 
 
@@ -51,3 +62,15 @@ def test_event_time_is_shown_in_utc_whatever_the_stored_offset(starts_at: dateti
     event = make_event(starts_at=starts_at, ends_at=starts_at + timedelta(hours=3))
 
     assert format_event_time(event) == "Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC"
+
+
+def test_directions_url_points_at_the_venue_coordinates() -> None:
+    venue = make_venue(location_coords=Point(lat=42.9694548, lng=-81.2127519))
+
+    assert venue_directions_url(venue) == (
+        "https://www.google.com/maps/dir/?api=1&destination=42.9694548,-81.2127519"
+    )
+
+
+def test_directions_url_is_absent_for_a_virtual_venue() -> None:
+    assert venue_directions_url(make_venue(location_coords=None)) is None
