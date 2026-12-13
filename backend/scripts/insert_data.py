@@ -1,5 +1,8 @@
-"""Insert test data into the configured database from settings."""
-# Invoke with `uv run python -m tests.scripts.insert_data`
+"""Insert test data into the configured database from settings.
+
+Run with ``uv run -m scripts.insert_data`` from the backend/ directory.
+
+"""
 
 import argparse
 import logging
