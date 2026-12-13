@@ -23,6 +23,22 @@ export const calcTimeMediumRange = (startDate: string, endDate: string): string 
   return `${formatTimeMedium(startDate)} - ${formatTimeMedium(endDate)}`;
 };
 
+/** An event's date and time lines, so the end date is never lost on a
+ * multi-day event. A same-day event keeps the compact pair the cards and
+ * detail page already showed ("December 6, 2026" / "6:00 PM - 10:00 PM");
+ * an event ending on another calendar day shows both dates
+ * ("December 6, 2026 - December 8, 2026").
+ */
+export const formatEventWhen = (startsAt: string, endsAt: string): { date: string; time: string } => {
+  const sameDay = new Date(startsAt).toDateString() === new Date(endsAt).toDateString();
+  return sameDay
+    ? { date: formatDateLong(startsAt), time: calcTimeMediumRange(startsAt, endsAt) }
+    : {
+        date: `${formatDateLong(startsAt)} - ${formatDateLong(endsAt)}`,
+        time: `${formatTimeMedium(startsAt)} - ${formatTimeMedium(endsAt)}`,
+      };
+};
+
 /** Parse `YYYY-MM-DD` as a local calendar date. `new Date('YYYY-MM-DD')` is UTC midnight. */
 export const parseCalendarDate = (isoDate: string): Date => {
   const [year, month, day] = isoDate.slice(0, 10).split('-').map(Number);

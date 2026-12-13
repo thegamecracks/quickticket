@@ -38,6 +38,7 @@ export const EVENT_ATTRIBUTES = {
 export type EventSearchDocument = {
   id: string;
   display_name: string;
+  category: string;
   starts_at: number;
   ends_at: number;
   ticket_price: Money;
@@ -52,6 +53,7 @@ export function toEventCardEvent(hit: EventSearchHit): EventCardEvent {
   return {
     id: hit.id,
     display_name: hit.display_name,
+    category: hit.category,
     starts_at: new Date(hit.starts_at * 1000).toISOString(),
     ends_at: new Date(hit.ends_at * 1000).toISOString(),
     ticket_price: hit.ticket_price,

@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import type { EventRead } from '../api/model';
 import { eventPath } from '../lib/entityPaths';
-import { calcTimeMediumRange, formatDateLong, formatMoney } from '../lib/general';
+import { formatEventWhen, formatMoney } from '../lib/general';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../lib/images';
 import { isEventPast } from '../lib/isEventPast';
 import SkeletonImage from './SkeletonImage';
@@ -12,7 +12,7 @@ import SkeletonImage from './SkeletonImage';
  */
 export type EventCardEvent = Pick<
   EventRead,
-  'id' | 'display_name' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
+  'id' | 'display_name' | 'category' | 'starts_at' | 'ends_at' | 'ticket_price' | 'max_attendees'
 > & {
   venue: Pick<EventRead['venue'], 'display_name'>;
 };
@@ -25,6 +25,7 @@ type EventCardProps = {
 
 export default function EventCard({ event, editHref }: EventCardProps) {
   const navigate = useNavigate();
+  const when = formatEventWhen(event.starts_at, event.ends_at);
 
   const handleViewEvent = () => {
     navigate(eventPath(event));
@@ -48,18 +49,19 @@ export default function EventCard({ event, editHref }: EventCardProps) {
         <ul className="space-y-1">
           {/* Event information */}
           <li className="flex items-center gap-2">
-            {formatDateLong(event.starts_at)}
+            {when.date}
             {isEventPast(event) && <span className="badge badge-neutral">Ended</span>}
           </li>
-          <li>{calcTimeMediumRange(event.starts_at, event.ends_at)}</li>
+          <li>{when.time}</li>
           <li className="line-clamp-1">{event.venue.display_name}</li>
         </ul>
 
-        {/* Price and availability — pinned to the bottom of the card */}
+        {/* Price, category, and availability — pinned to the bottom of the card */}
         <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-          <div className="">
+          <div className="flex min-w-0 items-center gap-2">
             {/* TODO: show sold-out once EventRead carries tickets_sold */}
-            <span className="badge badge-primary">{formatMoney(event.ticket_price)}</span>
+            <span className="badge badge-primary shrink-0">{formatMoney(event.ticket_price)}</span>
+            {event.category && <span className="badge badge-ghost min-w-0 max-w-full truncate">{event.category}</span>}
           </div>
           <div className="card-actions justify-end">
             {editHref && !isEventPast(event) && (

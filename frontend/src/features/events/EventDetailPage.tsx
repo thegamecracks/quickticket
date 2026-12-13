@@ -10,7 +10,7 @@ import { apiErrorStatus, formatApiError } from '../../lib/apiErrors';
 import { useAuth } from '../../lib/auth';
 import { eventEditPath, eventPath, organizationPath, venuePath } from '../../lib/entityPaths';
 import { eventPhase } from '../../lib/events';
-import { calcTimeMediumRange, formatDateLong, formatMoney } from '../../lib/general';
+import { formatDateLongAndTimeShort, formatMoney } from '../../lib/general';
 import { bannerUrl, EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
 import { useEntityId } from '../../lib/useEntityId';
 import { usePageTitle } from '../../lib/usePageTitle';
@@ -173,9 +173,15 @@ function EventDetailView({ id }: { id: string }) {
               )}
             </div>
           </div>
-          {/* Event information */}
-          <p>{formatDateLong(event.starts_at)}</p>
-          <p>{calcTimeMediumRange(event.starts_at, event.ends_at)}</p>
+          {/* Event information — Starts/Ends are spelled out so the end date
+              is never lost, even when both land on the same calendar day. */}
+          {event.category && <span className="badge badge-ghost max-w-full truncate">{event.category}</span>}
+          <p>
+            <span className="font-medium">Starts</span> {formatDateLongAndTimeShort(event.starts_at)}
+          </p>
+          <p>
+            <span className="font-medium">Ends</span> {formatDateLongAndTimeShort(event.ends_at)}
+          </p>
 
           {/* Ticket purchase — availability comes from the event's ticket count */}
           <div className="card mt-4 bg-base-200">
