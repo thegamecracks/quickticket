@@ -1,8 +1,10 @@
 """Currency and money value types with JSONB serialization."""
 
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any
 
+from babel.numbers import format_currency, get_currency_precision
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Dialect
 
@@ -13,6 +15,9 @@ __all__ = (
     "Money",
     "MoneySerializer",
 )
+
+DISPLAY_LOCALE = "en_CA"
+"""The locale money is formatted for, until users carry their own."""
 
 
 class Currency(StrEnum):
@@ -170,6 +175,22 @@ class Money(BaseModel):
         ),
     ]
     currency: Currency
+
+    def __str__(self) -> str:
+        """Format the amount for display, e.g. ``$12.34``.
+
+        The amount is held in the currency's smallest unit, so it is scaled by
+        that currency's precision before formatting. Most currencies have two
+        decimal places, but some such as JPY have none.
+
+        :returns: The amount formatted with its currency, for display.
+        """
+        precision = get_currency_precision(self.currency.value)
+        return format_currency(
+            Decimal(self.amount).scaleb(-precision),
+            self.currency.value,
+            locale=DISPLAY_LOCALE,
+        )
 
 
 class MoneySerializer(JSONBSerializer[Money, dict[str, Any]]):
