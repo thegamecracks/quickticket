@@ -27,13 +27,14 @@ import anyio
 
 from quickticket.models import TicketID
 from quickticket.templates import get_template
+from scripts._console import MarkdownHelpFormatter
 from tests.dataset import create_test_models
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=MarkdownHelpFormatter,
     )
     ticket_group = parser.add_mutually_exclusive_group()
     ticket_group.add_argument(

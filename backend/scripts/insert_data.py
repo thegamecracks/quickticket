@@ -15,13 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from quickticket.logging import LogVerbosity, setup_logging
 from quickticket.settings import Settings
+from scripts._console import MarkdownHelpFormatter
 from tests.dataset import create_test_models
 
 log = logging.getLogger(__name__)
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=MarkdownHelpFormatter)
     parser.add_argument("-y", "--yes", action="store_true", help="Confirm")
 
     args = parser.parse_args()
