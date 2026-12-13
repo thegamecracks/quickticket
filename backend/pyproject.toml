@@ -19,6 +19,7 @@ dependencies = [
     "asgi-lifespan>=2.1.0",
     "asynctasq[fastapi,redis,sqlalchemy]>=1.7.0",
     "authlib>=1.8.0",
+    "babel>=2.19.0",
     "click>=8.5.0",
     "fastapi-injectable>=1.6.2",
     "fastapi[standard]>=0.141.1",

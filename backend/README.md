@@ -207,6 +207,7 @@ Alternatively, you can use [Docker Compose](#docker) which runs a worker for you
 |                                          [asgi-lifespan](https://github.com/florimondmanca/asgi-lifespan) | ASGI lifespan controller          |
 |                                                      [asynctasq](https://github.com/adamrefaey/asynctasq) | Task queue                        |
 |                                                  [authlib](https://docs.authlib.org/en/latest/index.html) | OAuth2 client                     |
+|                                                     [Babel](https://babel.pocoo.org/en/latest/index.html) | i18n and L10n                     |
 |                                                     [click](https://click.palletsprojects.com/en/stable/) | CLI toolkit                       |
 |                                                    [coverage](https://coverage.readthedocs.io/en/latest/) | Code coverage                     |
 |                                                                  [fastapi](https://fastapi.tiangolo.com/) | HTTP API framework                |
