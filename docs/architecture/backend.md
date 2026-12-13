@@ -297,6 +297,9 @@ pending `purchase_order` that reserves capacity, the webhook route is the only
 fulfillment path and is idempotent under replays, unfulfillable paid orders
 refund through Stripe with an idempotency key, and per-ticket costs are
 allocated by the largest remainder method so tickets always sum to the charge.
+Every issued ticket is queued for a receipt email on the request-scoped
+`TaskDispatcher`, which dispatches it once the webhook's transaction has
+committed; a replayed webhook queues none.
 
 ## Pagination
 
@@ -490,9 +493,18 @@ such as `Money` and `Point` make that failure visible. Passing IDs avoids the
 problem and keeps tasks idempotent and re-readable from the database.
 
 The app lifespan creates an `AsyncTasQIntegration` so routes can dispatch tasks.
-Tests replace the dispatcher and driver autouse fixtures, so the suite never
-connects to a real queue. A route that starts dispatching tasks should assert
-the dispatch at the route seam and keep those guards in place.
+Routes queue them on `TaskDispatcherDep` (`dependencies/tasks.py`) instead of
+awaiting `.dispatch()` themselves: the request-scoped dispatcher hands them to
+the queue when its scope tears down, after the response is sent and after the
+function-scoped session has committed, so a task that re-reads what the request
+wrote never races the transaction that wrote it. A request that raises
+dispatches nothing, and a dispatch that fails is logged and dropped rather than
+failing a response that has already been sent.
+
+Tests replace the dispatcher and driver with autouse fixtures, so the suite
+never connects to a real queue. Route tests keep the real `TaskDispatcher` and
+assert on the mocked dispatcher, which is what keeps the post-commit ordering
+under test.
 
 ## Search
 

@@ -78,6 +78,20 @@ The success page the buyer returns to only polls
 not guaranteed to return and a poll-triggered fulfillment would race the
 webhook.
 
+## Receipt emails
+
+Fulfilling an order queues one `send_ticket_receipt(ticket_id)` task per issued
+ticket on the request's `TaskDispatcher`, which hands them to the queue when
+the webhook request's dependency scope tears down: after the response is sent
+and after the transaction has committed. A receipt task therefore never reads a
+ticket a rollback removed. A replayed webhook finds the order already completed
+and queues nothing, so Stripe's retries cannot mail the buyer twice.
+
+Dispatch is at-most-once. A task the queue rejects is logged and dropped,
+because the webhook has already returned 200 and cannot fail; Stripe will not
+resend that event, so the receipt is lost. The queue's own retry policy covers
+a send that fails after the task was queued.
+
 ## Capacity and reservations
 
 A pending order reserves capacity while its checkout session awaits payment;
@@ -115,3 +129,7 @@ same; see Stripe's [tax calculation](https://docs.stripe.com/tax/calculating)
 - Pending purchase orders whose expiry webhook is lost keep their `pending`
   status in the database forever; they stop reserving capacity after the
   session expiry, but nothing transitions the rows themselves.
+- A receipt whose dispatch fails is lost: the webhook already returned 200, so
+  Stripe does not resend, and the dispatcher only logs the failure. At-least-once
+  delivery needs the dispatch recorded with the order, plus a replay path that
+  re-queues receipts the buyer never received.
