@@ -8,14 +8,19 @@ three from drifting apart.
 
 """
 
+from datetime import UTC
+
+from babel.dates import format_datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from quickticket.models import Ticket, TicketID
+from quickticket.models import Event, Ticket, TicketID
+from quickticket.models.money import DISPLAY_LOCALE
 from quickticket.templates import get_template
 
 __all__ = (
     "TEMPLATE",
+    "format_event_time",
     "load_receipt_ticket",
     "receipt_subject",
     "render_receipt",
@@ -23,6 +28,10 @@ __all__ = (
 
 TEMPLATE = "email/tickets/receipt.html.j2"
 """The template rendering a ticket's HTML receipt."""
+
+EVENT_TIME_FORMAT = "EEE, MMM d, y, h:mm a"
+EVENT_END_TIME_FORMAT = "h:mm a"
+TIME_RANGE_SEPARATOR = "\N{EN DASH}"
 
 
 def receipt_subject(ticket: Ticket) -> str:
@@ -68,4 +77,29 @@ async def render_receipt(ticket: Ticket) -> str:
     :returns: The rendered HTML document.
     """
     template = get_template(TEMPLATE)
-    return await template.render_async(ticket=ticket)
+    return await template.render_async(
+        ticket=ticket,
+        event_time=format_event_time(ticket.event),
+    )
+
+
+def format_event_time(event: Event) -> str:
+    """Format when an event happens, labelled with its timezone.
+
+    Attendees can be in any timezone while a venue carries none of its own, so
+    times are shown in UTC and labelled as such rather than presented as local
+    time that would be wrong for most recipients.
+
+    :param event: The event to format the time range of.
+    :returns: The start and end time, e.g.
+        ``Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC``.
+    """
+    starts_at = event.starts_at.astimezone(UTC)
+    ends_at = event.ends_at.astimezone(UTC)
+    same_day = starts_at.date() == ends_at.date()
+
+    start = format_datetime(starts_at, EVENT_TIME_FORMAT, locale=DISPLAY_LOCALE)
+    end_format = EVENT_END_TIME_FORMAT if same_day else EVENT_TIME_FORMAT
+    end = format_datetime(ends_at, end_format, locale=DISPLAY_LOCALE)
+
+    return f"{start} {TIME_RANGE_SEPARATOR} {end} UTC"
