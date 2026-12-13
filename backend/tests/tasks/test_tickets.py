@@ -88,6 +88,7 @@ async def test_send_ticket_receipt_emails_owner(
     assert "Total paid: <strong>$25.00</strong>" in html
     assert "When: <strong>Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC</strong>" in html
     assert "Where: <strong>Éclair Events - Venue 1</strong><br />\n88 Granville St." in html
+    assert "Organized by Éclair Events" in html
 
     doc = parse_html(html)
     assert "https://www.google.com/maps/dir/?api=1&destination=42.9694548,-81.2127519" in {

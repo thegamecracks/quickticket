@@ -20,6 +20,12 @@
 <p><a href="{{ directions_url }}">View directions</a></p>
 {% endif %}
 
+<p>Organized by {{ ticket.event.venue.organization.display_name }}</p>
+
+{# TODO: give attendees somewhere to ask questions. That address belongs to
+   the organization rather than the platform, so it needs a contact field on
+   Organization and a way for organizers to set it. #}
+
 <p>Total paid: <strong>{{ ticket.paid_cost }}</strong></p>
 
 {# TODO: show QR code (GH #46) #}

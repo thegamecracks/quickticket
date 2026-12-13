@@ -66,7 +66,7 @@ async def load_receipt_ticket(
         Ticket,
         ticket_id,
         options=[
-            joinedload(Ticket.event).joinedload(Event.venue),
+            joinedload(Ticket.event).joinedload(Event.venue).joinedload(Venue.organization),
             joinedload(Ticket.user),
         ],
     )
