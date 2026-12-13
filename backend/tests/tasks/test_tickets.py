@@ -86,6 +86,7 @@ async def test_send_ticket_receipt_emails_owner(
     assert f"Hi {receipt.user.first_name}," in html
     assert receipt.event.category in html
     assert "Total paid: <strong>$25.00</strong>" in html
+    assert "When: <strong>Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC</strong>" in html
 
     doc = parse_html(html)
     assert doc.element_text("title") == message["Subject"]

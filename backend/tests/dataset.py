@@ -1087,8 +1087,8 @@ A full-day conference featuring **industry leaders** and networking opportunitie
 - Leadership in Uncertain Times""",
             category="Technology",
             created_at=datetime(2026, 10, 7, tzinfo=UTC),
-            starts_at=datetime(2026, 10, 8, tzinfo=UTC),
-            ends_at=datetime(2026, 10, 9, tzinfo=UTC),
+            starts_at=datetime(2026, 10, 8, 19, tzinfo=UTC),
+            ends_at=datetime(2026, 10, 8, 22, tzinfo=UTC),
         ),
         Event(
             id=EventID(UUID("0e161235-9c40-45e6-b4cd-022fd852f6e6")),

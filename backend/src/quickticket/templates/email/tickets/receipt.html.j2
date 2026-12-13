@@ -11,10 +11,11 @@
 
 <p>You purchased a ticket for {{ ticket.event.display_name }}!</p>
 
+<p>When: <strong>{{ event_time }}</strong></p>
+
 <p>Total paid: <strong>{{ ticket.paid_cost }}</strong></p>
 
 {# TODO: show QR code (GH #46) #}
-{# TODO: show event start/end date #}
 {# TODO: show link to view ticket on frontend #}
 
 <p>Ticket ID: <code>{{ ticket.id }}</code></p>
