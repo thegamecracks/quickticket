@@ -86,12 +86,15 @@ async def test_send_ticket_receipt_emails_owner(
     assert receipt.event.display_name in html
     assert f"Hi {receipt.user.first_name}," in html
     assert receipt.event.category in html
-    assert "Total paid: <strong>$25.00</strong>" in html
-    assert "When: <strong>Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC</strong>" in html
-    assert "Where: <strong>Éclair Events - Venue 1</strong><br />\n88 Granville St." in html
-    assert "Organized by Éclair Events" in html
 
     doc = parse_html(html)
+    rows = doc.table_rows("receipt-details")
+    assert rows["When"] == "Thu, Oct 8, 2026, 7:00 p.m. \u2013 10:00 p.m. UTC"
+    assert rows["Where"].startswith("Éclair Events - Venue 1")
+    assert "88 Granville St." in rows["Where"]
+    assert rows["Organized by"] == "Éclair Events"
+    assert rows["Total paid"] == "$25.00"
+    assert rows["Ticket ID"] == str(receipt.ticket.id)
     assert "https://www.google.com/maps/dir/?api=1&destination=42.9694548,-81.2127519" in {
         element.attrs.get("href") for element in doc.elements if element.tag == "a"
     }
@@ -101,6 +104,11 @@ async def test_send_ticket_receipt_emails_owner(
     assert "light dark" in (doc.meta("color-scheme") or "")
     assert "light dark" in (doc.meta("supported-color-schemes") or "")
     assert doc.body_style["font-family"].endswith("sans-serif")
+
+    # The media queries are the only styles a client may drop without losing
+    # the layout, so they are what the style block has to carry.
+    assert "@media print" in html
+    assert "max-width: 480px" in html
 
     preheader = next(
         element
@@ -175,7 +183,7 @@ VOID_ELEMENTS = frozenset(
 class Element:
     tag: str
     attrs: dict[str, str | None]
-    ancestors: tuple[str, ...]
+    parents: tuple[int, ...]
     text: str = ""
 
 
@@ -192,28 +200,25 @@ class HtmlDocument(HTMLParser):
     def __init__(self, text: str) -> None:
         super().__init__(convert_charrefs=True)
         self.elements: list[Element] = []
-        self._open: list[Element] = []
+        self._open: list[int] = []
         self.feed(text)
         self.close()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        element = Element(tag=tag, attrs=dict(attrs), ancestors=self._ancestor_tags())
-        self.elements.append(element)
+        index = len(self.elements)
+        self.elements.append(Element(tag=tag, attrs=dict(attrs), parents=tuple(self._open)))
         if tag not in VOID_ELEMENTS:
-            self._open.append(element)
+            self._open.append(index)
 
     def handle_endtag(self, tag: str) -> None:
-        for index in range(len(self._open) - 1, -1, -1):
-            if self._open[index].tag == tag:
-                del self._open[index:]
+        for position in range(len(self._open) - 1, -1, -1):
+            if self.elements[self._open[position]].tag == tag:
+                del self._open[position:]
                 break
 
     def handle_data(self, data: str) -> None:
         if self._open:
-            self._open[-1].text += data
-
-    def _ancestor_tags(self) -> tuple[str, ...]:
-        return tuple(element.tag for element in self._open)
+            self.elements[self._open[-1]].text += data
 
     def find(self, tag: str) -> Element | None:
         """Return the first element with this tag, if any."""
@@ -224,11 +229,48 @@ class HtmlDocument(HTMLParser):
         element = self.find(tag)
         return None if element is None else element.text
 
+    def text_content(self, element: Element) -> str:
+        """Return the text of an element and its descendants, whitespace collapsed."""
+        index = self.elements.index(element)
+        text = "".join(
+            other.text
+            for position, other in enumerate(self.elements)
+            if position == index or index in other.parents
+        )
+        return " ".join(text.split())
+
     def has_ancestor(self, tag: str, ancestor: str) -> bool:
         """Return whether any element is nested inside an ancestor element."""
         return any(
-            element.tag == tag and ancestor in element.ancestors for element in self.elements
+            element.tag == tag
+            and any(self.elements[parent].tag == ancestor for parent in element.parents)
+            for element in self.elements
         )
+
+    def table_rows(self, class_name: str) -> dict[str, str]:
+        """Return a table's rows as a mapping of its first cell to its second."""
+        for table_index, element in enumerate(self.elements):
+            if element.tag != "table":
+                continue
+            if class_name not in (element.attrs.get("class") or "").split():
+                continue
+
+            rows: dict[str, str] = {}
+            for row_index, row in enumerate(self.elements):
+                if row.tag != "tr" or table_index not in row.parents:
+                    continue
+
+                cells = [
+                    self.text_content(cell)
+                    for cell in self.elements
+                    if cell.tag == "td" and row_index in cell.parents
+                ]
+                if len(cells) == 2:
+                    rows[cells[0]] = cells[1]
+
+            return rows
+
+        return {}
 
     def meta(self, name: str) -> str | None:
         """Return the content of a ``<meta name="...">`` tag, if declared."""

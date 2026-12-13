@@ -3,30 +3,66 @@
 {% block preheader %}Ticket ID {{ ticket.id }}{% endblock %}
 
 {% block content %}
-<h1>{{ ticket.event.display_name }}</h1>
+<h1 class="receipt-title" style="margin: 0; font-size: 28px; line-height: 1.25; color: #18181b;">
+    {{ ticket.event.display_name }}
+</h1>
 
-<p>{{ ticket.event.category }}</p>
+<p style="margin: 4px 0 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #52525b;">
+    {{ ticket.event.category }}
+</p>
 
-<p>Hi {{ ticket.user.first_name }},</p>
+<p style="margin: 24px 0 0;">Hi {{ ticket.user.first_name }},</p>
 
-<p>You purchased a ticket for {{ ticket.event.display_name }}!</p>
+<p style="margin: 8px 0 0;">You purchased a ticket for {{ ticket.event.display_name }}!</p>
 
-<p>When: <strong>{{ event_time }}</strong></p>
-
-<p>Where: <strong>{{ ticket.event.venue.display_name }}</strong><br />
-{{ ticket.event.venue.location_name }}</p>
-
-{% if directions_url %}
-<p><a href="{{ directions_url }}">View directions</a></p>
-{% endif %}
-
-<p>Organized by {{ ticket.event.venue.organization.display_name }}</p>
-
-{# TODO: give attendees somewhere to ask questions. That address belongs to
-   the organization rather than the platform, so it needs a contact field on
-   Organization and a way for organizers to set it. #}
-
-<p>Total paid: <strong>{{ ticket.paid_cost }}</strong></p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="receipt-details"
+    style="width: 100%; margin-top: 24px; border-collapse: collapse;">
+    <tr>
+        <td style="padding: 8px 12px 8px 0; vertical-align: top; width: 35%; font-size: 14px; color: #52525b;">
+            When
+        </td>
+        <td style="padding: 8px 0; vertical-align: top; font-size: 16px; color: #18181b;">
+            {{ event_time }}
+        </td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px 8px 0; vertical-align: top; width: 35%; font-size: 14px; color: #52525b;">
+            Where
+        </td>
+        <td style="padding: 8px 0; vertical-align: top; font-size: 16px; color: #18181b;">
+            {{ ticket.event.venue.display_name }}<br />
+            {{ ticket.event.venue.location_name }}
+            {% if directions_url %}
+            <br /><a href="{{ directions_url }}" style="color: #1d4ed8;">View directions</a>
+            {% endif %}
+        </td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px 8px 0; vertical-align: top; width: 35%; font-size: 14px; color: #52525b;">
+            Organized by
+        </td>
+        <td style="padding: 8px 0; vertical-align: top; font-size: 16px; color: #18181b;">
+            {{ ticket.event.venue.organization.display_name }}
+        </td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px 8px 0; vertical-align: top; width: 35%; font-size: 14px; color: #52525b;">
+            Total paid
+        </td>
+        <td style="padding: 8px 0; vertical-align: top; font-size: 16px; color: #18181b;">
+            <strong>{{ ticket.paid_cost }}</strong>
+        </td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px 8px 0; vertical-align: top; width: 35%; font-size: 14px; color: #52525b;">
+            Ticket ID
+        </td>
+        <td style="padding: 8px 0; vertical-align: top; font-size: 16px; color: #18181b;">
+            <code
+                style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #52525b; word-break: break-all;">{{ ticket.id }}</code>
+        </td>
+    </tr>
+</table>
 
 {# TODO: show QR code (GH #46) #}
 {# TODO: show link to view ticket on frontend #}
@@ -34,6 +70,7 @@
    position in that order, e.g. "Ticket 1 of 3". Neither is exposed yet: the
    dataset has no purchase orders, and tickets only get a created_at from the
    database's insert timestamp. #}
-
-<p>Ticket ID: <code>{{ ticket.id }}</code></p>
+{# TODO: give attendees somewhere to ask questions. That address belongs to
+   the organization rather than the platform, so it needs a contact field on
+   Organization and a way for organizers to set it. #}
 {% endblock content %}

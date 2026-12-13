@@ -7,11 +7,38 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <title>{% block title %}QuickTicket{% endblock %}</title>
+    {# Only media queries belong here. Several clients strip this block, and
+       inline styles beat it where it survives, so everything else is authored
+       inline and these rules are marked !important to override it. #}
     <style>
+        @media (max-width: 480px) {
+            .receipt-body {
+                padding: 20px !important;
+            }
+
+            .receipt-title {
+                font-size: 24px !important;
+            }
+        }
+
+        @media print {
+            body {
+                background-color: #ffffff !important;
+            }
+
+            .receipt-footer a {
+                display: none !important;
+            }
+
+            a {
+                color: inherit !important;
+                text-decoration: none !important;
+            }
+        }
     </style>
 </head>
 
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<body style="margin: 0; padding: 0; background-color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
     {# Inbox clients scrape the first body text for the preview snippet, so the
        preheader is authored here and hidden from the rendered message. The
        padding characters keep the client from appending the body text to it. #}
@@ -19,14 +46,34 @@
         {% block preheader %}{% endblock preheader %}
         {% for _ in range(40) %}&#847;&zwnj;&nbsp;{% endfor %}
     </div>
-    <main>
-        {% block content %}
-        {% endblock content %}
-    </main>
-    <footer>
-        <p>You received this email because you purchased a ticket with QuickTicket.</p>
-        <p>QuickTicket · COMP231 Term Project</p>
-    </footer>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+        style="background-color: #f4f4f5;">
+        <tr>
+            <td align="center" style="padding: 24px 12px;">
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"
+                    class="receipt-card"
+                    style="width: 100%; max-width: 600px; background-color: #ffffff; border-radius: 8px;">
+                    <tr>
+                        <td class="receipt-body"
+                            style="padding: 32px 32px 0; font-size: 16px; line-height: 1.5; color: #18181b;">
+                            {% block content %}{% endblock content %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="receipt-body" style="padding: 24px 32px 32px;">
+                            <div class="receipt-footer"
+                                style="border-top: 1px solid #e4e4e7; padding-top: 16px; font-size: 13px; line-height: 1.5; color: #52525b;">
+                                <p style="margin: 0;">
+                                    You received this email because you purchased a ticket with QuickTicket.
+                                </p>
+                                <p style="margin: 4px 0 0;">QuickTicket · COMP231 Term Project</p>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 </body>
 
 </html>
