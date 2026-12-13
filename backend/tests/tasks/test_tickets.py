@@ -83,6 +83,7 @@ async def test_send_ticket_receipt_emails_owner(
 
     html = get_body(message, "html")
     assert receipt.event.display_name in html
+    assert f"Hi {receipt.user.first_name}," in html
     assert "Successfully purchased ticket" in html
 
     doc = parse_html(html)
