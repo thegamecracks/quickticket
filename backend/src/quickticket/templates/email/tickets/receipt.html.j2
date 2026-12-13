@@ -5,6 +5,8 @@
 {% block content %}
 <h1>{{ ticket.event.display_name }}</h1>
 
+<p>{{ ticket.event.category }}</p>
+
 <p>Hi {{ ticket.user.first_name }},</p>
 
 <p>You purchased a ticket for {{ ticket.event.display_name }}!</p>
