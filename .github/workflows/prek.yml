@@ -32,7 +32,7 @@ jobs:
         env:
           # Skip checks that other workflows already run for us
           # (usually they're configured to output in github format)
-          PREK_SKIP: "backend-ruff-check,backend-ruff-format,backend-ty-check,frontend-check,frontend-lint"
+          PREK_SKIP: "backend-ruff-check,backend-ruff-format,backend-ty-check,frontend-check,frontend-lint,frontend-typecheck"
         with:
           prek-version: "0.6.1"
           show-verbose-logs: false

@@ -12,3 +12,10 @@ repos:
         entry: bun run lint
         language: system
         files: ^(src|tests)/
+
+      - id: frontend-typecheck
+        name: typecheck
+        entry: bun run typecheck
+        language: system
+        files: ^(src|tests)/
+        pass_filenames: false
