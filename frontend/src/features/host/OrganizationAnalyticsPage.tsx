@@ -65,8 +65,8 @@ function DayRangeControl({ value, onChange }: { value: DayRange; onChange: (days
 }
 
 /**
- * Tickets sold and money made for an organization the signed-in user
- * administers, each chart with its own time range.
+ * Tickets sold and money made for an organization the signed-in user owns,
+ * each chart with its own time range.
  */
 export default function OrganizationAnalyticsPage() {
   const organizationId = useEntityId();

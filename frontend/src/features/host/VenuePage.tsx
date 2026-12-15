@@ -32,8 +32,8 @@ export default function VenuePage() {
 function VenuePageView({ id }: { id: string }) {
   const { data: venue, isPending, isError, refetch } = useGetVenue({ venueId: id });
   usePageTitle(venue?.display_name ?? 'Venue');
-  const { isOrganizationAdministrator } = useAuth();
-  const canEdit = venue ? isOrganizationAdministrator(venue.organization.id) : false;
+  const { isOrganizationOwner } = useAuth();
+  const canEdit = venue ? isOrganizationOwner(venue.organization.id) : false;
 
   // The API returns venue events unordered. Upcoming reads soonest-first, past
   // reads most-recently-ended-first; both key off one definition of "past".

@@ -7,7 +7,7 @@ import PageLayout from '../../components/PageLayout';
 import { useAuth } from '../../lib/auth';
 import { organizationEditPath, organizationPath } from '../../lib/entityPaths';
 import { formatDateLong } from '../../lib/general';
-import { isAdministrator } from '../../lib/organizations';
+import { isOwner } from '../../lib/organizations';
 import { usePageTitle } from '../../lib/usePageTitle';
 import SavedLocationsCard, { SavedLocationsCardSkeleton } from './SavedLocationsCard';
 import ThemeSelect from './ThemeSelect';
@@ -120,8 +120,8 @@ export default function AccountSettingsPage() {
                     const organization = query?.data;
                     // Organizers reach the edit page; other members the public
                     // page, which would otherwise show them an error.
-                    const isOrganizer = isAdministrator(member);
-                    const to = organizationMemberPath(organization, member, isOrganizer);
+                    const isOrgOwner = isOwner(member);
+                    const to = organizationMemberPath(organization, member, isOrgOwner);
                     const name = organization?.display_name ?? (query?.isError ? 'Unknown organization' : '…');
 
                     return (
@@ -129,7 +129,7 @@ export default function AccountSettingsPage() {
                         <Link to={to} className="link link-hover">
                           {name}
                         </Link>
-                        {isOrganizer && <span className="text-xs text-muted">(organizer)</span>}
+                        {isOrgOwner && <span className="text-xs text-muted">(organizer)</span>}
                       </span>
                     );
                   })}

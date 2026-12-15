@@ -6,7 +6,7 @@ import MapsProvider from '../../components/MapsProvider';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonButton, SkeletonField, SkeletonSectionCard } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { isAdministrator } from '../../lib/organizations';
+import { isOwner } from '../../lib/organizations';
 import { usePageTitle } from '../../lib/usePageTitle';
 import { type CreateEventStage, StepHeader, StepRail } from './CreateEventFlow';
 import EventForm from './EventForm';
@@ -43,7 +43,7 @@ export default function EventCreationPage() {
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null },
   });
-  const membershipOrgId = members?.find(isAdministrator)?.organization_id;
+  const membershipOrgId = members?.find(isOwner)?.organization_id;
 
   if (user === undefined || (user != null && membersPending)) {
     return (

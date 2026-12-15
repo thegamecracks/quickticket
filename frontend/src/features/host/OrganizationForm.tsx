@@ -12,7 +12,7 @@ import type { OrganizationRead } from '../../api/model';
 import PageLayout from '../../components/PageLayout';
 import { SkeletonButton, SkeletonField, SkeletonSectionCard } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
-import { isAdministrator } from '../../lib/organizations';
+import { isOwner } from '../../lib/organizations';
 
 // Mirrors backend validators.DisplayNameField (3–128 characters).
 const DISPLAY_NAME_MIN = 3;
@@ -123,7 +123,7 @@ function OrganizationFormBody({
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null, refetchOnMount: 'always' },
   });
-  const adminMemberships = members?.filter(isAdministrator) ?? [];
+  const adminMemberships = members?.filter(isOwner) ?? [];
   const canEdit = organization ? adminMemberships.some((m) => m.organization_id === organization.id) : true;
 
   const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -184,7 +184,7 @@ function OrganizationFormBody({
         <p className="text-base-content/70">Checking permissions...</p>
       ) : !canEdit ? (
         <div role="alert" className="alert alert-error">
-          Only an administrator of this organization can edit it.
+          Only the owner of this organization can edit it.
         </div>
       ) : !isEdit && adminMemberships.length > 0 ? (
         <div role="alert" className="alert alert-error">

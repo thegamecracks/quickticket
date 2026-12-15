@@ -8,7 +8,7 @@ import { Pagination } from '../../components/Pagination';
 import { SkeletonButton } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { eventEditPath } from '../../lib/entityPaths';
-import { isAdministrator } from '../../lib/organizations';
+import { isOwner } from '../../lib/organizations';
 import { PAGE_SIZE, safePage } from '../../lib/pagination';
 import { usePageTitle } from '../../lib/usePageTitle';
 
@@ -19,7 +19,7 @@ export default function MyEventsPage() {
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null },
   });
-  const orgId = members?.find(isAdministrator)?.organization_id;
+  const orgId = members?.find(isOwner)?.organization_id;
 
   if (user === undefined || (user != null && membersPending)) {
     return (

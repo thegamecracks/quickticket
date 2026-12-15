@@ -14,7 +14,7 @@ import {
   venuePath,
 } from '../../lib/entityPaths';
 import { EVENT_PLACEHOLDER, thumbnailUrl } from '../../lib/images';
-import { isAdministrator } from '../../lib/organizations';
+import { isOwner } from '../../lib/organizations';
 import { usePageTitle } from '../../lib/usePageTitle';
 
 /**
@@ -24,11 +24,11 @@ import { usePageTitle } from '../../lib/usePageTitle';
 export default function MyOrganizationPage() {
   const { user } = useAuth();
 
-  // A user owns at most one organization; any administrator membership is it.
+  // A user owns at most one organization.
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null },
   });
-  const orgId = members?.find(isAdministrator)?.organization_id;
+  const orgId = members?.find(isOwner)?.organization_id;
 
   if (user === undefined || (user != null && membersPending)) {
     return (

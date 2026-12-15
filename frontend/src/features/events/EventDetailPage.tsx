@@ -32,7 +32,7 @@ function EventDetailView({ id }: { id: string }) {
   const { data: event, isPending, isError, refetch } = useGetEvent({ eventId: id });
   usePageTitle(event?.display_name ?? 'Event');
   const { data: sold } = useGetEventTicketsSold({ eventId: id });
-  const { user, login, isOrganizationAdministrator } = useAuth();
+  const { user, login, isOrganizationOwner } = useAuth();
   const location = useLocation();
   const [noticeVisible, setNoticeVisible] = useState(true);
   const [quantity, setQuantity] = useState(1);
@@ -42,9 +42,7 @@ function EventDetailView({ id }: { id: string }) {
   const uploadFailed = (location.state as { uploadFailed?: string[] } | null)?.uploadFailed;
   // Set by Stripe's cancel redirect when the buyer backs out of checkout.
   const checkoutCanceled = new URLSearchParams(location.search).get('checkout') === 'canceled';
-  const canEdit = event
-    ? eventPhase(event) !== 'ended' && isOrganizationAdministrator(event.venue.organization.id)
-    : false;
+  const canEdit = event ? eventPhase(event) !== 'ended' && isOrganizationOwner(event.venue.organization.id) : false;
 
   const isFree = event !== undefined && event.ticket_price.amount <= 0;
   // The backend enforces availability (pending orders reserve capacity) and

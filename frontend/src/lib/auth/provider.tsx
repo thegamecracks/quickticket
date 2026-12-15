@@ -9,7 +9,7 @@ import {
 } from '../../api';
 import type { Profile } from '../../api/model';
 import { submitAuthFlow } from '../authFlow';
-import { isAdministrator } from '../organizations';
+import { isOwner } from '../organizations';
 import { AuthContext } from './context';
 
 /** Only a 401 proves we're signed out. */
@@ -63,15 +63,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     submitAuthFlow('logout', redirPage);
   };
 
-  /** True when the user is an administrator of the given organization. */
-  const isOrganizationAdministrator = (organizationId: string): boolean => {
-    return Boolean(
-      membersQuery.data?.some((member) => member.organization_id === organizationId && isAdministrator(member)),
-    );
+  /** True when the user is the owner of the given organization. */
+  const isOrganizationOwner = (organizationId: string): boolean => {
+    return Boolean(membersQuery.data?.some((member) => member.organization_id === organizationId && isOwner(member)));
   };
 
   // react 19, do not need .Provider anymore. Removed!
-  return (
-    <AuthContext value={{ user, login, logout, isOrganizationAdministrator, refreshUser }}>{children}</AuthContext>
-  );
+  return <AuthContext value={{ user, login, logout, isOrganizationOwner, refreshUser }}>{children}</AuthContext>;
 };

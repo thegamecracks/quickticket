@@ -23,8 +23,8 @@ function OrganizationView({ organizationId }: { organizationId: string }) {
   const navigate = useNavigate();
   const { data: org, isPending, isError, refetch } = useGetOrganization({ organizationId });
   usePageTitle(org?.display_name ?? 'Organization');
-  const { isOrganizationAdministrator } = useAuth();
-  const canEdit = org ? isOrganizationAdministrator(org.id) : false;
+  const { isOrganizationOwner } = useAuth();
+  const canEdit = org ? isOrganizationOwner(org.id) : false;
 
   if (isPending) {
     return (

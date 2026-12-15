@@ -19,7 +19,7 @@ import PlaceAutocomplete, { type PickedPlace } from '../../components/PlaceAutoc
 import { SkeletonButton, SkeletonField, SkeletonSectionCard } from '../../components/Skeleton';
 import { useAuth } from '../../lib/auth';
 import { venuePath } from '../../lib/entityPaths';
-import { isAdministrator } from '../../lib/organizations';
+import { isOwner } from '../../lib/organizations';
 import type { Point } from '../../lib/types';
 
 type VenueType = 'physical' | 'virtual';
@@ -201,11 +201,11 @@ function VenueFormBody({
   // Once the location name is typed, picks stop offering a replacement.
   const [locationNameEdited, setLocationNameEdited] = useState(false);
 
-  // Only administrators of an organization can create venues in it.
+  // Only owners of an organization can create venues in it.
   const { data: members, isPending: membersPending } = useProfileOrganizationMembers({
     query: { enabled: user != null, refetchOnMount: 'always' },
   });
-  const adminMemberships = useMemo(() => members?.filter(isAdministrator) ?? [], [members]);
+  const adminMemberships = useMemo(() => members?.filter(isOwner) ?? [], [members]);
 
   // The organization picker (and its name lookups) only exist for create
   // mode with multiple admin organizations.
@@ -311,7 +311,7 @@ function VenueFormBody({
     if (!isEdit && !organizationId) {
       setFeedback({
         error: true,
-        text: 'You must be an administrator of an organization to create a venue.',
+        text: 'You must be the owner of an organization to create a venue.',
       });
       return;
     }
@@ -363,11 +363,11 @@ function VenueFormBody({
         <p className="text-base-content/70">Checking permissions...</p>
       ) : !canEdit ? (
         <div role="alert" className="alert alert-error">
-          Only an administrator of this venue's organization can edit it.
+          Only the owner of this venue's organization can edit it.
         </div>
       ) : !isEdit && !fixedOrganizationId && adminMemberships.length === 0 ? (
         <div role="alert" className="alert alert-error">
-          You must be an administrator of an organization to create a venue.
+          You must be the owner of an organization to create a venue.
         </div>
       ) : (
         <div className="space-y-6">

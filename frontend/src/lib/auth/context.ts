@@ -6,7 +6,7 @@ export interface AuthContextType {
   user: Profile | null | undefined;
   login: (redirPage: string) => void;
   logout: (redirPage: string) => void;
-  isOrganizationAdministrator: (organizationId: string) => boolean;
+  isOrganizationOwner: (organizationId: string) => boolean;
   /** Refetches the profile and its memberships; call after actions that change
    *  either (e.g. creating an organization) so membership-dependent UI updates. */
   refreshUser: () => Promise<void>;
