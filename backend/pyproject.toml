@@ -22,7 +22,10 @@ dependencies = [
     "babel>=2.19.0",
     "click>=8.5.0",
     "fastapi-injectable>=1.6.2",
-    "fastapi[standard]>=0.141.1",
+    # 0.166.0+ rebuilds every route's dependency tree at each app lifespan
+    # startup when dependency_overrides is set, which slows the test suite ~8x.
+    # https://github.com/fastapi/fastapi/pull/16891
+    "fastapi[standard]>=0.141.1,<0.166",
     "httpx2>=2.13.1",
     "jinja2>=3.1.6",
     "joserfc>=1.7.5",
