@@ -10,6 +10,7 @@
     "format": "biome format --write --no-errors-on-unmatched",
     "lint": "oxlint",
     "test": "bun test",
+    "typecheck": "tsc -b",
     "preview": "rsbuild preview"
   },
   "dependencies": {
