@@ -147,7 +147,8 @@ export default function PlaceAutocomplete({
       setActiveIndex((index) => Math.max(index - 1, 0));
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      void select(suggestions[activeOption] ?? suggestions[0]);
+      const suggestion = suggestions[activeOption] ?? suggestions[0];
+      if (suggestion) void select(suggestion);
     } else if (event.key === 'Escape') {
       // Close the dropdown only; a second Escape bubbles to the host.
       event.preventDefault();

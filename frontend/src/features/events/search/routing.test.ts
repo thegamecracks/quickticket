@@ -48,14 +48,14 @@ describe('event search routing', () => {
     const url = new URL('https://quickticket.test/events?from=2026-01-10');
     const parsed = searchStateFromUrl(url);
 
-    expect(parsed[EVENTS_INDEX].range?.[EVENT_ATTRIBUTES.startsAt]).toBe(`${dateInputToEpoch('2026-01-10')}:`);
+    expect(parsed[EVENTS_INDEX]?.range?.[EVENT_ATTRIBUTES.startsAt]).toBe(`${dateInputToEpoch('2026-01-10')}:`);
   });
 
   test('round-trips a single-bounded price tier', () => {
     const url = new URL('https://quickticket.test/events?priceMin=5001');
     const parsed = searchStateFromUrl(url);
 
-    expect(parsed[EVENTS_INDEX].numericMenu?.[EVENT_ATTRIBUTES.ticketPrice]).toBe('5001:');
+    expect(parsed[EVENTS_INDEX]?.numericMenu?.[EVENT_ATTRIBUTES.ticketPrice]).toBe('5001:');
     expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMin')).toBe('5001');
   });
 
@@ -63,7 +63,7 @@ describe('event search routing', () => {
     const url = new URL('https://quickticket.test/events?priceMin=0&priceMax=0');
     const parsed = searchStateFromUrl(url);
 
-    expect(parsed[EVENTS_INDEX].numericMenu?.[EVENT_ATTRIBUTES.ticketPrice]).toBe('0');
+    expect(parsed[EVENTS_INDEX]?.numericMenu?.[EVENT_ATTRIBUTES.ticketPrice]).toBe('0');
     expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMin')).toBe('0');
     expect(new URL(searchStateToUrl(url, parsed), url).searchParams.get('priceMax')).toBe('0');
   });
@@ -90,14 +90,14 @@ describe('event search routing', () => {
   test('drops a geo refinement with invalid coordinates', () => {
     const parsed = searchStateFromUrl(new URL('https://quickticket.test/events?near=Nowhere&lat=999&lng=-79.38'));
 
-    expect(parsed[EVENTS_INDEX].geo).toBeUndefined();
+    expect(parsed[EVENTS_INDEX]?.geo).toBeUndefined();
   });
 
   test('uses the existing default ordering for a query or empty search', () => {
-    expect(searchStateFromUrl(new URL('https://quickticket.test/events'))[EVENTS_INDEX].sortBy).toBe(
+    expect(searchStateFromUrl(new URL('https://quickticket.test/events'))[EVENTS_INDEX]?.sortBy).toBe(
       NEWEST_FIRST_INDEX,
     );
-    expect(searchStateFromUrl(new URL('https://quickticket.test/events?search=music'))[EVENTS_INDEX].sortBy).toBe(
+    expect(searchStateFromUrl(new URL('https://quickticket.test/events?search=music'))[EVENTS_INDEX]?.sortBy).toBe(
       EVENTS_INDEX,
     );
   });
@@ -107,9 +107,9 @@ describe('event search routing', () => {
       new URL('https://quickticket.test/events?sort=invalid&from=abc&priceMin=invalid&near=Nowhere'),
     );
 
-    expect(parsed[EVENTS_INDEX].sortBy).toBe(NEWEST_FIRST_INDEX);
-    expect(parsed[EVENTS_INDEX].range).toBeUndefined();
-    expect(parsed[EVENTS_INDEX].numericMenu).toBeUndefined();
-    expect(parsed[EVENTS_INDEX].geo).toBeUndefined();
+    expect(parsed[EVENTS_INDEX]?.sortBy).toBe(NEWEST_FIRST_INDEX);
+    expect(parsed[EVENTS_INDEX]?.range).toBeUndefined();
+    expect(parsed[EVENTS_INDEX]?.numericMenu).toBeUndefined();
+    expect(parsed[EVENTS_INDEX]?.geo).toBeUndefined();
   });
 });

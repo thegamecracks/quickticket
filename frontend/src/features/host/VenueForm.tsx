@@ -219,8 +219,8 @@ function VenueFormBody({
 
   const [organizationChoice, setOrganizationChoice] = useState('');
   const loadedOrgId = orgQueries.find((query) => query.data)?.data?.id;
-  const defaultOrganizationId =
-    fixedOrganizationId ?? (adminMemberships.length === 1 ? adminMemberships[0].organization_id : (loadedOrgId ?? ''));
+  const soleOrganizationId = adminMemberships.length === 1 ? adminMemberships[0]?.organization_id : undefined;
+  const defaultOrganizationId = fixedOrganizationId ?? soleOrganizationId ?? loadedOrgId ?? '';
   const organizationId = organizationChoice || defaultOrganizationId;
 
   const adminOrgNames: Record<string, string> = {};

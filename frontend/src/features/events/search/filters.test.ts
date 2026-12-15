@@ -29,7 +29,7 @@ describe('event filter helpers', () => {
     const items = [{ value: 'Music', label: 'Music', count: 3, isRefined: false }];
 
     expect(mergeSelectedFacetValues(items, ['Music', 'Art'])).toEqual([
-      items[0],
+      { value: 'Music', label: 'Music', count: 3, isRefined: false },
       { value: 'Art', label: 'Art', count: 0, isRefined: true },
     ]);
   });

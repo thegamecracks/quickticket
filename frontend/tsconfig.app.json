@@ -1,4 +1,5 @@
 {
+  "extends": "@tsconfig/strictest/tsconfig.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "es2023",
@@ -6,7 +7,6 @@
     "module": "esnext",
     "types": ["@rsbuild/core/types", "google.maps"],
     "allowArbitraryExtensions": true,
-    "skipLibCheck": true,
 
     /* Bundler mode */
     "moduleResolution": "bundler",
@@ -17,12 +17,13 @@
     "jsx": "react-jsx",
 
     /* Linting */
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
+    // Off because third-party prop types (axios, recharts, @vis.gl) and the
+    // committed Orval output in src/api are not written for it.
+    "exactOptionalPropertyTypes": false
   },
   "include": ["src"],
-  // Tests run under bun, whose `bun:test` types the app build does not load.
+  // Tests run under bun, whose `bun:test` types the app build does not load;
+  // they are typechecked by tsconfig.test.json instead.
   "exclude": ["src/**/*.test.ts"]
 }

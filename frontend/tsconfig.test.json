@@ -1,0 +1,16 @@
+{
+  // Tests run under bun and are excluded from the app build, so they need
+  // bun:test types plus the browser libs the modules under test use.
+  "extends": ["@tsconfig/bun/tsconfig.json", "@tsconfig/strictest/tsconfig.json"],
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
+    "lib": ["ESNext", "DOM"],
+    "types": ["bun", "google.maps"],
+    "jsx": "react-jsx",
+    "noEmit": true,
+    // Same reason as tsconfig.app.json: third-party prop types and the Orval
+    // output in src/api are not written for it.
+    "exactOptionalPropertyTypes": false
+  },
+  "include": ["src/**/*.test.ts"]
+}

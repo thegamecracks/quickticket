@@ -8,7 +8,14 @@ type Ticket = Pick<TicketRead, 'created_at' | 'event' | 'paid_cost'>;
 function ticket(eventId: string, name: string, createdAt: string, amount = 1000, currency: Currency = 'CAD'): Ticket {
   return {
     created_at: createdAt,
-    event: { id: eventId, display_name: name },
+    event: {
+      id: eventId,
+      display_name: name,
+      category: 'music',
+      starts_at: createdAt,
+      ends_at: createdAt,
+      venue: { id: 'v1' },
+    },
     paid_cost: { amount, currency },
   };
 }
